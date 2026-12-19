@@ -1,0 +1,105 @@
+<html:style>
+  .ms-pref-root { display: flex; flex-direction: column; gap: 14px; padding: 6px 2px; font-size: 13px; max-width: 620px; }
+  .ms-card { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid rgba(128,128,128,0.28); border-radius: 10px; }
+  .ms-title { margin: 0; font-size: 14px; font-weight: 600; }
+  .ms-desc { margin: 0; opacity: 0.78; font-size: 12px; line-height: 1.5; }
+  .ms-row { display: flex; gap: 12px; }
+  .ms-row .ms-field { flex: 1; }
+  .ms-field { display: flex; flex-direction: column; gap: 4px; }
+  .ms-field label { font-size: 12px; font-weight: 500; opacity: 0.85; }
+  .ms-field input[type="text"], .ms-field input[type="password"], .ms-field select { height: 32px; padding: 0 10px; border: 1px solid rgba(128,128,128,0.38); border-radius: 6px; font-size: 13px; color: inherit; background: var(--material-background, transparent); }
+  .ms-actions { display: flex; gap: 8px; margin-top: 2px; }
+  .ms-btn-primary, .ms-btn-secondary { height: 32px; padding: 0 14px; border-radius: 6px; cursor: pointer; font-size: 12.5px; font-weight: 500; }
+  .ms-btn-primary { color: #ffffff; background: #111827; border: 1px solid #111827; }
+  .ms-btn-secondary { color: inherit; background: transparent; border: 1px solid rgba(128,128,128,0.4); }
+  .ms-status { min-height: 18px; font-size: 12px; line-height: 1.45; }
+  .ms-status.is-ok { color: #15803d; }
+  .ms-status.is-err { color: #b91c1c; }
+  .ms-checkbox { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12.5px; }
+  .ms-tag-row { align-items: center; }
+  .ms-tag-row input[type="text"] { width: 140px; height: 28px; padding: 0 8px; border: 1px solid rgba(128,128,128,0.38); border-radius: 6px; font-size: 12.5px; color: inherit; background: var(--material-background, transparent); }
+</html:style>
+
+<vbox id="mingseek-prefpane-root" onload="Zotero.MingSeek.initPreferences(window);">
+  <html:div class="ms-pref-root">
+    <html:div class="ms-card">
+      <html:h2 class="ms-title">账号连接（明识翻译）</html:h2>
+      <html:p class="ms-desc">在明识网页端点击左下角头像 →「API 密钥与 Zotero」生成个人密钥（msk_...）并粘贴到下方。</html:p>
+
+      <html:div class="ms-field">
+        <html:label for="ms-server-url">服务地址</html:label>
+        <html:input id="ms-server-url" type="text" placeholder="https://mingseek.com" />
+      </html:div>
+
+      <html:div class="ms-field">
+        <html:label for="ms-api-token">个人 API 密钥</html:label>
+        <html:input id="ms-api-token" type="password" placeholder="msk_..." />
+      </html:div>
+
+      <html:div class="ms-actions">
+        <html:button id="ms-test-btn" type="button" class="ms-btn-primary">测试连接并刷新模型/术语库</html:button>
+        <html:button id="ms-open-web-btn" type="button" class="ms-btn-secondary">打开明识获取密钥</html:button>
+      </html:div>
+      <html:div id="ms-status" class="ms-status"></html:div>
+    </html:div>
+
+    <html:div class="ms-card">
+      <html:h2 class="ms-title">默认翻译设置</html:h2>
+
+      <html:div class="ms-row">
+        <html:div class="ms-field">
+          <html:label for="ms-source-lang">原文语言</html:label>
+          <html:select id="ms-source-lang">
+            <html:option value="auto">自动识别</html:option>
+            <html:option value="en">英文</html:option>
+            <html:option value="zh">中文</html:option>
+          </html:select>
+        </html:div>
+
+        <html:div class="ms-field">
+          <html:label for="ms-target-lang">目标语言</html:label>
+          <html:select id="ms-target-lang">
+            <html:option value="zh">中文</html:option>
+            <html:option value="en">英文</html:option>
+          </html:select>
+        </html:div>
+      </html:div>
+
+      <html:div class="ms-field">
+        <html:label for="ms-llm-model">翻译模型</html:label>
+        <html:select id="ms-llm-model">
+          <html:option value="">默认推荐模型</html:option>
+        </html:select>
+      </html:div>
+
+      <html:div class="ms-field">
+        <html:label for="ms-glossary">术语表（可选）</html:label>
+        <html:select id="ms-glossary">
+          <html:option value="">不使用术语表</html:option>
+        </html:select>
+      </html:div>
+
+      <html:div class="ms-field">
+        <html:label for="ms-attach-mode">默认翻译结果</html:label>
+        <html:select id="ms-attach-mode">
+          <html:option value="both">译文 + 对照文（推荐）</html:option>
+          <html:option value="translated">仅译文</html:option>
+          <html:option value="comparison">仅对照文</html:option>
+        </html:select>
+      </html:div>
+
+      <html:label class="ms-checkbox">
+        <html:input id="ms-translate-images" type="checkbox" />
+        <html:span>翻译 PDF 中的图表 / 示意图文字</html:span>
+      </html:label>
+
+      <html:div class="ms-row ms-tag-row">
+        <html:label class="ms-checkbox">
+          <html:input id="ms-add-tag" type="checkbox" />
+          <html:span>译完自动添加 Zotero 标签：</html:span>
+        </html:label>
+        <html:input id="ms-tag-name" type="text" placeholder="明识已译" />
+      </html:div>
+    </html:div>
+  </html:div>
+</vbox>

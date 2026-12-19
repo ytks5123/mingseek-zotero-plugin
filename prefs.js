@@ -1,0 +1,12 @@
+pref("extensions.mingseek.serverUrl", "https://mingseek.com");
+pref("extensions.mingseek.apiToken", "");
+pref("extensions.mingseek.sourceLanguage", "auto");
+pref("extensions.mingseek.targetLanguage", "zh");
+pref("extensions.mingseek.llmModelId", "");
+pref("extensions.mingseek.glossaryId", "");
+pref("extensions.mingseek.translateImages", true);
+pref("extensions.mingseek.attachMode", "both");
+pref("extensions.mingseek.addTag", true);
+pref("extensions.mingseek.tagName", "明识已译");
+pref("extensions.mingseek.pendingJobsJson", "[]");
+pref("extensions.mingseek.completedJobsJson", "{}");
