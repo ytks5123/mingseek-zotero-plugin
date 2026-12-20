@@ -10,6 +10,9 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
+  const COPILOT_CSS_VERSION = "0.2.1-final";
+  const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
+  const TOAST_CSS_VERSION = "0.2.1-toast-v2";
   const FULLTEXT_CACHE_LIMIT = 20;
   const QUOTA_CACHE_TTL_MS = 60 * 1000;
 
@@ -22,301 +25,984 @@
     return el;
   }
 
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  function createSvgIcon(doc, paths, size = 15, { strokeWidth = 1.8 } = {}) {
+    const svg = doc.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", String(strokeWidth));
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.style.display = "block";
+    svg.style.flex = "0 0 auto";
+    for (const def of paths) {
+      const node = doc.createElementNS(SVG_NS, def.tag || "path");
+      for (const [k, v] of Object.entries(def)) {
+        if (k === "tag") continue;
+        node.setAttribute(k, String(v));
+      }
+      svg.appendChild(node);
+    }
+    return svg;
+  }
+
+  const MINGSEEK_LOGO_PATHS = [
+    {
+      d: "M176.24 176.18a102.91 102.91 0 0 1-76.44 30.16c-8.75-.29-10.94-10.72-6.79-17 17.92-27.07 75.72-28.09 101.23-60a56.23 56.23 0 0 0 10.57-21.88c.56-2.21 1.26-4.67 1.63-6.42a102.92 102.92 0 0 1-30.2 75.1z",
+      fill: "#03b2de",
+      opacity: ".52",
+    },
+    {
+      d: "M176.18 176.24a102.92 102.92 0 0 0 30.16-76.44c-.29-8.76-10.73-10.94-17-6.79C168.21 107 163 145.3 146.5 173.56c-9.44 16.21-25.92 31.19-45.38 32.82a102.78 102.78 0 0 0 75.06-30.14z",
+      fill: "#8e03ff",
+      opacity: ".52",
+    },
+    {
+      d: "M30.22 30.28A102.94 102.94 0 0 1 106.66.12c8.77.29 10.94 10.73 6.79 17-17.91 27.07-75.72 28.09-101.23 60A56.23 56.23 0 0 0 1.65 99c-.56 2.17-1.25 4.63-1.65 6.38a102.93 102.93 0 0 1 30.2-75.1z",
+      fill: "#00deb9",
+      opacity: ".52",
+    },
+    {
+      d: "M30.28 30.22A102.94 102.94 0 0 0 .12 106.66c.29 8.77 10.73 10.94 17 6.79 27.07-17.91 28.09-75.72 60-101.23A56.23 56.23 0 0 1 99 1.65c2.21-.56 4.67-1.25 6.42-1.63a102.93 102.93 0 0 0-75.1 30.2z",
+      fill: "#1d88e1",
+      opacity: ".52",
+    },
+    {
+      d: "M44 187.8c-32.11-55.4 181.83-82.46 145-142a103.71 103.71 0 0 0-26.5-27.07c25.84 44.36-100 69.18-138.89 106.54C12.3 136.12 10.9 151.63 20 164.34a103.82 103.82 0 0 0 24 23.46z",
+      fill: "#8e03ff",
+      opacity: ".52",
+    },
+    {
+      d: "M187.75 44c-51.41-29.78-77.2 148.08-127.43 150-4.47.18-9.6-2-14.56-5a103.71 103.71 0 0 1-27.07-26.5C71.5 193.28 96.63 9 148.17 12.54c4.69.32 10.6 3.57 16.11 7.51a104.32 104.32 0 0 1 23.47 24z",
+      fill: "#1d88e1",
+      opacity: ".52",
+    },
+  ];
+
+  function createMingSeekLogoSvg(doc, size = 18, className = "") {
+    const svg = doc.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 206.46 206.46");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("aria-hidden", "true");
+    if (className) svg.setAttribute("class", className);
+    svg.style.display = "block";
+    svg.style.flex = "0 0 auto";
+    svg.style.pointerEvents = "none";
+    const g = doc.createElementNS(SVG_NS, "g");
+    g.setAttribute("fill-rule", "evenodd");
+    for (const def of MINGSEEK_LOGO_PATHS) {
+      const p = doc.createElementNS(SVG_NS, "path");
+      p.setAttribute("d", def.d);
+      p.setAttribute("fill", def.fill);
+      p.setAttribute("opacity", def.opacity);
+      g.appendChild(p);
+    }
+    svg.appendChild(g);
+    return svg;
+  }
+
   function ensureCopilotStyles(doc) {
-    if (!doc || doc.getElementById(COPILOT_STYLE_ID)) return;
-    const style = createHtmlEl(doc, "style");
-    style.id = COPILOT_STYLE_ID;
+    if (!doc) return;
+    let style = doc.getElementById(COPILOT_STYLE_ID);
+    if (style && style.dataset && style.dataset.cssVersion === COPILOT_CSS_VERSION) {
+      return;
+    }
+    if (!style) {
+      style = createHtmlEl(doc, "style");
+      style.id = COPILOT_STYLE_ID;
+      const parent = doc.head || doc.documentElement;
+      if (parent) parent.appendChild(style);
+    }
+    style.dataset.cssVersion = COPILOT_CSS_VERSION;
     style.textContent = `
+      /* Ensure right sidenav & section header MingSeek icons always scale cleanly at 20x20 / 16x16 across hot-reloads & HiDPI */
+      item-pane-sidenav .btn[custom][data-pane*="mingseek"] {
+        background-image: url("chrome://mingseek/content/icons/icon-20.svg") !important;
+        background-size: 20px 20px !important;
+        background-position: center !important;
+        background-repeat: no-repeat !important;
+      }
+      item-pane-custom-section[data-pane*="mingseek"] {
+        position: relative;
+        z-index: 2;
+        flex: 0 0 auto;
+        background: var(--material-sidepane, #f5f5f5);
+        isolation: isolate;
+      }
+      item-pane-custom-section[data-pane*="mingseek"] collapsible-section[custom] > .head .title::before {
+        background-image: url("chrome://mingseek/content/icons/icon-16.svg") !important;
+        background-size: 16px 16px !important;
+        background-position: center !important;
+        background-repeat: no-repeat !important;
+      }
+
+      /* Scoped GPT / Gemini style MingSeek AI Sidebar */
       .ms-cp-root {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        font-size: 12.5px;
-        line-height: 1.5;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        height: clamp(540px, calc(100vh - 128px), 960px);
+        min-height: 460px;
+        max-height: 92vh;
+        resize: vertical;
+        overflow: hidden;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+        font-size: 13px;
+        line-height: 1.6;
         color: var(--fill-primary, #1f2937);
-        padding: 4px 2px 6px;
+        padding: 2px 2px 10px;
         box-sizing: border-box;
       }
-      .ms-cp-topbar {
+      .ms-cp-root *, .ms-cp-root *::before, .ms-cp-root *::after {
+        box-sizing: border-box;
+      }
+      .ms-cp-root button {
+        min-width: 0;
+        min-height: 0;
+        margin: 0;
+        font-family: inherit;
+      }
+      /* Minimalist top icon toolbar */
+      .ms-cp-root .ms-cp-topbar {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 6px;
-        flex-wrap: wrap;
+        padding: 2px 2px 8px;
+        flex: 0 0 auto;
+        border-bottom: 1px solid rgba(128, 128, 128, 0.12);
       }
-      .ms-cp-badges {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-      .ms-cp-badge {
-        display: inline-flex;
-        align-items: center;
-        padding: 2px 7px;
-        border-radius: 999px;
-        font-size: 11px;
-        font-weight: 600;
-        border: 1px solid transparent;
-      }
-      .ms-cp-badge-job {
-        background: rgba(16, 185, 129, 0.14);
-        color: #047857;
-        border-color: rgba(16, 185, 129, 0.32);
-      }
-      .ms-cp-badge-text {
-        background: rgba(59, 130, 246, 0.14);
-        color: #1d4ed8;
-        border-color: rgba(59, 130, 246, 0.30);
-      }
-      .ms-cp-badge-meta {
-        background: rgba(245, 158, 11, 0.14);
-        color: #b45309;
-        border-color: rgba(245, 158, 11, 0.32);
-      }
-      .ms-cp-quota {
-        font-size: 11px;
-        color: var(--fill-secondary, #6b7280);
-      }
-      .ms-cp-top-actions {
+      .ms-cp-root .ms-cp-top-left,
+      .ms-cp-root .ms-cp-top-right {
         display: flex;
         align-items: center;
         gap: 4px;
       }
-      .ms-cp-mini-btn {
+      .ms-cp-root button.ms-cp-icon-btn {
         appearance: none;
+        -moz-appearance: none;
+        border: none;
         background: transparent;
-        border: 1px solid var(--color-border, rgba(128, 128, 128, 0.32));
-        border-radius: 5px;
-        padding: 2px 7px;
-        font-size: 11px;
-        color: var(--fill-primary, inherit);
+        color: var(--fill-secondary, #4b5563);
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border-radius: 7px;
         cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 120ms ease, color 120ms ease;
       }
-      .ms-cp-mini-btn:hover:not(:disabled) {
-        background: rgba(128, 128, 128, 0.12);
+      .ms-cp-root button.ms-cp-icon-btn:hover:not(:disabled) {
+        background: rgba(128, 128, 128, 0.14);
+        color: var(--fill-primary, #111827);
       }
-      .ms-cp-mini-btn:disabled {
-        opacity: 0.45;
+      .ms-cp-root button.ms-cp-icon-btn:disabled {
+        opacity: 0.35;
         cursor: default;
       }
-      .ms-cp-banner {
-        padding: 7px 9px;
-        border-radius: 6px;
+      .ms-cp-root .ms-cp-mode-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 9px;
+        border-radius: 999px;
         font-size: 11.5px;
+        font-weight: 600;
+        line-height: 1.3;
+        background: rgba(128, 128, 128, 0.10);
+        color: var(--fill-primary, #374151);
+      }
+      .ms-cp-root .ms-cp-mode-job {
+        background: rgba(16, 185, 129, 0.14);
+        color: #047857;
+      }
+      .ms-cp-root .ms-cp-mode-text {
+        background: rgba(37, 99, 235, 0.12);
+        color: #1d4ed8;
+      }
+      .ms-cp-root .ms-cp-mode-meta {
+        background: rgba(245, 158, 11, 0.15);
+        color: #b45309;
+      }
+      /* Banner (error / missing key) */
+      .ms-cp-root .ms-cp-banner {
+        flex: 0 0 auto;
+        margin: 8px 2px 0;
+        padding: 8px 10px;
+        border-radius: 10px;
+        font-size: 12px;
         background: rgba(245, 158, 11, 0.12);
-        border: 1px solid rgba(245, 158, 11, 0.30);
+        border: 1px solid rgba(245, 158, 11, 0.28);
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
       }
-      .ms-cp-banner-err {
-        background: rgba(239, 68, 68, 0.10);
-        border-color: rgba(239, 68, 68, 0.30);
+      .ms-cp-root .ms-cp-banner-err {
+        background: rgba(239, 68, 68, 0.09);
+        border-color: rgba(239, 68, 68, 0.28);
         color: #b91c1c;
       }
-      .ms-cp-quote {
-        padding: 6px 8px;
-        border-left: 3px solid var(--accent-blue, #2563eb);
-        background: rgba(37, 99, 235, 0.08);
+      .ms-cp-root button.ms-cp-banner-btn {
+        appearance: none;
+        -moz-appearance: none;
+        border: 1px solid currentColor;
+        background: transparent;
+        color: inherit;
+        border-radius: 6px;
+        padding: 2px 8px;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      /* Borderless full-bleed chat canvas (GPT / Gemini flow) */
+      .ms-cp-root .ms-cp-messages {
+        flex: 1 1 auto;
+        min-height: 92px;
+        overflow-y: auto;
+        padding: 10px 4px 14px;
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      /* Centered Welcome & Guided Onboarding */
+      .ms-cp-root .ms-cp-welcome {
+        margin: auto 0;
+        padding: 16px 8px 12px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 6px;
+      }
+      .ms-cp-root .ms-cp-welcome-logo {
+        width: 38px;
+        height: 38px;
+        margin-bottom: 4px;
+        filter: drop-shadow(0 2px 6px rgba(37, 99, 235, 0.18));
+      }
+      .ms-cp-root .ms-cp-welcome-title {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--fill-primary, #111827);
+      }
+      .ms-cp-root .ms-cp-welcome-sub {
+        margin: 0 0 12px;
+        font-size: 12.5px;
+        color: var(--fill-secondary, #6b7280);
+      }
+      .ms-cp-root .ms-cp-guide-list {
+        width: 100%;
+        max-width: 340px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .ms-cp-root .ms-cp-guide-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        text-align: left;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--fill-secondary, #4b5563);
+        background: rgba(128, 128, 128, 0.06);
+        border: 1px solid rgba(128, 128, 128, 0.14);
+      }
+      .ms-cp-root .ms-cp-guide-ico {
+        color: var(--accent-blue, #2563eb);
+        flex: 0 0 auto;
+        opacity: 0.82;
+      }
+      /* User bubble: clean right-aligned soft pill */
+      .ms-cp-root .ms-cp-msg-user {
+        align-self: flex-end;
+        max-width: 88%;
+        padding: 9px 13px;
+        border-radius: 16px 16px 4px 16px;
+        background: rgba(37, 99, 235, 0.11);
+        color: var(--fill-primary, #111827);
+        word-break: break-word;
+      }
+      .ms-cp-root .ms-cp-msg-user p {
+        margin: 0;
+        white-space: pre-wrap;
+      }
+      /* Assistant turn: borderless full-width ChatGPT / Gemini editorial flow */
+      .ms-cp-root .ms-cp-msg-assistant {
+        align-self: stretch;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 2px 4px;
+        word-break: break-word;
+      }
+      .ms-cp-root .ms-cp-ai-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--fill-primary, #1f2937);
+      }
+      .ms-cp-root .ms-cp-ai-model {
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--fill-secondary, #6b7280);
+      }
+      .ms-cp-root .ms-cp-msg-body {
+        font-size: 13px;
+        line-height: 1.65;
+        color: var(--fill-primary, #1f2937);
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .ms-cp-root .ms-cp-msg-body p { margin: 0 0 7px; }
+      .ms-cp-root .ms-cp-msg-body p:last-child { margin-bottom: 0; }
+      .ms-cp-root .ms-cp-msg-body h4 { margin: 10px 0 5px; font-size: 13.5px; font-weight: 700; }
+      .ms-cp-root .ms-cp-msg-body ul,
+      .ms-cp-root .ms-cp-msg-body ol { margin: 4px 0 8px 18px; padding: 0; }
+      .ms-cp-root .ms-cp-msg-body li { margin: 3px 0; }
+      .ms-cp-root .ms-cp-msg-body hr {
+        border: none;
+        border-top: 1px solid rgba(128, 128, 128, 0.22);
+        margin: 8px 0;
+      }
+      .ms-cp-root .ms-cp-msg-body blockquote {
+        margin: 6px 0;
+        padding: 4px 10px;
+        border-left: 2.5px solid #2563eb;
+        background: rgba(128, 128, 128, 0.06);
         border-radius: 0 6px 6px 0;
+      }
+      .ms-cp-root .ms-cp-msg-body pre {
+        margin: 6px 0;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: rgba(15, 23, 42, 0.07);
+        overflow-x: auto;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .ms-cp-root .ms-cp-msg-body code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: rgba(128, 128, 128, 0.13);
+      }
+      .ms-cp-root .ms-cp-msg-body pre code { padding: 0; background: transparent; }
+      .ms-cp-root .ms-cp-cite {
+        display: inline-block;
+        padding: 0 5px !important;
+        margin: 0 2px !important;
+        border-radius: 4px;
+        font-size: 11px !important;
+        font-weight: 600;
+        line-height: 1.45 !important;
+        height: auto !important;
+        min-height: 0 !important;
+        min-width: 0 !important;
+        background: rgba(37, 99, 235, 0.11);
+        color: #1d4ed8;
+        vertical-align: baseline;
+      }
+      .ms-cp-root button.ms-cp-cite-btn {
+        appearance: none;
+        -moz-appearance: none;
+        border: 1px solid rgba(37, 99, 235, 0.22);
+        cursor: pointer;
+        transition: background 120ms ease, border-color 120ms ease, transform 100ms ease;
+      }
+      .ms-cp-root .ms-cp-math-inline {
+        display: inline-flex;
+        align-items: baseline;
+        margin: 0 1px;
+        vertical-align: baseline;
+        font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", serif;
+        font-size: 1.04em;
+        line-height: 1.2;
+      }
+      .ms-cp-root .ms-cp-math-block {
+        margin: 8px 0;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: rgba(128, 128, 128, 0.05);
+        overflow-x: auto;
+        text-align: center;
+        font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", serif;
+        font-size: 1.08em;
+        line-height: 1.35;
+      }
+      .ms-cp-root .ms-cp-math-inline math,
+      .ms-cp-root .ms-cp-math-block math {
+        font-family: inherit;
+        color: inherit;
+      }
+      .ms-cp-root button.ms-cp-cite-btn:hover {
+        background: rgba(37, 99, 235, 0.22);
+        border-color: rgba(37, 99, 235, 0.50);
+        text-decoration: underline;
+      }
+      .ms-cp-root button.ms-cp-cite-btn:active {
+        transform: translateY(0.5px);
+      }
+      .ms-cp-root .ms-cp-msg-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-top: 2px;
+      }
+      .ms-cp-root button.ms-cp-act-btn {
+        appearance: none;
+        -moz-appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--fill-secondary, #6b7280);
+        border-radius: 6px;
+        padding: 3px 7px;
+        font-size: 11.5px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        transition: background 120ms ease, color 120ms ease;
+      }
+      .ms-cp-root button.ms-cp-act-btn:hover:not(:disabled) {
+        background: rgba(128, 128, 128, 0.12);
+        color: var(--fill-primary, #111827);
+      }
+      .ms-cp-root button.ms-cp-act-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      .ms-cp-root .ms-cp-cost-tag {
+        margin-left: auto;
+        font-size: 11px;
+        color: var(--fill-secondary, #9ca3af);
+      }
+      /* Docked bottom area: quick pills + unified GPT/Gemini composer card */
+      .ms-cp-root .ms-cp-dock {
+        flex: 0 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding-top: 6px;
+      }
+      .ms-cp-root .ms-cp-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .ms-cp-root button.ms-cp-chip {
+        appearance: none;
+        -moz-appearance: none;
+        border: 1px solid rgba(128, 128, 128, 0.16);
+        background: rgba(128, 128, 128, 0.07);
+        color: var(--fill-primary, #374151);
+        border-radius: 999px;
+        padding: 4px 11px;
+        font-size: 12px;
+        line-height: 1.35;
+        cursor: pointer;
+        transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+      }
+      .ms-cp-root button.ms-cp-chip:hover:not(:disabled) {
+        background: rgba(37, 99, 235, 0.12);
+        border-color: rgba(37, 99, 235, 0.28);
+        color: #1d4ed8;
+      }
+      .ms-cp-root button.ms-cp-chip:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      .ms-cp-root button.ms-cp-chip-highlight {
+        background: rgba(37, 99, 235, 0.14);
+        border-color: rgba(37, 99, 235, 0.34);
+        color: #1d4ed8;
+        font-weight: 600;
+      }
+      /* Unified Composer Card */
+      .ms-cp-root .ms-cp-card {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 10px 12px 9px;
+        border-radius: 14px;
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+        transition: border-color 140ms ease, box-shadow 140ms ease;
+      }
+      .ms-cp-root .ms-cp-card:focus-within {
+        border-color: rgba(37, 99, 235, 0.50);
+        box-shadow: 0 3px 14px rgba(37, 99, 235, 0.11);
+      }
+      .ms-cp-root .ms-cp-ctx-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .ms-cp-root .ms-cp-paper-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        max-width: 100%;
+        min-width: 0;
+        padding: 2px 8px;
+        border-radius: 6px;
+        font-size: 11.5px;
+        font-weight: 500;
+        line-height: 1.4;
+        background: rgba(37, 99, 235, 0.09);
+        color: #1d4ed8;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      /* Segmented scope switcher: 全文 / 本页 / 页段 */
+      .ms-cp-root .ms-cp-scope-seg {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 2px;
+        border-radius: 8px;
+        background: rgba(128, 128, 128, 0.10);
+        flex: 0 0 auto;
+      }
+      .ms-cp-root button.ms-cp-scope-btn {
+        appearance: none;
+        -moz-appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--fill-secondary, #4b5563);
+        border-radius: 6px;
+        padding: 2px 7px;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1.35;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
+      }
+      .ms-cp-root button.ms-cp-scope-btn:hover:not(.is-active) {
+        color: var(--fill-primary, #111827);
+      }
+      .ms-cp-root button.ms-cp-scope-btn.is-active {
+        background: #ffffff;
+        color: #1d4ed8;
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.10);
+      }
+      .ms-cp-root .ms-cp-range-row {
+        display: none;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 6px;
+        border-radius: 8px;
+        background: rgba(37, 99, 235, 0.06);
+        font-size: 11.5px;
+        color: var(--fill-secondary, #4b5563);
+      }
+      .ms-cp-root .ms-cp-range-row.is-open {
+        display: flex;
+      }
+      .ms-cp-root input.ms-cp-range-in {
+        width: 44px;
+        height: 22px;
+        padding: 0 4px;
+        border-radius: 5px;
+        border: 1px solid rgba(37, 99, 235, 0.30);
+        background: #ffffff;
+        color: var(--fill-primary, #111827);
+        font-size: 11.5px;
+        text-align: center;
+        outline: none;
+      }
+      .ms-cp-root input.ms-cp-range-in:focus {
+        border-color: #2563eb;
+      }
+      .ms-cp-root .ms-cp-range-hint {
+        margin-left: auto;
+        font-size: 11px;
+        color: var(--fill-secondary, #6b7280);
+      }
+      /* Multi-snippet stacked quote container (pinned header + clean scroll list) */
+      .ms-cp-root .ms-cp-quote-stack {
+        display: none;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .ms-cp-root .ms-cp-quote-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        color: var(--fill-secondary, #6b7280);
+        padding: 0 2px;
+        flex: 0 0 auto;
+      }
+      .ms-cp-root .ms-cp-quote-list {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        max-height: 122px;
+        overflow-y: auto;
+        padding-right: 2px;
+      }
+      .ms-cp-root .ms-cp-quote {
+        flex: 0 0 auto;
+      }
+      .ms-cp-root button.ms-cp-quote-clear-all {
+        appearance: none;
+        -moz-appearance: none;
+        border: none;
+        background: transparent;
+        color: #2563eb;
+        font-size: 11px;
+        cursor: pointer;
+        padding: 0 4px;
+      }
+      .ms-cp-root button.ms-cp-quote-clear-all:hover {
+        text-decoration: underline;
+      }
+      .ms-cp-root .ms-cp-quote {
+        padding: 5px 8px;
+        border-left: 2.5px solid #2563eb;
+        background: rgba(37, 99, 235, 0.07);
+        border-radius: 0 7px 7px 0;
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
         gap: 6px;
       }
-      .ms-cp-quote-text {
+      .ms-cp-root .ms-cp-quote-body {
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+      .ms-cp-root button.ms-cp-quote-page {
+        appearance: none;
+        -moz-appearance: none;
+        border: none;
+        background: rgba(37, 99, 235, 0.14);
+        color: #1d4ed8;
+        border-radius: 4px;
+        padding: 1px 5px;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 1.4;
+        cursor: pointer;
+        flex: 0 0 auto;
+      }
+      .ms-cp-root button.ms-cp-quote-page:hover {
+        background: rgba(37, 99, 235, 0.24);
+      }
+      .ms-cp-root .ms-cp-quote-text {
         font-size: 11.5px;
-        color: var(--fill-primary, inherit);
+        line-height: 1.42;
+        color: var(--fill-primary, #374151);
         overflow: hidden;
         display: -webkit-box;
-        -webkit-line-clamp: 3;
+        -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
         word-break: break-word;
       }
-      .ms-cp-chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px;
-      }
-      .ms-cp-chip {
+      .ms-cp-root button.ms-cp-quote-x {
         appearance: none;
-        border: 1px solid var(--color-border, rgba(128, 128, 128, 0.32));
+        -moz-appearance: none;
+        border: none;
         background: transparent;
-        color: var(--fill-primary, inherit);
-        border-radius: 999px;
-        padding: 2px 9px;
-        font-size: 11.5px;
-        cursor: pointer;
-      }
-      .ms-cp-chip:hover:not(:disabled) {
-        border-color: var(--accent-blue, #2563eb);
-        color: var(--accent-blue, #2563eb);
-      }
-      .ms-cp-chip-highlight {
-        border-color: rgba(37, 99, 235, 0.55);
-        background: rgba(37, 99, 235, 0.09);
-      }
-      .ms-cp-messages {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        min-height: 120px;
-        max-height: 360px;
-        overflow-y: auto;
-        padding: 6px;
-        border: 1px solid var(--color-border, rgba(128, 128, 128, 0.25));
-        border-radius: 7px;
-        background: var(--material-background, rgba(128, 128, 128, 0.04));
-      }
-      .ms-cp-empty {
-        font-size: 11.5px;
         color: var(--fill-secondary, #6b7280);
-        text-align: center;
-        padding: 24px 10px;
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 1;
+        padding: 0 2px;
+        flex: 0 0 auto;
       }
-      .ms-cp-msg {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        padding: 7px 9px;
+      .ms-cp-root button.ms-cp-quote-x:hover {
+        color: #dc2626;
+      }
+      /* Auto-annotate toggle pill + saved action state */
+      .ms-cp-root button.ms-cp-toggle-pill {
+        appearance: none;
+        -moz-appearance: none;
+        border: 1px solid rgba(128, 128, 128, 0.16);
+        background: rgba(128, 128, 128, 0.08);
+        color: var(--fill-secondary, #4b5563);
         border-radius: 7px;
-        word-break: break-word;
+        padding: 3px 7px;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1.35;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+        flex: 0 0 auto;
+        transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
       }
-      .ms-cp-msg-user {
-        align-self: flex-end;
-        max-width: 92%;
-        background: rgba(37, 99, 235, 0.13);
-        border: 1px solid rgba(37, 99, 235, 0.22);
-      }
-      .ms-cp-msg-assistant {
-        align-self: stretch;
-        background: rgba(128, 128, 128, 0.07);
-        border: 1px solid var(--color-border, rgba(128, 128, 128, 0.20));
-      }
-      .ms-cp-msg-body p { margin: 0 0 5px; }
-      .ms-cp-msg-body p:last-child { margin-bottom: 0; }
-      .ms-cp-msg-body h4 { margin: 6px 0 4px; font-size: 12.5px; font-weight: 700; }
-      .ms-cp-msg-body ul, .ms-cp-msg-body ol { margin: 3px 0 5px 16px; padding: 0; }
-      .ms-cp-msg-body li { margin: 2px 0; }
-      .ms-cp-msg-body blockquote {
-        margin: 4px 0;
-        padding: 3px 8px;
-        border-left: 2px solid var(--color-border, #9ca3af);
-        opacity: 0.9;
-      }
-      .ms-cp-msg-body pre {
-        margin: 4px 0;
-        padding: 6px 8px;
-        border-radius: 5px;
-        background: rgba(15, 23, 42, 0.08);
-        overflow-x: auto;
-        font-size: 11.5px;
-      }
-      .ms-cp-msg-body code {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 11.5px;
-        padding: 1px 4px;
-        border-radius: 3px;
-        background: rgba(128, 128, 128, 0.14);
-      }
-      .ms-cp-msg-body pre code { padding: 0; background: transparent; }
-      .ms-cp-cite {
-        display: inline-block;
-        padding: 0 4px;
-        margin: 0 1px;
-        border-radius: 4px;
-        font-size: 10.5px;
-        font-weight: 600;
-        background: rgba(37, 99, 235, 0.14);
+      .ms-cp-root button.ms-cp-toggle-pill:hover {
+        border-color: rgba(37, 99, 235, 0.30);
         color: #1d4ed8;
       }
-      .ms-cp-msg-footer {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-        margin-top: 2px;
-        padding-top: 4px;
-        border-top: 1px dashed var(--color-border, rgba(128, 128, 128, 0.20));
-        font-size: 10.5px;
-        color: var(--fill-secondary, #6b7280);
+      .ms-cp-root button.ms-cp-toggle-pill.is-on {
+        background: rgba(37, 99, 235, 0.14);
+        border-color: rgba(37, 99, 235, 0.42);
+        color: #1d4ed8;
+        font-weight: 600;
       }
-      .ms-cp-msg-btns {
-        display: flex;
-        gap: 4px;
+      .ms-cp-root button.ms-cp-act-btn.is-done {
+        color: #047857;
+        background: rgba(16, 185, 129, 0.12);
+        font-weight: 600;
       }
-      .ms-cp-composer {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-      .ms-cp-input {
+      .ms-cp-root textarea.ms-cp-input {
         width: 100%;
-        min-height: 52px;
+        height: 44px;
+        min-height: 44px;
         max-height: 120px;
-        resize: vertical;
-        padding: 6px 8px;
-        box-sizing: border-box;
+        resize: none !important;
+        border: none !important;
+        outline: none !important;
+        box-shadow: none !important;
+        padding: 2px 0 !important;
+        margin: 0 !important;
         font: inherit;
-        font-size: 12px;
-        color: var(--fill-primary, inherit);
-        background: var(--material-background, transparent);
-        border: 1px solid var(--color-border, rgba(128, 128, 128, 0.35));
-        border-radius: 6px;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--fill-primary, #111827);
+        background: transparent !important;
       }
-      .ms-cp-composer-row {
+      .ms-cp-root .ms-cp-card-footer {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 6px;
+        gap: 8px;
+        padding-top: 2px;
       }
-      .ms-cp-hint {
+      .ms-cp-root .ms-cp-card-tools {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 5px 6px;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+      .ms-cp-root button.ms-cp-translate-pill {
+        appearance: none;
+        -moz-appearance: none;
+        border: 1px solid rgba(128, 128, 128, 0.16);
+        background: rgba(128, 128, 128, 0.08);
+        color: var(--fill-primary, #374151);
+        border-radius: 7px;
+        padding: 3px 8px;
+        font-size: 11.5px;
+        font-weight: 500;
+        line-height: 1.35;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+        flex: 0 0 auto;
+        transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+      }
+      .ms-cp-root button.ms-cp-translate-pill:hover {
+        background: rgba(37, 99, 235, 0.12);
+        border-color: rgba(37, 99, 235, 0.28);
+        color: #1d4ed8;
+      }
+      .ms-cp-root .ms-cp-quota {
         font-size: 11px;
         color: var(--fill-secondary, #6b7280);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
-      .ms-cp-send-btn {
+      .ms-cp-root button.ms-cp-send-btn {
         appearance: none;
+        -moz-appearance: none;
         border: none;
-        border-radius: 6px;
-        padding: 5px 12px;
-        font-size: 12px;
-        font-weight: 600;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        padding: 0;
+        flex: 0 0 28px;
         color: #ffffff;
-        background: var(--accent-blue, #2563eb);
+        background: #111827;
         cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: opacity 120ms ease, background 120ms ease, transform 100ms ease;
       }
-      .ms-cp-send-btn:disabled {
-        opacity: 0.5;
+      .ms-cp-root button.ms-cp-send-btn:hover:not(:disabled) {
+        background: #2563eb;
+      }
+      .ms-cp-root button.ms-cp-send-btn:disabled {
+        opacity: 0.30;
         cursor: default;
       }
-      .ms-cp-stop-btn {
+      .ms-cp-root button.ms-cp-stop-btn {
         background: #dc2626;
       }
+      .ms-cp-root button.ms-cp-stop-btn:hover:not(:disabled) {
+        background: #b91c1c;
+      }
+      .ms-cp-root .ms-cp-foot-note {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 2px 4px 2px;
+        font-size: 11px;
+        line-height: 1.45;
+        flex: 0 0 auto;
+        color: var(--fill-secondary, #9ca3af);
+      }
       @media (prefers-color-scheme: dark) {
-        .ms-cp-badge-job { color: #6ee7b7; }
-        .ms-cp-badge-text { color: #93c5fd; }
-        .ms-cp-badge-meta { color: #fcd34d; }
-        .ms-cp-banner-err { color: #fca5a5; }
-        .ms-cp-cite { color: #93c5fd; }
+        .ms-cp-root .ms-cp-mode-job { color: #6ee7b7; }
+        .ms-cp-root .ms-cp-mode-text { color: #93c5fd; }
+        .ms-cp-root .ms-cp-mode-meta { color: #fcd34d; }
+        .ms-cp-root .ms-cp-banner-err { color: #fca5a5; }
+        .ms-cp-root .ms-cp-cite { color: #93c5fd; }
+        .ms-cp-root .ms-cp-card {
+          background: #1e2430;
+          border-color: rgba(255, 255, 255, 0.14);
+          box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+        }
+        .ms-cp-root .ms-cp-paper-chip {
+          background: rgba(59, 130, 246, 0.18);
+          color: #93c5fd;
+        }
+        .ms-cp-root button.ms-cp-scope-btn.is-active {
+          background: #2b3446;
+          color: #93c5fd;
+        }
+        .ms-cp-root input.ms-cp-range-in {
+          background: #151a24;
+          color: #f3f4f6;
+          border-color: rgba(147, 197, 253, 0.32);
+        }
+        .ms-cp-root button.ms-cp-toggle-pill.is-on {
+          background: rgba(59, 130, 246, 0.22);
+          color: #93c5fd;
+        }
+        .ms-cp-root button.ms-cp-act-btn.is-done {
+          color: #6ee7b7;
+          background: rgba(16, 185, 129, 0.18);
+        }
+        .ms-cp-root button.ms-cp-send-btn {
+          background: #3b82f6;
+        }
+        .ms-cp-root .ms-cp-msg-body pre {
+          background: rgba(0, 0, 0, 0.32);
+        }
       }
     `;
-    const parent = doc.head || doc.documentElement;
-    if (parent) parent.appendChild(style);
   }
 
-  function appendInlineMarkdownNodes(doc, parent, text, copilotMod) {
+  function buildMathMlNode(doc, ast) {
+    if (!ast || !ast.tag) return null;
+    const el = typeof doc.createElementNS === "function"
+      ? doc.createElementNS(MATHML_NS, ast.tag)
+      : doc.createElement(ast.tag);
+    if (ast.attrs) {
+      for (const [k, v] of Object.entries(ast.attrs)) {
+        if (k.startsWith("_") || v == null) continue;
+        el.setAttribute(k, String(v));
+      }
+    }
+    if (typeof ast.text === "string") {
+      el.textContent = ast.text;
+    } else if (Array.isArray(ast.children)) {
+      for (const child of ast.children) {
+        const childEl = buildMathMlNode(doc, child);
+        if (childEl) el.appendChild(childEl);
+      }
+    }
+    return el;
+  }
+
+  function createRenderedMathElement(doc, latex, copilotMod, { displayMode = false } = {}) {
+    const wrap = createHtmlEl(doc, displayMode ? "div" : "span", displayMode ? "ms-cp-math-block" : "ms-cp-math-inline");
+    try {
+      if (copilotMod && typeof copilotMod.parseLatexToMathAst === "function") {
+        const ast = copilotMod.parseLatexToMathAst(latex, { displayMode });
+        const mathNode = buildMathMlNode(doc, ast);
+        if (mathNode) {
+          wrap.appendChild(mathNode);
+          return wrap;
+        }
+      }
+    } catch (err) {
+      log(`MathML render fallback: ${err}`);
+    }
+    wrap.textContent = String(latex || "");
+    return wrap;
+  }
+
+  function appendInlineMarkdownNodes(doc, parent, text, copilotMod, onCiteClick = null, depth = 0) {
     const tokens = copilotMod.tokenizeInlineMarkdown(text);
     for (const tok of tokens) {
       if (tok.type === "code") {
         parent.appendChild(createHtmlEl(doc, "code", "", tok.text));
+      } else if (tok.type === "math_inline") {
+        parent.appendChild(createRenderedMathElement(doc, tok.latex, copilotMod, { displayMode: Boolean(tok.display) }));
       } else if (tok.type === "strong") {
-        parent.appendChild(createHtmlEl(doc, "strong", "", tok.text));
+        const strongEl = createHtmlEl(doc, "strong");
+        if (depth < 2 && /[$\[`]/.test(tok.text)) {
+          appendInlineMarkdownNodes(doc, strongEl, tok.text, copilotMod, onCiteClick, depth + 1);
+        } else {
+          strongEl.textContent = tok.text;
+        }
+        parent.appendChild(strongEl);
       } else if (tok.type === "em") {
-        parent.appendChild(createHtmlEl(doc, "em", "", tok.text));
+        const emEl = createHtmlEl(doc, "em");
+        if (depth < 2 && /[$\[`]/.test(tok.text)) {
+          appendInlineMarkdownNodes(doc, emEl, tok.text, copilotMod, onCiteClick, depth + 1);
+        } else {
+          emEl.textContent = tok.text;
+        }
+        parent.appendChild(emEl);
       } else if (tok.type === "cite") {
-        parent.appendChild(createHtmlEl(doc, "span", "ms-cp-cite", tok.text));
+        const pageNum = tok.page || (typeof copilotMod.parseCitationPage === "function" ? copilotMod.parseCitationPage(tok.text) : null);
+        if (pageNum && typeof onCiteClick === "function") {
+          const btn = createHtmlEl(doc, "button", "ms-cp-cite ms-cp-cite-btn", tok.text);
+          btn.type = "button";
+          btn.title = `点击跳转到 PDF 第 ${pageNum} 页`;
+          btn.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            onCiteClick(pageNum);
+          });
+          parent.appendChild(btn);
+        } else {
+          parent.appendChild(createHtmlEl(doc, "span", "ms-cp-cite", tok.text));
+        }
       } else {
         const lines = String(tok.text || "").split("\n");
         lines.forEach((line, idx) => {
@@ -327,7 +1013,7 @@
     }
   }
 
-  function renderMarkdownToElement(doc, container, markdown, copilotMod) {
+  function renderMarkdownToElement(doc, container, markdown, copilotMod, { onCiteClick = null } = {}) {
     while (container.firstChild) {
       container.removeChild(container.firstChild);
     }
@@ -337,31 +1023,35 @@
       return;
     }
     for (const blk of blocks) {
-      if (blk.type === "code") {
+      if (blk.type === "hr") {
+        container.appendChild(createHtmlEl(doc, "hr"));
+      } else if (blk.type === "code") {
         const pre = createHtmlEl(doc, "pre");
         pre.appendChild(createHtmlEl(doc, "code", "", blk.text));
         container.appendChild(pre);
+      } else if (blk.type === "math_block") {
+        container.appendChild(createRenderedMathElement(doc, blk.latex, copilotMod, { displayMode: true }));
       } else if (blk.type === "heading") {
         const h = createHtmlEl(doc, "h4");
-        appendInlineMarkdownNodes(doc, h, blk.text, copilotMod);
+        appendInlineMarkdownNodes(doc, h, blk.text, copilotMod, onCiteClick);
         container.appendChild(h);
       } else if (blk.type === "blockquote") {
         const bq = createHtmlEl(doc, "blockquote");
         const p = createHtmlEl(doc, "p");
-        appendInlineMarkdownNodes(doc, p, blk.text, copilotMod);
+        appendInlineMarkdownNodes(doc, p, blk.text, copilotMod, onCiteClick);
         bq.appendChild(p);
         container.appendChild(bq);
       } else if (blk.type === "ul" || blk.type === "ol") {
         const list = createHtmlEl(doc, blk.type);
         for (const itemText of blk.items) {
           const li = createHtmlEl(doc, "li");
-          appendInlineMarkdownNodes(doc, li, itemText, copilotMod);
+          appendInlineMarkdownNodes(doc, li, itemText, copilotMod, onCiteClick);
           list.appendChild(li);
         }
         container.appendChild(list);
       } else {
         const p = createHtmlEl(doc, "p");
-        appendInlineMarkdownNodes(doc, p, blk.text, copilotMod);
+        appendInlineMarkdownNodes(doc, p, blk.text, copilotMod, onCiteClick);
         container.appendChild(p);
       }
     }
@@ -450,185 +1140,288 @@
     return fallbackCandidate;
   }
 
-  function listAlertWindows() {
-    const out = new Set();
-    try {
-      const svc = (typeof Services !== "undefined" ? Services : null) ||
-        globalScope.Services ||
-        getWinGlobal("Services");
-      if (!svc || !svc.wm) return out;
-      // Use null so newly opened openDialog() windows are captured before windowtype="alert:alert" is parsed
-      const en = svc.wm.getEnumerator(null);
-      while (en.hasMoreElements()) {
-        out.add(en.getNext());
+  const TOAST_STYLE_ID = "mingseek-toast-style";
+  const TOAST_STACK_ID = "mingseek-toast-stack";
+
+  function ensureToastContainer(hostWin) {
+    if (!hostWin || !hostWin.document || !hostWin.document.documentElement) return null;
+    const doc = hostWin.document;
+    const rootEl = doc.documentElement;
+    let style = doc.getElementById(TOAST_STYLE_ID);
+    if (!style || !style.dataset || style.dataset.cssVersion !== TOAST_CSS_VERSION) {
+      if (!style) {
+        style = createHtmlEl(doc, "style");
+        style.id = TOAST_STYLE_ID;
+        (doc.head || rootEl).appendChild(style);
       }
-    } catch (err) {
-      log(`listAlertWindows failed: ${err}`);
+      style.dataset.cssVersion = TOAST_CSS_VERSION;
+      style.textContent = `
+        #${TOAST_STACK_ID} {
+          position: fixed;
+          right: 18px;
+          bottom: 18px;
+          z-index: 2147483647;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          pointer-events: none;
+          max-width: 360px;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+        }
+        .ms-toast-card {
+          pointer-events: auto;
+          min-width: 296px;
+          max-width: 356px;
+          padding: 11px 13px;
+          border-radius: 10px;
+          background: #ffffff;
+          color: #1f2937;
+          border: 1px solid rgba(15, 23, 42, 0.12);
+          box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          box-sizing: border-box;
+        }
+        .ms-toast-head {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          width: 100%;
+        }
+        .ms-toast-icon {
+          width: 16px;
+          height: 16px;
+          flex: 0 0 16px;
+          display: block;
+        }
+        .ms-toast-title {
+          flex: 1 1 auto;
+          min-width: 0;
+          font-size: 13px;
+          font-weight: 600;
+          line-height: 1.35;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .ms-toast-close {
+          appearance: none;
+          border: none;
+          background: transparent;
+          color: inherit;
+          opacity: 0.55;
+          width: 20px;
+          height: 20px;
+          padding: 0;
+          border-radius: 5px;
+          font-size: 15px;
+          line-height: 18px;
+          cursor: pointer;
+          flex: 0 0 20px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .ms-toast-close:hover {
+          opacity: 1;
+          background: rgba(128, 128, 128, 0.16);
+        }
+        .ms-toast-desc {
+          font-size: 12px;
+          line-height: 1.5;
+          color: #4b5563;
+          word-break: break-word;
+        }
+        .ms-toast-prog-wrap {
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+        }
+        .ms-toast-prog-text {
+          font-size: 12px;
+          line-height: 1.45;
+          color: #4b5563;
+          word-break: break-word;
+        }
+        .ms-toast-prog-text.is-err {
+          color: #dc2626;
+        }
+        .ms-toast-prog-track {
+          width: 100%;
+          height: 4px;
+          border-radius: 999px;
+          background: rgba(128, 128, 128, 0.18);
+          overflow: hidden;
+        }
+        .ms-toast-prog-bar {
+          height: 100%;
+          width: 8%;
+          border-radius: 999px;
+          background: #2563eb;
+          transition: width 180ms ease;
+        }
+        .ms-toast-prog-bar.is-done {
+          background: #16a34a;
+        }
+        .ms-toast-prog-bar.is-err {
+          background: #dc2626;
+        }
+        @media (prefers-color-scheme: dark) {
+          .ms-toast-card {
+            background: #1f2937;
+            color: #f3f4f6;
+            border-color: rgba(255, 255, 255, 0.14);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+          }
+          .ms-toast-desc, .ms-toast-prog-text {
+            color: #d1d5db;
+          }
+          .ms-toast-prog-text.is-err {
+            color: #f87171;
+          }
+        }
+      `;
     }
-    return out;
+    let stack = doc.getElementById(TOAST_STACK_ID);
+    if (!stack) {
+      stack = createHtmlEl(doc, "div");
+      stack.id = TOAST_STACK_ID;
+      rootEl.appendChild(stack);
+    }
+    return { doc, stack };
   }
 
   function isToastAlive(activeUi) {
     if (!activeUi || !activeUi.toast) return false;
     if (activeUi.toast._msClosed) return false;
-    if (activeUi.toast._msPopupWindow && activeUi.toast._msPopupWindow.closed) return false;
+    if (activeUi.toast._msCardEl && !activeUi.toast._msCardEl.isConnected) return false;
     return true;
   }
 
   function createProgressToast(headline, iconUrl, onClose = null) {
-    const beforeWins = listAlertWindows();
-    const win = new Zotero.ProgressWindow({ closeOnClick: false });
-    win._msClosed = false;
-    win._msPopupWindow = null;
+    const hostWin = getHostWindow();
+    const mounted = ensureToastContainer(hostWin);
+    if (!mounted) {
+      // Fallback to native ProgressWindow only when no host window is available
+      const fallback = new Zotero.ProgressWindow({ closeOnClick: true });
+      fallback._msClosed = false;
+      fallback.changeHeadline(headline);
+      fallback.show();
+      return fallback;
+    }
 
-    const origClose = typeof win.close === "function" ? win.close.bind(win) : null;
-    win.close = function () {
-      if (win._msClosed) return;
-      win._msClosed = true;
-      if (origClose) {
-        try {
-          origClose();
-        } catch {
-          // ignore if already closed
+    const { doc, stack } = mounted;
+    const setTo = getWinGlobal("setTimeout", hostWin);
+    const clearTo = getWinGlobal("clearTimeout", hostWin);
+
+    const card = createHtmlEl(doc, "div", "ms-toast-card");
+    const head = createHtmlEl(doc, "div", "ms-toast-head");
+    if (iconUrl) {
+      head.appendChild(createMingSeekLogoSvg(doc, 18, "ms-toast-icon"));
+    }
+    const titleEl = createHtmlEl(doc, "div", "ms-toast-title", String(headline || ""));
+    const closeBtn = createHtmlEl(doc, "button", "ms-toast-close", "×");
+    closeBtn.type = "button";
+    closeBtn.title = "关闭提示";
+    closeBtn.setAttribute("aria-label", "关闭");
+    head.appendChild(titleEl);
+    head.appendChild(closeBtn);
+    card.appendChild(head);
+    stack.appendChild(card);
+
+    let closeTimer = null;
+    let pendingMs = 0;
+    let hovering = false;
+
+    const api = {
+      _msClosed: false,
+      _msCardEl: card,
+      changeHeadline(text) {
+        titleEl.textContent = String(text || "");
+      },
+      addDescription(text) {
+        if (api._msClosed) return;
+        const desc = createHtmlEl(doc, "div", "ms-toast-desc", String(text || ""));
+        card.appendChild(desc);
+      },
+      startCloseTimer(ms = 4000) {
+        if (api._msClosed) return;
+        pendingMs = Number(ms) || 4000;
+        if (closeTimer && clearTo) {
+          try { (hostWin ? clearTo.bind(hostWin) : clearTo)(closeTimer); } catch {}
+          closeTimer = null;
         }
-      }
-      if (typeof onClose === "function") {
-        try { onClose(); } catch {}
-      }
+        if (hovering || !setTo) return;
+        closeTimer = (hostWin ? setTo.bind(hostWin) : setTo)(() => {
+          api.close();
+        }, pendingMs);
+      },
+      close() {
+        if (api._msClosed) return;
+        api._msClosed = true;
+        if (closeTimer && clearTo) {
+          try { (hostWin ? clearTo.bind(hostWin) : clearTo)(closeTimer); } catch {}
+          closeTimer = null;
+        }
+        try {
+          if (card.parentNode) card.parentNode.removeChild(card);
+        } catch {}
+        if (typeof onClose === "function") {
+          try { onClose(); } catch {}
+        }
+      },
+      ItemProgress: function (_itemType, text) {
+        const wrap = createHtmlEl(doc, "div", "ms-toast-prog-wrap");
+        const txt = createHtmlEl(doc, "div", "ms-toast-prog-text", String(text || ""));
+        const track = createHtmlEl(doc, "div", "ms-toast-prog-track");
+        const bar = createHtmlEl(doc, "div", "ms-toast-prog-bar");
+        track.appendChild(bar);
+        wrap.appendChild(txt);
+        wrap.appendChild(track);
+        card.appendChild(wrap);
+
+        this.setText = (nextText) => {
+          txt.textContent = String(nextText || "");
+        };
+        this.setProgress = (pct) => {
+          const val = Math.max(0, Math.min(100, Number(pct) || 0));
+          bar.style.width = `${val}%`;
+          if (val >= 100) {
+            bar.classList.add("is-done");
+          } else {
+            bar.classList.remove("is-done");
+          }
+        };
+        this.setError = () => {
+          txt.classList.add("is-err");
+          bar.classList.remove("is-done");
+          bar.classList.add("is-err");
+          bar.style.width = "100%";
+        };
+      },
     };
 
-    win.changeHeadline(headline);
-    win.show();
-
-    let pwWin = null;
-    for (const candidate of listAlertWindows()) {
-      if (!beforeWins.has(candidate)) {
-        pwWin = candidate;
+    closeBtn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      api.close();
+    });
+    card.addEventListener("mouseenter", () => {
+      hovering = true;
+      if (closeTimer && clearTo) {
+        try { (hostWin ? clearTo.bind(hostWin) : clearTo)(closeTimer); } catch {}
+        closeTimer = null;
       }
-    }
-    win._msPopupWindow = pwWin;
-
-    if (pwWin) {
-      const enhancePopup = () => {
-        try {
-          if (pwWin.closed || win._msClosed) return;
-          const doc = pwWin.document;
-          if (!doc || doc.getElementById("ms-progress-close-btn")) return;
-          const box = doc.getElementById("zotero-progress-text-box");
-          const headlineBox = doc.getElementById("zotero-progress-text-headline");
-          if (!headlineBox) return;
-
-          if (box) {
-            box.style.minWidth = "300px";
-            box.style.maxWidth = "360px";
-            box.style.boxSizing = "border-box";
-          }
-          headlineBox.setAttribute("align", "center");
-          headlineBox.style.display = "flex";
-          headlineBox.style.alignItems = "center";
-          headlineBox.style.gap = "6px";
-          headlineBox.style.width = "100%";
-
-          if (iconUrl) {
-            const logo = doc.createElementNS("http://www.w3.org/1999/xhtml", "img");
-            logo.src = iconUrl;
-            logo.alt = "";
-            logo.style.cssText = "width:16px;height:16px;flex:0 0 16px;display:block;";
-            headlineBox.insertBefore(logo, headlineBox.firstChild);
-          }
-
-          const lbl = headlineBox.querySelector("label");
-          if (lbl) {
-            lbl.setAttribute("flex", "1");
-            lbl.setAttribute("crop", "end");
-            lbl.style.minWidth = "0";
-            lbl.style.flex = "1 1 auto";
-            lbl.style.maxWidth = "270px";
-            lbl.style.overflow = "hidden";
-            lbl.style.textOverflow = "ellipsis";
-          }
-
-          const closeBtn = doc.createElementNS("http://www.w3.org/1999/xhtml", "button");
-          closeBtn.id = "ms-progress-close-btn";
-          closeBtn.type = "button";
-          closeBtn.textContent = "×";
-          closeBtn.title = "关闭提示（不影响后台翻译）";
-          closeBtn.setAttribute("aria-label", "关闭");
-          closeBtn.style.cssText =
-            "margin-left:auto;flex:0 0 20px;width:20px;height:20px;padding:0;" +
-            "border:none;border-radius:4px;background:transparent;color:inherit;" +
-            "opacity:0.65;font-size:15px;line-height:18px;text-align:center;" +
-            "cursor:pointer;display:inline-flex;align-items:center;justify-content:center;";
-          closeBtn.addEventListener("mouseenter", () => {
-            closeBtn.style.opacity = "1";
-            closeBtn.style.background = "rgba(128,128,128,0.18)";
-          });
-          closeBtn.addEventListener("mouseleave", () => {
-            closeBtn.style.opacity = "0.65";
-            closeBtn.style.background = "transparent";
-          });
-          closeBtn.addEventListener("click", (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            win.close();
-          });
-          headlineBox.appendChild(closeBtn);
-
-          const retile = () => {
-            try {
-              if (pwWin.closed || win._msClosed) return;
-              pwWin.sizeToContent();
-              if (Zotero.ProgressWindowSet && typeof Zotero.ProgressWindowSet.tile === "function") {
-                Zotero.ProgressWindowSet.tile(pwWin);
-              }
-            } catch {}
-          };
-          retile();
-          if (typeof pwWin.setTimeout === "function") {
-            pwWin.setTimeout(retile, 50);
-          }
-
-          // Attach unload ONLY after progressWindow.xhtml has loaded (never during initial about:blank swap!)
-          pwWin.addEventListener("unload", () => {
-            win._msClosed = true;
-            if (typeof onClose === "function") {
-              try { onClose(); } catch {}
-            }
-          }, false);
-        } catch (err) {
-          log(`enhancePopup skipped: ${err}`);
-        }
-      };
-
-      const isProgressDocReady = () => {
-        try {
-          return Boolean(
-            pwWin.location &&
-            String(pwWin.location.href || "").includes("progressWindow.xhtml") &&
-            pwWin.document &&
-            pwWin.document.readyState === "complete" &&
-            pwWin.document.getElementById("zotero-progress-text-headline")
-          );
-        } catch {
-          return false;
-        }
-      };
-
-      if (isProgressDocReady()) {
-        enhancePopup();
-      } else {
-        pwWin.addEventListener("load", () => {
-          // Run after Zotero's own _onWindowLoaded (which executes changeHeadline & ItemProgress)
-          if (typeof pwWin.setTimeout === "function") {
-            pwWin.setTimeout(enhancePopup, 0);
-          } else {
-            enhancePopup();
-          }
-        }, { once: true });
+    });
+    card.addEventListener("mouseleave", () => {
+      hovering = false;
+      if (pendingMs > 0 && !api._msClosed) {
+        api.startCloseTimer(pendingMs);
       }
-    }
+    });
 
-    return win;
+    return api;
   }
 
   class MingSeekPlugin {
@@ -639,7 +1432,8 @@
       this.prefPaneID = prefPaneID;
       this._apiModule = apiModule || globalScope.MingSeekApi;
       this._copilotModule = copilotModule || globalScope.MingSeekCopilot;
-      this.iconUrl = "chrome://mingseek/content/icons/icon.svg";
+      this.iconUrl = "chrome://mingseek/content/icons/icon-16.svg";
+      this.icon20Url = "chrome://mingseek/content/icons/icon-20.svg";
       this._pollTimer = null;
       this._pollWin = null;
       this._polling = false;
@@ -648,9 +1442,12 @@
       this._registeredMenuIDs = [];
       this._registeredPaneID = null;
       this._readerSelectionHandler = null;
+      this._readerToolbarHandler = null;
       this._copilotSessions = new Map();
       this._fulltextCache = new Map();
       this._paneBindings = new Set();
+      this._pdfHighlightHooks = new Map();
+      this._annotationNotifierID = null;
       this._quotaCache = { data: null, fetchedAt: 0 };
     }
 
@@ -864,7 +1661,17 @@
 
     attachToWindow(win) {
       if (!win || !win.document) return;
+      try {
+        if (win.MozXULElement && typeof win.MozXULElement.insertFTLIfNeeded === "function") {
+          win.MozXULElement.insertFTLIfNeeded("mingseek.ftl");
+        }
+      } catch (ftlErr) {
+        log(`insertFTLIfNeeded skipped: ${ftlErr}`);
+      }
       const doc = win.document;
+      ensureCopilotStyles(doc);
+      this._syncSidenavIconsInWindow(win);
+      this._injectedWindows.add(win);
       if (doc.getElementById("mingseek-itemmenu")) return;
       const itemMenu = doc.getElementById("zotero-itemmenu");
       if (!itemMenu) {
@@ -908,10 +1715,33 @@
       this._injectedWindows.add(win);
     }
 
+    _syncSidenavIconsInWindow(win) {
+      if (!win || !win.document) return;
+      const doc = win.document;
+      try {
+        const btns = doc.querySelectorAll('item-pane-sidenav .btn[data-pane*="mingseek"]');
+        for (const btn of btns) {
+          btn.style.setProperty("--custom-sidenav-icon-light", `url('${this.icon20Url}')`);
+          btn.style.setProperty("--custom-sidenav-icon-dark", `url('${this.icon20Url}')`);
+          btn.style.backgroundImage = `url('${this.icon20Url}')`;
+          btn.style.backgroundSize = "20px 20px";
+          btn.style.backgroundPosition = "center";
+          btn.style.backgroundRepeat = "no-repeat";
+        }
+        const sections = doc.querySelectorAll('item-pane-custom-section[data-pane*="mingseek"]');
+        for (const sec of sections) {
+          sec.style.setProperty("--custom-section-icon-light", `url('${this.iconUrl}')`);
+          sec.style.setProperty("--custom-section-icon-dark", `url('${this.iconUrl}')`);
+        }
+      } catch {}
+    }
+
     detachFromWindow(win) {
       if (!win || !win.document) return;
-      const el = win.document.getElementById("mingseek-itemmenu");
-      if (el && el.parentNode) el.parentNode.removeChild(el);
+      for (const id of ["mingseek-itemmenu", COPILOT_STYLE_ID, TOAST_STACK_ID, TOAST_STYLE_ID]) {
+        const el = win.document.getElementById(id);
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+      }
       this._injectedWindows.delete(win);
     }
 
@@ -937,7 +1767,7 @@
       }
     }
 
-    async translateSelectedItems(win, overrideAttachMode = null) {
+    async translateSelectedItems(win, overrideAttachMode = null, explicitItems = null) {
       const hostWin = getHostWindow(win);
       const cfg = this.getConfig();
       if (!cfg.apiToken) {
@@ -949,7 +1779,9 @@
       }
 
       const zoteroPane = (hostWin && hostWin.ZoteroPane) || Zotero.getActiveZoteroPane();
-      const selectedItems = zoteroPane ? zoteroPane.getSelectedItems() : [];
+      const selectedItems = Array.isArray(explicitItems) && explicitItems.length
+        ? explicitItems
+        : (zoteroPane ? zoteroPane.getSelectedItems() : []);
       if (!selectedItems.length) return;
 
       const targets = [];
@@ -1321,6 +2153,11 @@
         this._copilotSessions.set(canonicalKey, {
           turns: [],
           selectedText: "",
+          selectedSnippets: [],
+          scopeMode: "full", // "full" | "page" | "range"
+          rangeStart: 1,
+          rangeEnd: 3,
+          pendingAction: null,
           streaming: false,
           abortController: null,
           errorMessage: "",
@@ -1331,43 +2168,760 @@
       return this._copilotSessions.get(canonicalKey);
     }
 
-    async _readAttachmentFulltext(att) {
-      if (!att || !att.id) return "";
-      if (this._fulltextCache.has(att.id)) {
-        return this._fulltextCache.get(att.id);
+    _getAutoAnnotatePref() {
+      return Boolean(getPref("autoAnnotateSelection", false));
+    }
+
+    _setAutoAnnotatePref(val) {
+      setPref("autoAnnotateSelection", Boolean(val));
+    }
+
+    _collectAttachmentIdsForCanonical(canonicalItem) {
+      const ids = new Set();
+      if (!canonicalItem) return ids;
+      if (canonicalItem.isAttachment && canonicalItem.isAttachment()) {
+        ids.add(canonicalItem.id);
       }
-      let text = "";
+      if (typeof canonicalItem.getAttachments === "function") {
+        for (const aid of canonicalItem.getAttachments()) {
+          ids.add(aid);
+        }
+      }
+      return ids;
+    }
+
+    _findReaderForCanonicalTarget(canonicalItem, hostWin = null) {
       try {
-        if (Zotero.Fulltext && typeof Zotero.Fulltext.getItemContent === "function") {
-          let res = await Zotero.Fulltext.getItemContent(att.id);
-          text = String((res && res.content) || "").trim();
-          if (!text && typeof Zotero.Fulltext.indexItems === "function") {
-            const win = getHostWindow();
-            const setTo = getWinGlobal("setTimeout", win);
-            const indexPromise = Promise.resolve(Zotero.Fulltext.indexItems([att.id])).catch(() => {});
-            if (setTo) {
-              await Promise.race([
-                indexPromise,
-                new Promise((resolve) => (win ? setTo.bind(win) : setTo)(resolve, 3500)),
-              ]);
-            } else {
-              await indexPromise;
-            }
-            res = await Zotero.Fulltext.getItemContent(att.id);
-            text = String((res && res.content) || "").trim();
+        const readers = (Zotero.Reader && Array.isArray(Zotero.Reader._readers)) ? Zotero.Reader._readers : [];
+        if (!readers.length || !canonicalItem) return null;
+        const attIds = this._collectAttachmentIdsForCanonical(canonicalItem);
+        const targetWin = hostWin || getHostWindow();
+        const selectedTabID = targetWin && targetWin.Zotero_Tabs ? targetWin.Zotero_Tabs.selectedID : null;
+
+        let fallbackMatch = null;
+        for (const r of readers) {
+          if (!r || !r.itemID) continue;
+          const rAtt = Zotero.Items.get(r.itemID);
+          const rTarget = rAtt ? this._resolveCanonicalTarget(rAtt) : null;
+          const matched =
+            attIds.has(r.itemID) ||
+            (rTarget && rTarget.canonicalKey && canonicalItem.key && rTarget.canonicalKey === canonicalItem.key);
+          if (!matched) continue;
+          if (selectedTabID && r.tabID === selectedTabID) {
+            return r;
+          }
+          if (!fallbackMatch) fallbackMatch = r;
+        }
+        return fallbackMatch;
+      } catch {
+        return null;
+      }
+    }
+
+    _getReaderPdfDocument(reader) {
+      try {
+        const viewWin = reader && reader._internalReader && reader._internalReader._primaryView && reader._internalReader._primaryView._iframeWindow;
+        const rawWin = (viewWin && viewWin.wrappedJSObject) || viewWin;
+        const app = rawWin && rawWin.PDFViewerApplication;
+        if (!app) return null;
+        return app.pdfDocument || (app.pdfViewer && app.pdfViewer.pdfDocument) || null;
+      } catch {
+        return null;
+      }
+    }
+
+    _getReaderPdfViewWindows(reader) {
+      const wins = [];
+      try {
+        const ir = reader && reader._internalReader;
+        if (!ir) return wins;
+        const pvWin = ir._primaryView && ir._primaryView._iframeWindow;
+        if (pvWin && pvWin.document) wins.push(pvWin);
+        const svWin = ir._secondaryView && ir._secondaryView._iframeWindow;
+        if (svWin && svWin.document && svWin !== pvWin) wins.push(svWin);
+      } catch {}
+      return wins;
+    }
+
+    _findAllReadersForCanonicalTarget(canonicalItem) {
+      const matched = [];
+      try {
+        const readers = (Zotero.Reader && Array.isArray(Zotero.Reader._readers)) ? Zotero.Reader._readers : [];
+        if (!readers.length || !canonicalItem) return matched;
+        const attIds = this._collectAttachmentIdsForCanonical(canonicalItem);
+        for (const r of readers) {
+          if (!r || !r.itemID) continue;
+          const rAtt = Zotero.Items.get(r.itemID);
+          const rTarget = rAtt ? this._resolveCanonicalTarget(rAtt) : null;
+          if (
+            attIds.has(r.itemID) ||
+            (rTarget && rTarget.canonicalKey && canonicalItem.key && rTarget.canonicalKey === canonicalItem.key)
+          ) {
+            matched.push(r);
           }
         }
-      } catch (err) {
-        log(`Fulltext read skipped for attachment ${att.id}: ${err}`);
+      } catch {}
+      return matched;
+    }
+
+    _ensurePdfQuoteHighlightStyle(pdfDocDom) {
+      if (!pdfDocDom || pdfDocDom.getElementById("mingseek-pdf-quote-hl-style")) return;
+      const style = createHtmlEl(pdfDocDom, "style");
+      style.id = "mingseek-pdf-quote-hl-style";
+      style.textContent = `
+        .ms-quote-hl-layer {
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          z-index: 4;
+          overflow: visible;
+        }
+        .ms-quote-hl-rect {
+          position: absolute;
+          background: rgba(37, 99, 235, 0.22);
+          border-bottom: 1.5px solid rgba(37, 99, 235, 0.72);
+          border-radius: 2px;
+          box-sizing: border-box;
+          mix-blend-mode: multiply;
+          transition: background 160ms ease, box-shadow 160ms ease;
+        }
+        .ms-quote-hl-rect.is-focus {
+          background: rgba(37, 99, 235, 0.36);
+          border-bottom-color: #1d4ed8;
+          box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.38);
+        }
+        .ms-quote-hl-badge {
+          position: absolute;
+          transform: translate(-100%, -2px);
+          margin-left: -3px;
+          min-width: 15px;
+          height: 15px;
+          padding: 0 4px;
+          border-radius: 999px;
+          background: #2563eb;
+          color: #ffffff;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+          font-size: 10px;
+          font-weight: 700;
+          line-height: 15px;
+          text-align: center;
+          box-shadow: 0 1px 4px rgba(37, 99, 235, 0.38);
+          pointer-events: none;
+          transition: transform 140ms ease, background 140ms ease;
+        }
+        .ms-quote-hl-badge.is-focus {
+          background: #1d4ed8;
+          transform: translate(-100%, -2px) scale(1.16);
+        }
+        @media (prefers-color-scheme: dark) {
+          .ms-quote-hl-rect {
+            mix-blend-mode: normal;
+            background: rgba(59, 130, 246, 0.30);
+          }
+          .ms-quote-hl-rect.is-focus {
+            background: rgba(59, 130, 246, 0.48);
+          }
+        }
+      `;
+      (pdfDocDom.head || pdfDocDom.documentElement).appendChild(style);
+    }
+
+    _ensurePdfQuoteHighlightHooks(reader, pdfViewWin, canonicalItem, canonicalKey) {
+      if (!pdfViewWin || !pdfViewWin.document) return;
+      if (!this._pdfHighlightHooks) this._pdfHighlightHooks = new Map();
+      const existing = this._pdfHighlightHooks.get(pdfViewWin);
+      if (existing) {
+        existing.canonicalItem = canonicalItem;
+        existing.canonicalKey = canonicalKey;
+        return;
       }
+
+      const hookRec = {
+        reader,
+        pdfViewWin,
+        canonicalItem,
+        canonicalKey,
+        timer: null,
+        cleanups: [],
+      };
+      const scheduleRepaint = () => {
+        try {
+          if (hookRec.timer) {
+            const clearTo = getWinGlobal("clearTimeout", pdfViewWin);
+            if (clearTo) clearTo.call(pdfViewWin, hookRec.timer);
+          }
+          const setTo = getWinGlobal("setTimeout", pdfViewWin);
+          const doPaint = () => {
+            hookRec.timer = null;
+            const sess = this._copilotSessions.get(hookRec.canonicalKey);
+            if (!sess) return;
+            this._paintQuoteHighlightsOnPdfWindow(hookRec.reader, hookRec.pdfViewWin, sess.selectedSnippets || []);
+          };
+          if (setTo) hookRec.timer = setTo.call(pdfViewWin, doPaint, 90);
+          else doPaint();
+        } catch {}
+      };
+
+      const pdfDocDom = pdfViewWin.document;
+      const vc = pdfDocDom.getElementById("viewerContainer");
+      if (vc) {
+        vc.addEventListener("scroll", scheduleRepaint, { passive: true });
+        hookRec.cleanups.push(() => vc.removeEventListener("scroll", scheduleRepaint));
+      }
+      pdfViewWin.addEventListener("resize", scheduleRepaint);
+      hookRec.cleanups.push(() => pdfViewWin.removeEventListener("resize", scheduleRepaint));
+
+      // Also hook PDF.js eventBus via Cu.exportFunction (Xray-safe) for immediate repaint after lazy page render or zoom
+      try {
+        const rawWin = pdfViewWin.wrappedJSObject || pdfViewWin;
+        const eb = rawWin && rawWin.PDFViewerApplication && rawWin.PDFViewerApplication.eventBus;
+        if (eb && typeof eb.on === "function") {
+          const exported = (typeof Cu !== "undefined" && typeof Cu.exportFunction === "function")
+            ? Cu.exportFunction(scheduleRepaint, rawWin)
+            : scheduleRepaint;
+          for (const evName of ["pagerendered", "textlayerrendered", "scalechanging", "rotationchanging"]) {
+            try {
+              eb.on(evName, exported);
+              hookRec.cleanups.push(() => {
+                try { if (typeof eb.off === "function") eb.off(evName, exported); } catch {}
+              });
+            } catch {}
+          }
+        }
+      } catch {}
+
+      this._pdfHighlightHooks.set(pdfViewWin, hookRec);
+    }
+
+    _paintQuoteHighlightsOnPdfWindow(reader, pdfViewWin, snippets, { focusSnippetId = null } = {}) {
+      if (!pdfViewWin || !pdfViewWin.document) return;
+      const pdfDocDom = pdfViewWin.document;
+      // Clear previous overlay layers on this PDF viewer window
+      for (const old of [...pdfDocDom.querySelectorAll(".ms-quote-hl-layer")]) {
+        try { if (old.parentNode) old.parentNode.removeChild(old); } catch {}
+      }
+
+      const relevant = (Array.isArray(snippets) ? snippets : [])
+        .map((sn, idx) => ({ sn, index: idx + 1 }))
+        .filter(({ sn }) => {
+          if (!sn || !sn.annotation || !sn.annotation.position) return false;
+          if (sn.attachmentID && reader && reader.itemID && sn.attachmentID !== reader.itemID) return false;
+          const pos = sn.annotation.position;
+          return (Array.isArray(pos.rects) && pos.rects.length > 0) || (Array.isArray(pos.nextPageRects) && pos.nextPageRects.length > 0);
+        });
+      if (!relevant.length) return;
+
+      this._ensurePdfQuoteHighlightStyle(pdfDocDom);
+      const rawWin = pdfViewWin.wrappedJSObject || pdfViewWin;
+      const pdfViewer = rawWin && rawWin.PDFViewerApplication && rawWin.PDFViewerApplication.pdfViewer;
+      if (!pdfViewer || typeof pdfViewer.getPageView !== "function") return;
+
+      // Group rects by 0-based pageIndex (supports both single-page rects & cross-page nextPageRects)
+      const byPage = new Map();
+      const pushPageEntry = (pIdx, entry) => {
+        if (!byPage.has(pIdx)) byPage.set(pIdx, []);
+        byPage.get(pIdx).push(entry);
+      };
+
+      for (const { sn, index } of relevant) {
+        const pos = sn.annotation.position;
+        const pIdx = Number.isInteger(pos.pageIndex) ? pos.pageIndex : (sn.pageIndex >= 0 ? sn.pageIndex : -1);
+        if (pIdx < 0) continue;
+        const isFocus = Boolean(focusSnippetId && sn.id === focusSnippetId);
+        if (Array.isArray(pos.rects) && pos.rects.length) {
+          pushPageEntry(pIdx, { rects: pos.rects, index, isFocus, showBadge: true });
+        }
+        if (Array.isArray(pos.nextPageRects) && pos.nextPageRects.length) {
+          pushPageEntry(pIdx + 1, { rects: pos.nextPageRects, index, isFocus, showBadge: false });
+        }
+      }
+
+      const projector = this._copilotModule && this._copilotModule.projectPdfRectToPercent;
+      if (typeof projector !== "function") return;
+
+      for (const [pIdx, entries] of byPage.entries()) {
+        let pageView = null;
+        try { pageView = pdfViewer.getPageView(pIdx); } catch {}
+        const pageDiv = pdfDocDom.querySelector(`.page[data-page-number="${pIdx + 1}"]`) || (pageView && pageView.div) || null;
+        if (!pageDiv) continue;
+        const viewport = (pageView && pageView.viewport) || (pageView && pageView.pdfPage && typeof pageView.pdfPage.getViewport === "function" ? pageView.pdfPage.getViewport({ scale: 1 }) : null);
+        if (!viewport) continue;
+
+        const layer = createHtmlEl(pdfDocDom, "div", "ms-quote-hl-layer");
+        let drawnAny = false;
+        for (const entry of entries) {
+          let badgePlaced = false;
+          for (const rect of entry.rects) {
+            const box = projector(rect, viewport);
+            if (!box) continue;
+            const hl = createHtmlEl(pdfDocDom, "div", entry.isFocus ? "ms-quote-hl-rect is-focus" : "ms-quote-hl-rect");
+            hl.style.left = `${box.leftPct.toFixed(3)}%`;
+            hl.style.top = `${box.topPct.toFixed(3)}%`;
+            hl.style.width = `${box.widthPct.toFixed(3)}%`;
+            hl.style.height = `${box.heightPct.toFixed(3)}%`;
+            layer.appendChild(hl);
+            drawnAny = true;
+
+            if (entry.showBadge && !badgePlaced) {
+              badgePlaced = true;
+              const badge = createHtmlEl(pdfDocDom, "span", entry.isFocus ? "ms-quote-hl-badge is-focus" : "ms-quote-hl-badge", String(entry.index));
+              badge.style.left = `${Math.max(2.2, box.leftPct).toFixed(3)}%`;
+              badge.style.top = `${box.topPct.toFixed(3)}%`;
+              layer.appendChild(badge);
+            }
+          }
+        }
+        if (drawnAny) {
+          pageDiv.appendChild(layer);
+        }
+      }
+    }
+
+    _syncQuoteHighlightsForSession(canonicalItem, session, { focusSnippetId = null } = {}) {
+      if (!canonicalItem || !session) return;
+      const readers = this._findAllReadersForCanonicalTarget(canonicalItem);
+      const snippets = Array.isArray(session.selectedSnippets) ? session.selectedSnippets : [];
+      for (const reader of readers) {
+        const wins = this._getReaderPdfViewWindows(reader);
+        for (const pdfViewWin of wins) {
+          if (snippets.length > 0) {
+            this._ensurePdfQuoteHighlightHooks(reader, pdfViewWin, canonicalItem, canonicalItem.key || "");
+          }
+          this._paintQuoteHighlightsOnPdfWindow(reader, pdfViewWin, snippets, { focusSnippetId });
+        }
+      }
+    }
+
+    _clearAllPdfQuoteHighlights() {
+      if (this._pdfHighlightHooks) {
+        for (const [pdfViewWin, rec] of this._pdfHighlightHooks.entries()) {
+          try {
+            for (const fn of rec.cleanups || []) {
+              try { fn(); } catch {}
+            }
+            const pdfDocDom = pdfViewWin && pdfViewWin.document;
+            if (pdfDocDom) {
+              for (const el of [...pdfDocDom.querySelectorAll(".ms-quote-hl-layer")]) {
+                try { if (el.parentNode) el.parentNode.removeChild(el); } catch {}
+              }
+              const st = pdfDocDom.getElementById("mingseek-pdf-quote-hl-style");
+              if (st && st.parentNode) st.parentNode.removeChild(st);
+            }
+          } catch {}
+        }
+        this._pdfHighlightHooks.clear();
+      }
+    }
+
+    _getReaderPageInfo(canonicalItem, hostWin = null) {
+      const reader = this._findReaderForCanonicalTarget(canonicalItem, hostWin);
+      if (!reader) return null;
+      try {
+        const state = reader._internalReader && reader._internalReader._state;
+        const stats = state && (state.primary === false ? state.secondaryViewStats : state.primaryViewStats);
+        let pageIndex = stats && Number.isInteger(stats.pageIndex) ? stats.pageIndex : null;
+        if (pageIndex === null) {
+          const pv = typeof reader.getPrimaryViewState === "function" ? reader.getPrimaryViewState() : reader._primaryViewState;
+          if (pv && Number.isInteger(pv.pageIndex)) pageIndex = pv.pageIndex;
+        }
+        if (pageIndex === null) pageIndex = 0;
+        const pdfDoc = this._getReaderPdfDocument(reader);
+        const pagesCount =
+          (stats && Number(stats.pagesCount)) ||
+          (pdfDoc && Number(pdfDoc.numPages)) ||
+          0;
+        const pageLabel = String((stats && stats.pageLabel) || (pageIndex + 1));
+        return {
+          reader,
+          itemID: reader.itemID,
+          pageIndex,
+          pageNumber: pageIndex + 1,
+          pageLabel,
+          pagesCount,
+        };
+      } catch {
+        return {
+          reader,
+          itemID: reader.itemID,
+          pageIndex: 0,
+          pageNumber: 1,
+          pageLabel: "1",
+          pagesCount: 0,
+        };
+      }
+    }
+
+    async _extractSinglePageTextFromReader(reader, pageNumber) {
+      const pdfDoc = this._getReaderPdfDocument(reader);
+      if (!pdfDoc || typeof pdfDoc.getPage !== "function") return "";
+      const total = Number(pdfDoc.numPages || 0);
+      const p = Math.max(1, total ? Math.min(total, Math.floor(Number(pageNumber) || 1)) : Math.floor(Number(pageNumber) || 1));
+      try {
+        const page = await pdfDoc.getPage(p);
+        const tc = await page.getTextContent();
+        const items = (tc && tc.items) || [];
+        let out = "";
+        for (let i = 0; i < items.length; i += 1) {
+          const it = items[i];
+          if (!it || typeof it.str !== "string") continue;
+          out += it.str;
+          out += it.hasEOL ? "\n" : " ";
+        }
+        return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+      } catch (err) {
+        log(`PDF.js getPage(${p}) text extraction skipped: ${err}`);
+        return "";
+      }
+    }
+
+    async _extractPagesFromReader(reader, pageNumbers) {
+      const results = [];
+      for (const p of pageNumbers || []) {
+        const text = await this._extractSinglePageTextFromReader(reader, p);
+        if (text) {
+          results.push(`--- [第 ${p} 页] ---\n${text}`);
+        }
+      }
+      return results.join("\n\n");
+    }
+
+    async navigateToPaperPage(canonicalItem, pageNumber, hostWin = null, { annotationKey = null, position = null, attachmentID = null } = {}) {
+      const p = Math.max(1, Math.floor(Number(pageNumber) || 1));
+      const targetWin = hostWin || getHostWindow();
+      const location = annotationKey
+        ? { annotationID: annotationKey }
+        : (position && typeof position === "object" ? { position } : { pageIndex: p - 1 });
+
+      try {
+        // 1. Prefer an already open reader matching this attachment or paper
+        let reader = null;
+        if (attachmentID && Zotero.Reader && Array.isArray(Zotero.Reader._readers)) {
+          reader = Zotero.Reader._readers.find((r) => r && r.itemID === attachmentID) || null;
+        }
+        if (!reader) {
+          reader = this._findReaderForCanonicalTarget(canonicalItem, targetWin);
+        }
+        if (reader) {
+          if (reader.tabID && targetWin && targetWin.Zotero_Tabs && typeof targetWin.Zotero_Tabs.select === "function") {
+            try { targetWin.Zotero_Tabs.select(reader.tabID); } catch {}
+          }
+          if (typeof reader.navigate === "function") {
+            await reader.navigate(location);
+            return true;
+          }
+        }
+
+        // 2. Otherwise open the PDF attachment directly at that page/location
+        let att = attachmentID ? Zotero.Items.get(attachmentID) : null;
+        if (!att && canonicalItem) {
+          const resolved = await resolveSourcePdfForItem(canonicalItem);
+          att = resolved ? resolved.attachment : null;
+        }
+        if (att && Zotero.Reader && typeof Zotero.Reader.open === "function") {
+          await Zotero.Reader.open(att.id, location, { window: targetWin });
+          return true;
+        }
+      } catch (err) {
+        log(`navigateToPaperPage(${p}) failed: ${err}`);
+      }
+
+      const toast = createProgressToast("明识 AI：无法跳转到原文页码", this.iconUrl);
+      toast.addDescription(`未找到可打开的本地 PDF 附件（目标：第 ${p} 页）。`);
+      toast.startCloseTimer(3200);
+      return false;
+    }
+
+    async saveReplyAsPdfAnnotation({ snippet, question = "", answerMarkdown = "", canonicalItem = null } = {}) {
+      if (!snippet || !snippet.annotation || !snippet.annotation.position) {
+        throw new Error("当前回答未绑定可定位的 PDF 划选位置");
+      }
+      const pos = snippet.annotation.position;
+      if (!Array.isArray(pos.rects) || !pos.rects.length) {
+        throw new Error("当前选区缺少 PDF 坐标，无法标回原文");
+      }
+      let attachment = snippet.attachmentID ? Zotero.Items.get(snippet.attachmentID) : null;
+      if (!attachment && canonicalItem) {
+        const reader = this._findReaderForCanonicalTarget(canonicalItem);
+        if (reader && reader.itemID) attachment = Zotero.Items.get(reader.itemID);
+        if (!attachment) {
+          const resolved = await resolveSourcePdfForItem(canonicalItem);
+          attachment = resolved ? resolved.attachment : null;
+        }
+      }
+      if (!attachment || !attachment.isAttachment || !attachment.isAttachment()) {
+        throw new Error("未找到对应的 PDF 附件");
+      }
+      if (typeof attachment.isEditable === "function" && !attachment.isEditable()) {
+        throw new Error("当前文库或附件为只读，无法写入标注");
+      }
+
+      const comment = this._copilotModule
+        ? this._copilotModule.buildAnnotationComment({ question, answerMarkdown })
+        : `【明识 AI】\n${String(answerMarkdown || "").trim().slice(0, 1500)}`;
+      if (!comment) {
+        throw new Error("回答内容为空");
+      }
+
+      const pageIndex = Number.isInteger(pos.pageIndex) ? pos.pageIndex : Math.max(0, Number(snippet.pageIndex) || 0);
+      const pageLabel = String(snippet.pageLabel || snippet.annotation.pageLabel || (pageIndex + 1));
+      const firstRect = pos.rects[0];
+
+      // Check for an existing highlight at the exact same location to avoid stacking duplicate highlights
+      let existing = null;
+      try {
+        const anns = typeof attachment.getAnnotations === "function" ? attachment.getAnnotations() : [];
+        for (const ann of anns) {
+          if (!ann || !ann.isAnnotation || !ann.isAnnotation()) continue;
+          if (ann.annotationIsExternal) continue;
+          let annPos = null;
+          try { annPos = JSON.parse(ann.annotationPosition || "null"); } catch {}
+          if (!annPos || annPos.pageIndex !== pageIndex || !Array.isArray(annPos.rects) || !annPos.rects.length) continue;
+          const r0 = annPos.rects[0];
+          if (
+            Array.isArray(r0) &&
+            Array.isArray(firstRect) &&
+            r0.length >= 4 &&
+            firstRect.length >= 4 &&
+            Math.abs(r0[0] - firstRect[0]) < 2 &&
+            Math.abs(r0[1] - firstRect[1]) < 2 &&
+            Math.abs(r0[2] - firstRect[2]) < 2 &&
+            Math.abs(r0[3] - firstRect[3]) < 2
+          ) {
+            existing = ann;
+            break;
+          }
+        }
+      } catch {}
+
+      if (existing) {
+        const prev = String(existing.annotationComment || "").trim();
+        existing.annotationComment = prev && !prev.startsWith("【明识 AI】") && !prev.includes(comment.slice(0, 40)) ? `${prev}\n\n${comment}` : comment;
+        await existing.saveTx();
+        return {
+          item: existing,
+          itemID: existing.id,
+          libraryID: existing.libraryID,
+          key: existing.key,
+          pageNumber: pageIndex + 1,
+          attachmentID: attachment.id,
+          updated: true,
+        };
+      }
+
+      const key =
+        (Zotero.DataObjectUtilities && typeof Zotero.DataObjectUtilities.generateKey === "function"
+          ? Zotero.DataObjectUtilities.generateKey()
+          : (Zotero.Utilities && typeof Zotero.Utilities.randomString === "function"
+              ? Zotero.Utilities.randomString(8, "23456789ABCDEFGHIJKLMNPQRSTUVWXZ")
+              : `${Date.now().toString(36).toUpperCase().slice(-8)}`));
+
+      const annJson = {
+        key,
+        type: "highlight",
+        color: "#2ea8e5",
+        text: String(snippet.text || snippet.annotation.text || ""),
+        comment,
+        pageLabel,
+        sortIndex: String(snippet.annotation.sortIndex || ""),
+        position: JSON.parse(JSON.stringify(pos)),
+      };
+
+      let saved = null;
+      if (Zotero.Annotations && typeof Zotero.Annotations.saveFromJSON === "function") {
+        saved = await Zotero.Annotations.saveFromJSON(attachment, annJson);
+      } else {
+        const item = new Zotero.Item("annotation");
+        item.libraryID = attachment.libraryID;
+        item.key = key;
+        item.parentID = attachment.id;
+        item.annotationType = "highlight";
+        item.annotationText = annJson.text;
+        item.annotationComment = annJson.comment;
+        item.annotationColor = annJson.color;
+        item.annotationPageLabel = annJson.pageLabel;
+        item.annotationSortIndex = annJson.sortIndex;
+        item.annotationPosition = JSON.stringify(annJson.position);
+        await item.saveTx({ skipSelect: true });
+        saved = item;
+      }
+      return {
+        item: saved,
+        itemID: (saved && saved.id) || null,
+        libraryID: (saved && saved.libraryID) || attachment.libraryID,
+        key: (saved && saved.key) || key,
+        pageNumber: pageIndex + 1,
+        attachmentID: attachment.id,
+        updated: false,
+      };
+    }
+
+    _isSavedAnnotationAlive(turn) {
+      if (!turn || (!turn.savedAnnotationKey && !turn.savedAnnotationItemID)) return false;
+      try {
+        let item = null;
+        if (turn.savedAnnotationItemID && Zotero.Items && typeof Zotero.Items.get === "function") {
+          item = Zotero.Items.get(turn.savedAnnotationItemID);
+        }
+        if (!item && turn.savedAnnotationKey && Zotero.Items && typeof Zotero.Items.getByLibraryAndKey === "function") {
+          const libID = turn.savedAnnotationLibraryID || (Zotero.Libraries && Zotero.Libraries.userLibraryID) || 1;
+          item = Zotero.Items.getByLibraryAndKey(libID, turn.savedAnnotationKey);
+        }
+        if (!item || item.deleted) return false;
+        if (typeof item.isAnnotation === "function" && !item.isAnnotation()) return false;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    _registerAnnotationDeletionObserver() {
+      if (this._annotationNotifierID || !Zotero.Notifier || typeof Zotero.Notifier.registerObserver !== "function") {
+        return;
+      }
+      const self = this;
+      try {
+        this._annotationNotifierID = Zotero.Notifier.registerObserver(
+          {
+            notify(event, type, ids) {
+              if (type !== "item") return;
+              if (event !== "delete" && event !== "trash") return;
+              const idSet = new Set((ids || []).map((v) => Number(v)));
+              for (const [canonicalKey, sess] of self._copilotSessions.entries()) {
+                if (!sess || !Array.isArray(sess.turns)) continue;
+                let changed = false;
+                for (const t of sess.turns) {
+                  if (!t || (!t.savedAnnotationKey && !t.savedAnnotationItemID)) continue;
+                  if (
+                    (t.savedAnnotationItemID && idSet.has(Number(t.savedAnnotationItemID))) ||
+                    !self._isSavedAnnotationAlive(t)
+                  ) {
+                    t.savedAnnotationKey = "";
+                    t.savedAnnotationItemID = null;
+                    t.savedAnnotationPage = 0;
+                    changed = true;
+                  }
+                }
+                if (changed) {
+                  self._notifyPanesForCanonicalKey(canonicalKey, { messagesOnly: true });
+                }
+              }
+            },
+          },
+          ["item"],
+          "mingseek-annotation-sync"
+        );
+      } catch (err) {
+        log(`registerObserver(item) skipped: ${err}`);
+      }
+    }
+
+    async _readAttachmentTextData(att, preferredReader = null) {
+      if (!att || !att.id) return { fullText: "", pages: null, totalPages: 0 };
+      const cached = this._fulltextCache.get(att.id);
+      if (cached && typeof cached === "object" && cached.fullText) {
+        return cached;
+      }
+      let text = "";
+      let pages = null;
+      let totalPages = 0;
+
+      const win = getHostWindow();
+      const setTo = getWinGlobal("setTimeout", win);
+      const withTimeout = (promise, ms, fallbackVal = "") => {
+        if (!setTo) return promise;
+        return Promise.race([
+          promise,
+          new Promise((resolve) => (win ? setTo.bind(win) : setTo)(() => resolve(fallbackVal), ms)),
+        ]);
+      };
+
+      // 0. If this PDF is already open in Reader and reasonably sized (<= 45 pages), extract clean page-numbered text via PDF.js
+      if (preferredReader && preferredReader.itemID === att.id) {
+        const pdfDoc = this._getReaderPdfDocument(preferredReader);
+        const numPages = pdfDoc ? Number(pdfDoc.numPages || 0) : 0;
+        if (numPages > 0) {
+          totalPages = numPages;
+          if (numPages <= 45) {
+            try {
+              const extracted = await withTimeout((async () => {
+                const arr = [];
+                for (let p = 1; p <= numPages; p += 1) {
+                  arr.push(await this._extractSinglePageTextFromReader(preferredReader, p));
+                }
+                return arr;
+              })(), 5000, null);
+              if (Array.isArray(extracted) && extracted.some((s) => s.length > 0)) {
+                pages = extracted;
+                if (this._copilotModule && typeof this._copilotModule.slicePagesText === "function") {
+                  text = this._copilotModule.slicePagesText(pages, { scopeMode: "full", maxChars: 120000 }).text;
+                } else {
+                  text = pages.map((p, i) => `--- [第 ${i + 1} 页] ---\n${p}`).join("\n\n");
+                }
+              }
+            } catch (err) {
+              log(`Reader per-page extraction fallback for ${att.id}: ${err}`);
+            }
+          }
+        }
+      }
+
+      // 1. Official Zotero 7-11 async getter `att.attachmentText` (uses cache or PDFWorker on-demand)
+      if (!text) {
+        try {
+          const raw = await withTimeout(Promise.resolve(att.attachmentText), 6000, "");
+          text = String(raw || "").trim();
+        } catch (err) {
+          log(`att.attachmentText skipped for ${att.id}: ${err}`);
+        }
+      }
+
+      // 2. Fallback: direct Zotero.PDFWorker.getFullText(att.id)
+      if (!text && Zotero.PDFWorker && typeof Zotero.PDFWorker.getFullText === "function") {
+        try {
+          const res = await withTimeout(Promise.resolve(Zotero.PDFWorker.getFullText(att.id)), 6000, null);
+          if (res) {
+            text = String(res.text || res.content || "").trim();
+            if (!totalPages && Number(res.totalPages)) totalPages = Number(res.totalPages);
+          }
+        } catch (err) {
+          log(`PDFWorker.getFullText skipped for ${att.id}: ${err}`);
+        }
+      }
+
+      // 3. Fallback: Zotero fulltext cache file if present
+      if (!text && Zotero.Fulltext && typeof Zotero.Fulltext.getItemCacheFile === "function" && Zotero.File && typeof Zotero.File.getContentsAsync === "function") {
+        try {
+          const cacheFile = Zotero.Fulltext.getItemCacheFile(att);
+          if (cacheFile && cacheFile.exists()) {
+            const raw = await Zotero.File.getContentsAsync(cacheFile);
+            text = String(raw || "").trim();
+          }
+        } catch (err) {
+          log(`Fulltext cache file read skipped for ${att.id}: ${err}`);
+        }
+      }
+
+      // Split form-feed page breaks if present in raw text
+      if (!pages && text && text.includes("\f")) {
+        const splitPages = text.split("\f").map((s) => s.trim());
+        if (splitPages.length >= 2) {
+          pages = splitPages;
+          totalPages = Math.max(totalPages, splitPages.length);
+          if (this._copilotModule && typeof this._copilotModule.slicePagesText === "function") {
+            text = this._copilotModule.slicePagesText(pages, { scopeMode: "full", maxChars: 120000 }).text;
+          }
+        }
+      }
+
+      const data = { fullText: text, pages, totalPages };
       if (text) {
         if (this._fulltextCache.size >= FULLTEXT_CACHE_LIMIT) {
           const oldestKey = this._fulltextCache.keys().next().value;
           if (oldestKey !== undefined) this._fulltextCache.delete(oldestKey);
         }
-        this._fulltextCache.set(att.id, text);
+        this._fulltextCache.set(att.id, data);
       }
-      return text;
+      return data;
     }
 
     async _resolveCopilotContext(item) {
@@ -1420,22 +2974,53 @@
       const jobId = activeJob ? activeJob.jobId : "";
 
       let contextText = "";
+      let pages = null;
+      let totalPages = 0;
       let sourceAttachment = null;
+      const activeReader = this._findReaderForCanonicalTarget(canonicalItem);
       try {
+        const candidates = [];
+        if (activeReader && activeReader.itemID) {
+          const rAtt = Zotero.Items.get(activeReader.itemID);
+          if (rAtt && rAtt.attachmentContentType === "application/pdf") {
+            candidates.push(rAtt);
+          }
+        }
         const resolvedPdf = await resolveSourcePdfForItem(canonicalItem);
-        if (resolvedPdf && resolvedPdf.attachment) {
-          sourceAttachment = resolvedPdf.attachment;
-          const rawFulltext = await this._readAttachmentFulltext(resolvedPdf.attachment);
-          if (rawFulltext) {
-            contextText = copilotMod.trimContextText(rawFulltext, copilotMod.DEFAULT_CONTEXT_MAX_CHARS);
+        if (resolvedPdf && resolvedPdf.attachment && !candidates.some((c) => c.id === resolvedPdf.attachment.id)) {
+          candidates.push(resolvedPdf.attachment);
+        }
+        if (item && item.isAttachment() && item.attachmentContentType === "application/pdf") {
+          if (!candidates.some((c) => c.id === item.id)) {
+            candidates.push(item);
+          }
+        }
+        for (const candAtt of candidates) {
+          if (!sourceAttachment) sourceAttachment = candAtt;
+          const textData = await this._readAttachmentTextData(candAtt, activeReader);
+          if (textData && textData.fullText) {
+            sourceAttachment = candAtt;
+            pages = textData.pages || null;
+            totalPages = textData.totalPages || (pages ? pages.length : 0);
+            contextText = copilotMod.trimContextText(textData.fullText, copilotMod.DEFAULT_CONTEXT_MAX_CHARS);
+            break;
           }
         }
       } catch (err) {
         log(`Context PDF extraction skipped: ${err}`);
       }
 
+      if (!totalPages && activeReader) {
+        const pInfo = this._getReaderPageInfo(canonicalItem);
+        if (pInfo && pInfo.pagesCount) totalPages = pInfo.pagesCount;
+      }
+
       const mode = jobId ? "job" : (contextText ? "text" : "meta");
       const modeLabel = mode === "job" ? "双语精读" : (mode === "text" ? "本地全文" : "题录摘要");
+
+      const shortPaperLabel = copilotMod && typeof copilotMod.buildShortPaperPill === "function"
+        ? copilotMod.buildShortPaperPill({ title, authors, date: safeField(canonicalItem, "date") })
+        : (title.length > 20 ? `${title.slice(0, 20)}…` : title);
 
       return {
         canonicalItem,
@@ -1443,8 +3028,11 @@
         itemKeys,
         sourceAttachment,
         title,
+        shortPaperLabel,
         metadata,
         contextText,
+        pages,
+        totalPages,
         hasFulltext: Boolean(contextText),
         jobId,
         mode,
@@ -1560,12 +3148,117 @@
       }
     }
 
+    async _revealCopilotSectionInWindow(win, { preferContextPane = false } = {}) {
+      const hostWin = getHostWindow(win);
+      if (!hostWin || !hostWin.document || !this._registeredPaneID) return false;
+      const doc = hostWin.document;
+      const paneID = this._registeredPaneID;
+      const setTo = getWinGlobal("setTimeout", hostWin);
+      const waitMs = (ms) => setTo
+        ? new Promise((r) => (hostWin ? setTo.bind(hostWin) : setTo)(r, ms))
+        : Promise.resolve();
+
+      let activeDetails = null;
+
+      // 1. Reader context-pane path (PDF/EPUB tabs)
+      if (preferContextPane) {
+        try {
+          if (hostWin.ZoteroContextPane && hostWin.ZoteroContextPane.collapsed && typeof hostWin.ZoteroContextPane.togglePane === "function") {
+            hostWin.ZoteroContextPane.togglePane();
+            await waitMs(80);
+          }
+        } catch (err) {
+          log(`ZoteroContextPane.togglePane skipped: ${err}`);
+        }
+        const contextPane = doc.getElementById("zotero-context-pane") || doc.querySelector("context-pane");
+        if (contextPane) {
+          try {
+            if (contextPane.collapsed) {
+              contextPane.collapsed = false;
+            }
+            if (contextPane.mode && contextPane.mode !== "item") {
+              contextPane.mode = "item";
+              await waitMs(40);
+            }
+          } catch {}
+          const itemDeck = doc.getElementById("zotero-context-pane-item-deck") || contextPane.querySelector("deck");
+          const selectedPanel = itemDeck && itemDeck.selectedPanel ? itemDeck.selectedPanel : null;
+          if (selectedPanel) {
+            activeDetails = selectedPanel.tagName && selectedPanel.tagName.toLowerCase() === "item-details"
+              ? selectedPanel
+              : selectedPanel.querySelector("item-details");
+          }
+          if (!activeDetails) {
+            activeDetails = contextPane.querySelector("item-details");
+          }
+        }
+      }
+
+      // 2. Main library item-pane path (or fallback)
+      if (!activeDetails) {
+        const itemPane = doc.getElementById("zotero-item-pane") || doc.querySelector("item-pane");
+        if (itemPane) {
+          try {
+            if (itemPane.collapsed) {
+              if (hostWin.ZoteroPane && typeof hostWin.ZoteroPane.toggleItemPane === "function") {
+                hostWin.ZoteroPane.toggleItemPane();
+              } else {
+                itemPane.collapsed = false;
+              }
+              await waitMs(80);
+            }
+          } catch {}
+          activeDetails = itemPane.querySelector("item-details");
+        }
+      }
+
+      if (!activeDetails) {
+        activeDetails = doc.querySelector("item-details");
+      }
+      if (!activeDetails) return false;
+
+      // 3. Ensure custom sections are mounted, expand our collapsible section, and smoothly scroll to it
+      try {
+        if (typeof activeDetails.renderCustomSections === "function") {
+          activeDetails.renderCustomSections();
+        }
+        const sectionElem =
+          (typeof activeDetails.getPane === "function" ? activeDetails.getPane(paneID) : null) ||
+          activeDetails.querySelector(`item-pane-custom-section[data-pane="${CSS.escape(paneID)}"]`);
+        if (!sectionElem) return false;
+
+        sectionElem.hidden = false;
+        sectionElem.open = true;
+        const collapsible = sectionElem.querySelector("collapsible-section");
+        if (collapsible) collapsible.open = true;
+
+        if (typeof activeDetails.scrollToPane === "function") {
+          await activeDetails.scrollToPane(paneID, "smooth");
+        } else if (typeof sectionElem.scrollIntoView === "function") {
+          sectionElem.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        return true;
+      } catch (err) {
+        log(`_revealCopilotSectionInWindow skipped: ${err}`);
+        return false;
+      }
+    }
+
     async openCopilotForSelectedItem(win) {
       const hostWin = getHostWindow(win);
       const zoteroPane = (hostWin && hostWin.ZoteroPane) || Zotero.getActiveZoteroPane();
       const selected = zoteroPane ? zoteroPane.getSelectedItems() : [];
       if (!selected.length) return;
       const target = this._resolveCanonicalTarget(selected[0]);
+
+      const revealed = await this._revealCopilotSectionInWindow(hostWin, { preferContextPane: false });
+
+      // Wait briefly for Zotero's async section render after expanding/scrolling
+      const setTo = getWinGlobal("setTimeout", hostWin);
+      if (setTo) {
+        await new Promise((r) => (hostWin ? setTo.bind(hostWin) : setTo)(r, 120));
+      }
+
       let focused = false;
       if (target) {
         for (const binding of [...this._paneBindings]) {
@@ -1578,38 +3271,109 @@
           }
         }
       }
-      if (!focused) {
+      if (!focused && !revealed) {
         const toast = createProgressToast("明识 AI 研读", this.iconUrl);
-        toast.addDescription("请在右侧条目信息栏展开「明识 AI 研读」面板即可直接提问。");
+        toast.addDescription("请先在文献列表选中一篇论文，右侧栏会自动出现「明识 AI 研读」。");
         toast.startCloseTimer(4000);
       }
     }
 
-    async askAboutReaderSelection(reader, selectedText) {
-      const cleanSel = String(selectedText || "").trim().slice(0, 4000);
+    async openCopilotFromReader(reader) {
+      const hostWin = (reader && reader._window) || getHostWindow();
+      const att = reader && reader.itemID ? Zotero.Items.get(reader.itemID) : null;
+      const target = this._resolveCanonicalTarget(att);
+      const revealed = await this._revealCopilotSectionInWindow(hostWin, { preferContextPane: true });
+      const setTo = getWinGlobal("setTimeout", hostWin);
+      if (setTo) {
+        await new Promise((r) => (hostWin ? setTo.bind(hostWin) : setTo)(r, 140));
+      }
+      if (target) {
+        for (const binding of [...this._paneBindings]) {
+          if (binding && binding.body && binding.body.isConnected && binding.canonicalKey === target.canonicalKey) {
+            if (typeof binding.focusInput === "function") {
+              binding.focusInput();
+              return;
+            }
+          }
+        }
+      }
+      if (!revealed) {
+        const toast = createProgressToast("明识 AI 研读", this.iconUrl);
+        toast.addDescription("请点击阅读器右上角展开右侧栏，即可使用「明识 AI 研读」。");
+        toast.startCloseTimer(3500);
+      }
+    }
+
+    async askAboutReaderSelection(reader, selectionPayload, { actionId = null } = {}) {
+      const snippetObj =
+        typeof selectionPayload === "string"
+          ? { text: selectionPayload, pageIndex: -1, pageLabel: "", attachmentID: reader ? reader.itemID : null, annotation: null }
+          : (selectionPayload || {});
+      const cleanSel = String(snippetObj.text || "").trim().slice(0, 3500);
       if (!cleanSel) return;
       const att = reader && reader.itemID ? Zotero.Items.get(reader.itemID) : null;
       const target = this._resolveCanonicalTarget(att);
       if (!target) return;
-      const session = this._getCopilotSession(target.canonicalKey);
-      session.selectedText = cleanSel;
 
-      let updatedVisible = false;
-      for (const binding of [...this._paneBindings]) {
-        if (!binding || !binding.body || !binding.body.isConnected) {
-          this._paneBindings.delete(binding);
-          continue;
+      const session = this._getCopilotSession(target.canonicalKey);
+      const normalizedSnippet = {
+        ...snippetObj,
+        text: cleanSel,
+        attachmentID: snippetObj.attachmentID || (reader ? reader.itemID : null),
+      };
+
+      if (actionId) {
+        // Instant action (解释/翻译/总结) runs directly on this snippet without disturbing already-collected multi-snippets
+        session.pendingAction = { actionId, snippet: normalizedSnippet };
+      } else if (this._copilotModule && typeof this._copilotModule.mergeSelectionSnippet === "function") {
+        session.selectedSnippets = this._copilotModule.mergeSelectionSnippet(session.selectedSnippets, normalizedSnippet, 6);
+        session.selectedText = this._copilotModule.formatSelectedSnippetsForPrompt(session.selectedSnippets);
+        // Immediately highlight quoted passage in the PDF & clear native browser drag selection so next quote is effortless
+        this._syncQuoteHighlightsForSession(target.canonicalItem, session);
+        for (const pdfWin of this._getReaderPdfViewWindows(reader)) {
+          try { pdfWin.getSelection()?.removeAllRanges(); } catch {}
         }
-        if (binding.canonicalKey === target.canonicalKey) {
-          updatedVisible = true;
-          if (typeof binding.applySelection === "function") {
-            binding.applySelection(cleanSel);
-          }
-        }
+      } else {
+        session.selectedSnippets = [normalizedSnippet];
+        session.selectedText = cleanSel;
       }
-      if (!updatedVisible) {
+
+      const hostWin = (reader && reader._window) || getHostWindow();
+      const revealed = await this._revealCopilotSectionInWindow(hostWin, { preferContextPane: true });
+      const setTo = getWinGlobal("setTimeout", hostWin);
+      const waitMs = (ms) => (setTo ? new Promise((r) => (hostWin ? setTo.bind(hostWin) : setTo)(r, ms)) : Promise.resolve());
+
+      const findBinding = () => {
+        for (const binding of [...this._paneBindings]) {
+          if (!binding || !binding.body || !binding.body.isConnected) {
+            this._paneBindings.delete(binding);
+            continue;
+          }
+          if (binding.canonicalKey === target.canonicalKey) return binding;
+        }
+        return null;
+      };
+
+      await waitMs(120);
+      let matchedBinding = findBinding();
+      if (!matchedBinding) {
+        await waitMs(220);
+        matchedBinding = findBinding();
+      }
+
+      if (matchedBinding) {
+        if (actionId && typeof matchedBinding.runSelectionAction === "function") {
+          session.pendingAction = null;
+          void matchedBinding.runSelectionAction(actionId, normalizedSnippet);
+        } else if (typeof matchedBinding.applySelection === "function") {
+          matchedBinding.applySelection(normalizedSnippet);
+        }
+        return;
+      }
+
+      if (!revealed) {
         const toast = createProgressToast("明识 AI：已捕获划选文字", this.iconUrl);
-        toast.addDescription("请展开阅读器右侧「明识 AI 研读」侧栏，按回车即可直接解读选区。");
+        toast.addDescription("请点击阅读器右上角展开右侧栏，即可在「明识 AI 研读」直接提问。");
         toast.startCloseTimer(4000);
       }
     }
@@ -1621,24 +3385,17 @@
       }
       if (this._registeredPaneID) return;
       try {
-        if (typeof Zotero.ItemPaneManager.unregisterSection === "function") {
-          try {
-            Zotero.ItemPaneManager.unregisterSection(COPILOT_PANE_ID);
-          } catch {
-            // ignore if not registered yet
-          }
-        }
         const self = this;
         const paneID = Zotero.ItemPaneManager.registerSection({
           paneID: COPILOT_PANE_ID,
           pluginID: this.id,
           header: {
-            label: "明识 AI 研读",
+            l10nID: "mingseek-copilot-section-header",
             icon: this.iconUrl,
           },
           sidenav: {
-            label: "明识 AI 研读",
-            icon: this.iconUrl,
+            l10nID: "mingseek-copilot-section-sidenav",
+            icon: this.icon20Url,
           },
           onItemChange({ item, setEnabled }) {
             const enabled = Boolean(
@@ -1660,10 +3417,61 @@
             }
           },
         });
-        this._registeredPaneID = paneID || COPILOT_PANE_ID;
+        if (paneID) {
+          this._registeredPaneID = paneID;
+          log(`Registered ItemPane section: ${paneID}`);
+        } else {
+          log("registerSection returned false (check FTL / options)");
+        }
       } catch (err) {
         log(`registerSection failed: ${err}`);
       }
+    }
+
+    _ensureReaderPopupStyle(doc) {
+      if (!doc || doc.getElementById("mingseek-reader-popup-style")) return;
+      const style = createHtmlEl(doc, "style");
+      style.id = "mingseek-reader-popup-style";
+      style.textContent = `
+        .ms-sel-bar {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          padding: 2px 3px;
+          width: 100%;
+          box-sizing: border-box;
+        }
+        .ms-sel-brand {
+          display: inline-flex;
+          align-items: center;
+          padding: 0 3px 0 1px;
+          flex: 0 0 auto;
+        }
+        button.ms-sel-btn {
+          appearance: none;
+          border: none;
+          background: transparent;
+          color: inherit;
+          border-radius: 5px;
+          padding: 3px 7px;
+          font-size: 12px;
+          font-weight: 500;
+          line-height: 1.3;
+          cursor: pointer;
+          white-space: nowrap;
+          transition: background 110ms ease, color 110ms ease;
+        }
+        button.ms-sel-btn:hover {
+          background: rgba(37, 99, 235, 0.14);
+          color: #1d4ed8;
+        }
+        button.ms-sel-btn-collect {
+          margin-left: auto;
+          font-weight: 600;
+          color: #2563eb;
+        }
+      `;
+      (doc.head || doc.documentElement).appendChild(style);
     }
 
     _registerReaderSelectionListener() {
@@ -1675,16 +3483,73 @@
       const handler = (event) => {
         try {
           const { reader, doc, params, append } = event || {};
-          const selectedText = String(params?.annotation?.text || params?.text || "").trim();
+          const rawAnn = params && params.annotation ? params.annotation : null;
+          const selectedText = String((rawAnn && rawAnn.text) || (params && params.text) || "").trim();
           if (!selectedText || !doc || typeof append !== "function") return;
-          const btn = createHtmlEl(doc, "button", "toolbar-button", "问明识 AI");
-          btn.type = "button";
-          btn.title = "用明识 AI 研读并解释这段选区";
-          btn.style.cssText = "padding: 0 8px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;";
-          btn.addEventListener("click", () => {
-            void this.askAboutReaderSelection(reader, selectedText);
+
+          // Deep-clone annotation metadata out of the reader iframe compartment
+          let clonedAnn = null;
+          if (rawAnn) {
+            try {
+              clonedAnn = JSON.parse(JSON.stringify({
+                type: rawAnn.type || "highlight",
+                text: rawAnn.text || selectedText,
+                pageLabel: rawAnn.pageLabel || "",
+                sortIndex: rawAnn.sortIndex || "",
+                position: rawAnn.position || null,
+              }));
+            } catch {
+              clonedAnn = null;
+            }
+          }
+          const pageIndex =
+            clonedAnn && clonedAnn.position && typeof clonedAnn.position.pageIndex === "number"
+              ? clonedAnn.position.pageIndex
+              : -1;
+          const snippet = {
+            text: selectedText,
+            pageIndex,
+            pageLabel: (clonedAnn && clonedAnn.pageLabel) || (pageIndex >= 0 ? String(pageIndex + 1) : ""),
+            attachmentID: reader ? reader.itemID : null,
+            annotation: clonedAnn,
+          };
+
+          this._ensureReaderPopupStyle(doc);
+          const bar = createHtmlEl(doc, "div", "ms-sel-bar");
+          const brand = createHtmlEl(doc, "span", "ms-sel-brand");
+          brand.title = "明识 AI 研读";
+          brand.appendChild(createMingSeekLogoSvg(doc, 14));
+          bar.appendChild(brand);
+
+          const actions = (this._copilotModule && this._copilotModule.SELECTION_ACTIONS) || [
+            { id: "explain", label: "解释", title: "解释这段内容" },
+            { id: "translate", label: "翻译", title: "学术翻译这段内容" },
+          ];
+          for (const act of actions) {
+            const b = createHtmlEl(doc, "button", "ms-sel-btn", act.label);
+            b.type = "button";
+            b.title = act.title || act.label;
+            b.addEventListener("mousedown", (ev) => ev.stopPropagation());
+            b.addEventListener("click", (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              void this.askAboutReaderSelection(reader, snippet, { actionId: act.id });
+            });
+            bar.appendChild(b);
+          }
+
+          const collectBtn = createHtmlEl(doc, "button", "ms-sel-btn ms-sel-btn-collect", "+ 引用");
+          collectBtn.type = "button";
+          collectBtn.title = "加入右侧输入框引用列表（支持叠加多段/跨页对比提问）";
+          collectBtn.addEventListener("mousedown", (ev) => ev.stopPropagation());
+          collectBtn.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            void this.askAboutReaderSelection(reader, snippet, { actionId: null });
           });
-          append(btn);
+          bar.appendChild(collectBtn);
+
+          append(bar);
         } catch (err) {
           log(`renderTextSelectionPopup handler error: ${err}`);
         }
@@ -1697,11 +3562,90 @@
       }
     }
 
+    _injectReaderToolbarButton(reader, doc, append = null, { forceReplace = false } = {}) {
+      if (!doc) return;
+      const existing = doc.getElementById("mingseek-reader-toolbar-ai-btn");
+      if (existing) {
+        if (!forceReplace) return;
+        try { if (existing.parentNode) existing.parentNode.removeChild(existing); } catch {}
+      }
+
+      const btn = createHtmlEl(doc, "button", "toolbar-button");
+      btn.id = "mingseek-reader-toolbar-ai-btn";
+      btn.type = "button";
+      btn.title = "明识 AI 研读（点击展开右侧对话）";
+      btn.setAttribute("aria-label", "明识 AI 研读");
+      btn.style.cssText =
+        "display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;" +
+        "padding:0;margin:0 2px;border-radius:5px;cursor:pointer;flex:0 0 auto;";
+      // Inline vector SVG works reliably inside sandboxed resource:// PDF reader iframes (chrome:// img is blocked!)
+      btn.appendChild(createMingSeekLogoSvg(doc, 18));
+
+      btn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        void this.openCopilotFromReader(reader);
+      });
+
+      this._readerToolbarButtons = this._readerToolbarButtons || new Set();
+      // Place cleanly in top-left toolbar BEFORE #pageNumber so we sit right next to page arrows and never split pageNumber / numPages
+      const startBar = doc.querySelector(".toolbar .start");
+      if (startBar) {
+        const pageInput = doc.getElementById("pageNumber");
+        if (pageInput && pageInput.parentNode === startBar) {
+          startBar.insertBefore(btn, pageInput);
+        } else {
+          startBar.appendChild(btn);
+        }
+        this._readerToolbarButtons.add(btn);
+      } else if (typeof append === "function") {
+        append(btn);
+      }
+    }
+
+    _patchExistingReaders() {
+      try {
+        const readers = (Zotero.Reader && Array.isArray(Zotero.Reader._readers)) ? Zotero.Reader._readers : [];
+        for (const reader of readers) {
+          const rDoc = reader && reader._iframeWindow && reader._iframeWindow.document;
+          if (rDoc && rDoc.querySelector(".toolbar .start")) {
+            this._injectReaderToolbarButton(reader, rDoc, null, { forceReplace: true });
+          }
+        }
+      } catch (err) {
+        log(`_patchExistingReaders skipped: ${err}`);
+      }
+    }
+
+    _registerReaderToolbarListener() {
+      if (!Zotero.Reader || typeof Zotero.Reader.registerEventListener !== "function") {
+        log("Zotero.Reader.registerEventListener unavailable; skipping Reader toolbar button");
+        return;
+      }
+      if (this._readerToolbarHandler) return;
+      this._readerToolbarButtons = this._readerToolbarButtons || new Set();
+      const handler = (event) => {
+        try {
+          const { reader, doc, append } = event || {};
+          this._injectReaderToolbarButton(reader, doc, append);
+        } catch (err) {
+          log(`renderToolbar handler error: ${err}`);
+        }
+      };
+      try {
+        Zotero.Reader.registerEventListener("renderToolbar", handler, this.id);
+        this._readerToolbarHandler = handler;
+      } catch (err) {
+        log(`registerEventListener(renderToolbar) failed: ${err}`);
+      }
+    }
+
     _renderCopilotSection(body, item) {
       if (!body || !item) return;
       const doc = body.ownerDocument;
       const hostWin = doc.defaultView || getHostWindow();
       ensureCopilotStyles(doc);
+      this._syncSidenavIconsInWindow(hostWin);
 
       for (const old of [...this._paneBindings]) {
         if (old.body === body) this._paneBindings.delete(old);
@@ -1718,42 +3662,60 @@
       const root = createHtmlEl(doc, "div", "ms-cp-root");
       body.appendChild(root);
 
-      // Top bar
+      // 1. Minimalist icon top toolbar (GPT / Gemini / LLM-for-Zotero style)
       const topBar = createHtmlEl(doc, "div", "ms-cp-topbar");
-      const badges = createHtmlEl(doc, "div", "ms-cp-badges");
-      const modeBadge = createHtmlEl(doc, "span", "ms-cp-badge ms-cp-badge-text", "加载中…");
-      const quotaEl = createHtmlEl(doc, "span", "ms-cp-quota", "");
-      badges.appendChild(modeBadge);
-      badges.appendChild(quotaEl);
+      const topLeft = createHtmlEl(doc, "div", "ms-cp-top-left");
+      const newChatBtn = createHtmlEl(doc, "button", "ms-cp-icon-btn");
+      newChatBtn.type = "button";
+      newChatBtn.title = "新对话";
+      newChatBtn.appendChild(createSvgIcon(doc, [{ d: "M12 5v14M5 12h14" }], 16));
 
-      const topActions = createHtmlEl(doc, "div", "ms-cp-top-actions");
-      const saveAllBtn = createHtmlEl(doc, "button", "ms-cp-mini-btn", "存整段笔记");
+      const modeBadge = createHtmlEl(doc, "span", "ms-cp-mode-pill", "读取中…");
+      topLeft.appendChild(newChatBtn);
+      topLeft.appendChild(modeBadge);
+
+      const topRight = createHtmlEl(doc, "div", "ms-cp-top-right");
+      const saveAllBtn = createHtmlEl(doc, "button", "ms-cp-icon-btn");
       saveAllBtn.type = "button";
-      const clearBtn = createHtmlEl(doc, "button", "ms-cp-mini-btn", "清空");
+      saveAllBtn.title = "将整段对话保存为 Zotero 子笔记";
+      saveAllBtn.appendChild(createSvgIcon(doc, [
+        { d: "M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" },
+        { d: "M17 21v-8H7v8M7 3v5h8" },
+      ], 15));
+
+      const prefsBtn = createHtmlEl(doc, "button", "ms-cp-icon-btn");
+      prefsBtn.type = "button";
+      prefsBtn.title = "明识插件设置";
+      prefsBtn.appendChild(createSvgIcon(doc, [
+        { d: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" },
+      ], 15));
+
+      const clearBtn = createHtmlEl(doc, "button", "ms-cp-icon-btn");
       clearBtn.type = "button";
-      topActions.appendChild(saveAllBtn);
-      topActions.appendChild(clearBtn);
-      topBar.appendChild(badges);
-      topBar.appendChild(topActions);
+      clearBtn.title = "清空当前对话";
+      clearBtn.appendChild(createSvgIcon(doc, [
+        { d: "M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" },
+      ], 15));
+
+      topRight.appendChild(saveAllBtn);
+      topRight.appendChild(prefsBtn);
+      topRight.appendChild(clearBtn);
+      topBar.appendChild(topLeft);
+      topBar.appendChild(topRight);
       root.appendChild(topBar);
 
-      // Token / warning / error banner slot
+      // 2. Inline warning / error banner
       const bannerSlot = createHtmlEl(doc, "div");
       bannerSlot.style.display = "none";
       root.appendChild(bannerSlot);
 
-      // Selected quote box
-      const quoteBox = createHtmlEl(doc, "div", "ms-cp-quote");
-      quoteBox.style.display = "none";
-      const quoteTextEl = createHtmlEl(doc, "div", "ms-cp-quote-text", "");
-      const quoteClearBtn = createHtmlEl(doc, "button", "ms-cp-mini-btn", "×");
-      quoteClearBtn.type = "button";
-      quoteClearBtn.title = "清除划选内容";
-      quoteBox.appendChild(quoteTextEl);
-      quoteBox.appendChild(quoteClearBtn);
-      root.appendChild(quoteBox);
+      // 3. Full-bleed borderless conversation canvas
+      const msgList = createHtmlEl(doc, "div", "ms-cp-messages");
+      root.appendChild(msgList);
 
-      // Quick prompt chips
+      // 4. Bottom dock: quick prompt pills + unified rounded composer card
+      const dock = createHtmlEl(doc, "div", "ms-cp-dock");
+
       const chipsWrap = createHtmlEl(doc, "div", "ms-cp-chips");
       const chipButtons = [];
       for (const qp of (copilotMod ? copilotMod.QUICK_PROMPTS : [])) {
@@ -1762,8 +3724,9 @@
         chip.dataset.promptId = qp.id;
         chip.addEventListener("click", () => {
           if (session.streaming) return;
-          if (qp.requiresSelection && !session.selectedText) {
-            session.errorMessage = "请先在 PDF 阅读器中划选一段文字，并点击「问明识 AI」。";
+          const hasSnippets = (session.selectedSnippets && session.selectedSnippets.length > 0) || Boolean(session.selectedText);
+          if (qp.requiresSelection && !hasSnippets) {
+            session.errorMessage = "请先在 PDF 中划选文字，点击「解释 / 翻译 / + 引用」。";
             session.errorStatus = 0;
             syncUi();
             return;
@@ -1773,25 +3736,170 @@
         chipsWrap.appendChild(chip);
         chipButtons.push({ qp, el: chip });
       }
-      root.appendChild(chipsWrap);
+      dock.appendChild(chipsWrap);
 
-      // Messages list
-      const msgList = createHtmlEl(doc, "div", "ms-cp-messages");
-      root.appendChild(msgList);
+      const card = createHtmlEl(doc, "div", "ms-cp-card");
 
-      // Composer
-      const composer = createHtmlEl(doc, "div", "ms-cp-composer");
+      // Paper context chip + compact scope switcher (全文 / 本页 / 页段)
+      const ctxRow = createHtmlEl(doc, "div", "ms-cp-ctx-row");
+      const paperChip = createHtmlEl(doc, "span", "ms-cp-paper-chip");
+      const paperChipIcon = createSvgIcon(doc, [
+        { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" },
+        { d: "M14 2v6h6M8 13h8M8 17h5" },
+      ], 12);
+      const paperChipText = createHtmlEl(doc, "span", "", "当前文献");
+      paperChip.appendChild(paperChipIcon);
+      paperChip.appendChild(paperChipText);
+
+      const scopeSeg = createHtmlEl(doc, "div", "ms-cp-scope-seg");
+      const scopeButtons = {};
+      const scopeDefs = [
+        { id: "full", label: "全文", title: "基于整篇论文内容提问（已精译优先使用双语知识库）" },
+        { id: "page", label: "本页", title: "仅基于 PDF 阅读器当前所在页内容精准提问" },
+        { id: "range", label: "页段", title: "基于指定的连续页码区间提问" },
+      ];
+      for (const def of scopeDefs) {
+        const sb = createHtmlEl(doc, "button", "ms-cp-scope-btn", def.label);
+        sb.type = "button";
+        sb.title = def.title;
+        sb.addEventListener("click", () => {
+          if (session.streaming) return;
+          session.scopeMode = def.id;
+          const pInfo = this._getReaderPageInfo(canonicalItem, hostWin);
+          if (def.id === "range" && pInfo) {
+            const cur = pInfo.pageNumber || 1;
+            const maxP = pInfo.pagesCount || (session.contextInfo && session.contextInfo.totalPages) || cur;
+            if (session.rangeStart === 1 && session.rangeEnd === 3 && cur > 1) {
+              session.rangeStart = cur;
+              session.rangeEnd = Math.min(maxP, cur + 2);
+            }
+          }
+          syncUi();
+        });
+        scopeSeg.appendChild(sb);
+        scopeButtons[def.id] = sb;
+      }
+
+      ctxRow.appendChild(paperChip);
+      ctxRow.appendChild(scopeSeg);
+      card.appendChild(ctxRow);
+
+      // Inline page-range selector (only visible when scopeMode === "range")
+      const rangeRow = createHtmlEl(doc, "div", "ms-cp-range-row");
+      rangeRow.appendChild(createHtmlEl(doc, "span", "", "范围：第"));
+      const rangeStartEl = createHtmlEl(doc, "input", "ms-cp-range-in");
+      rangeStartEl.type = "number";
+      rangeStartEl.min = "1";
+      rangeStartEl.value = String(session.rangeStart || 1);
+      rangeRow.appendChild(rangeStartEl);
+      rangeRow.appendChild(createHtmlEl(doc, "span", "", "–"));
+      const rangeEndEl = createHtmlEl(doc, "input", "ms-cp-range-in");
+      rangeEndEl.type = "number";
+      rangeEndEl.min = "1";
+      rangeEndEl.value = String(session.rangeEnd || 3);
+      rangeRow.appendChild(rangeEndEl);
+      rangeRow.appendChild(createHtmlEl(doc, "span", "", "页"));
+      const rangeHintEl = createHtmlEl(doc, "span", "ms-cp-range-hint", "");
+      rangeRow.appendChild(rangeHintEl);
+      const syncRangeFromInputs = () => {
+        const s = Math.max(1, parseInt(rangeStartEl.value, 10) || 1);
+        const e = Math.max(1, parseInt(rangeEndEl.value, 10) || s);
+        session.rangeStart = s;
+        session.rangeEnd = e;
+      };
+      rangeStartEl.addEventListener("change", syncRangeFromInputs);
+      rangeEndEl.addEventListener("change", syncRangeFromInputs);
+      card.appendChild(rangeRow);
+
+      // Multi-snippet quote stack inside card
+      const quoteStack = createHtmlEl(doc, "div", "ms-cp-quote-stack");
+      card.appendChild(quoteStack);
+
+      // Borderless auto-growing textarea
       const inputEl = createHtmlEl(doc, "textarea", "ms-cp-input");
-      inputEl.placeholder = "向明识 AI 追问这篇论文的方法、公式或实验…（Enter 发送，Shift+Enter 换行）";
-      const composerRow = createHtmlEl(doc, "div", "ms-cp-composer-row");
-      const hintEl = createHtmlEl(doc, "span", "ms-cp-hint", "");
-      const sendBtn = createHtmlEl(doc, "button", "ms-cp-send-btn", "发送");
+      inputEl.placeholder = "询问关于这篇论文的问题…（Enter 发送，Shift+Enter 换行）";
+      const autoResizeInput = () => {
+        inputEl.style.height = "40px";
+        const nextH = Math.min(120, Math.max(40, inputEl.scrollHeight));
+        inputEl.style.height = `${nextH}px`;
+      };
+      inputEl.addEventListener("input", () => {
+        autoResizeInput();
+        updateSendBtnState();
+      });
+      card.appendChild(inputEl);
+
+      // Card footer row (translate quick pill + quota on left, circular ↑/■ button on right)
+      const cardFooter = createHtmlEl(doc, "div", "ms-cp-card-footer");
+      const cardTools = createHtmlEl(doc, "div", "ms-cp-card-tools");
+      const translateBtn = createHtmlEl(doc, "button", "ms-cp-translate-pill");
+      translateBtn.type = "button";
+      translateBtn.title = "使用明识翻译精翻当前 PDF";
+      translateBtn.appendChild(createSvgIcon(doc, [
+        { d: "M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6" },
+      ], 12));
+      translateBtn.appendChild(createHtmlEl(doc, "span", "", "精翻"));
+      const autoAnnotateBtn = createHtmlEl(doc, "button", "ms-cp-toggle-pill");
+      autoAnnotateBtn.type = "button";
+      autoAnnotateBtn.title = "开启后，划词 AI 回答完成后自动高亮并写入 PDF 原文批注";
+      autoAnnotateBtn.appendChild(createSvgIcon(doc, [
+        { d: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" },
+      ], 11));
+      const autoAnnotateLbl = createHtmlEl(doc, "span", "", "自动留痕");
+      autoAnnotateBtn.appendChild(autoAnnotateLbl);
+      autoAnnotateBtn.addEventListener("click", () => {
+        const next = !this._getAutoAnnotatePref();
+        this._setAutoAnnotatePref(next);
+        syncUi();
+      });
+
+      const quotaEl = createHtmlEl(doc, "span", "ms-cp-quota", "");
+      cardTools.appendChild(translateBtn);
+      cardTools.appendChild(autoAnnotateBtn);
+      cardTools.appendChild(quotaEl);
+
+      const sendBtn = createHtmlEl(doc, "button", "ms-cp-send-btn");
       sendBtn.type = "button";
-      composerRow.appendChild(hintEl);
-      composerRow.appendChild(sendBtn);
-      composer.appendChild(inputEl);
-      composer.appendChild(composerRow);
-      root.appendChild(composer);
+      sendBtn.title = "发送（Enter）";
+      const setSendBtnIcon = (isStop) => {
+        while (sendBtn.firstChild) sendBtn.removeChild(sendBtn.firstChild);
+        if (isStop) {
+          sendBtn.appendChild(createSvgIcon(doc, [{ tag: "rect", x: 7, y: 7, width: 10, height: 10, rx: 1.5, fill: "currentColor" }], 14));
+          sendBtn.title = "停止生成";
+        } else {
+          sendBtn.appendChild(createSvgIcon(doc, [{ d: "M12 19V5M5 12l7-7 7 7" }], 15, { strokeWidth: 2.2 }));
+          sendBtn.title = "发送（Enter）";
+        }
+      };
+      setSendBtnIcon(false);
+
+      cardFooter.appendChild(cardTools);
+      cardFooter.appendChild(sendBtn);
+      card.appendChild(cardFooter);
+      dock.appendChild(card);
+
+      // Tiny status footer line (just like LLM-for-Zotero "就绪")
+      const footNote = createHtmlEl(doc, "div", "ms-cp-foot-note");
+      const hintEl = createHtmlEl(doc, "span", "", "就绪");
+      const modelHintEl = createHtmlEl(doc, "span", "", "明识 AI");
+      footNote.appendChild(hintEl);
+      footNote.appendChild(modelHintEl);
+      dock.appendChild(footNote);
+
+      root.appendChild(dock);
+
+      const updateSendBtnState = () => {
+        if (!root.isConnected) return;
+        if (session.streaming) {
+          sendBtn.disabled = false;
+          sendBtn.className = "ms-cp-send-btn ms-cp-stop-btn";
+          setSendBtnIcon(true);
+        } else {
+          sendBtn.className = "ms-cp-send-btn";
+          setSendBtnIcon(false);
+          sendBtn.disabled = !inputEl.value.trim();
+        }
+      };
 
       const renderQuotaText = (qData) => {
         if (!root.isConnected) return;
@@ -1803,8 +3911,13 @@
         const tot = typeof qData.daily_free_chats_total === "number" ? qData.daily_free_chats_total : 10;
         const avail = typeof qData.available_credits === "number" ? qData.available_credits : null;
         const parts = [];
-        if (rem !== null) parts.push(`今日免费 ${rem}/${tot}`);
-        if (avail !== null) parts.push(`积分 ${avail}`);
+        if (rem !== null) parts.push(`免费 ${rem}/${tot}`);
+        if (avail !== null) {
+          const fmt = copilotMod && typeof copilotMod.formatCompactCredits === "function"
+            ? copilotMod.formatCompactCredits(avail)
+            : String(avail);
+          parts.push(`积分 ${fmt}`);
+        }
         quotaEl.textContent = parts.join(" · ");
       };
 
@@ -1815,7 +3928,7 @@
           bannerSlot.className = "ms-cp-banner";
           bannerSlot.style.display = "flex";
           bannerSlot.appendChild(createHtmlEl(doc, "span", "", "请先配置个人 API 密钥（msk_...）"));
-          const btn = createHtmlEl(doc, "button", "ms-cp-mini-btn", "打开设置");
+          const btn = createHtmlEl(doc, "button", "ms-cp-banner-btn", "去配置");
           btn.type = "button";
           btn.addEventListener("click", () => this.openPreferences(hostWin));
           bannerSlot.appendChild(btn);
@@ -1826,12 +3939,12 @@
           bannerSlot.style.display = "flex";
           bannerSlot.appendChild(createHtmlEl(doc, "span", "", session.errorMessage));
           if (session.errorStatus === 402) {
-            const topupBtn = createHtmlEl(doc, "button", "ms-cp-mini-btn", "去充值");
+            const topupBtn = createHtmlEl(doc, "button", "ms-cp-banner-btn", "去充值");
             topupBtn.type = "button";
             topupBtn.addEventListener("click", () => this.openWebDashboard());
             bannerSlot.appendChild(topupBtn);
           } else if (session.errorStatus === 401) {
-            const prefBtn = createHtmlEl(doc, "button", "ms-cp-mini-btn", "检查密钥");
+            const prefBtn = createHtmlEl(doc, "button", "ms-cp-banner-btn", "检查密钥");
             prefBtn.type = "button";
             prefBtn.addEventListener("click", () => this.openPreferences(hostWin));
             bannerSlot.appendChild(prefBtn);
@@ -1841,49 +3954,101 @@
         bannerSlot.style.display = "none";
       };
 
+      const renderWelcomeView = () => {
+        const wrap = createHtmlEl(doc, "div", "ms-cp-welcome");
+        wrap.appendChild(createMingSeekLogoSvg(doc, 38, "ms-cp-welcome-logo"));
+        wrap.appendChild(createHtmlEl(doc, "h3", "ms-cp-welcome-title", "明识 AI 研读"));
+        wrap.appendChild(createHtmlEl(doc, "p", "ms-cp-welcome-sub", "从这里开始，读懂这篇论文的一切"));
+
+        const list = createHtmlEl(doc, "div", "ms-cp-guide-list");
+        const guides = [
+          {
+            paths: [{ d: "M12 4v16M9 4h6M9 20h6" }],
+            text: "PDF 划选即享「解释 / 翻译 / +引用」，支持多段跨页对比",
+          },
+          {
+            paths: [{ d: "M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z" }],
+            text: "支持切换「全文 / 本页 / 页段」，点击回答中 [第N页] 直跳原文",
+          },
+          {
+            paths: [
+              { d: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" },
+            ],
+            text: "任意划词回答可一键「标回原文」批注，或保存为 Zotero 笔记",
+          },
+        ];
+        for (const g of guides) {
+          const row = createHtmlEl(doc, "div", "ms-cp-guide-item");
+          const ico = createSvgIcon(doc, g.paths, 14);
+          ico.classList.add("ms-cp-guide-ico");
+          row.appendChild(ico);
+          row.appendChild(createHtmlEl(doc, "span", "", g.text));
+          list.appendChild(row);
+        }
+        wrap.appendChild(list);
+        return wrap;
+      };
+
       const renderMessages = () => {
         if (!root.isConnected) return;
         while (msgList.firstChild) msgList.removeChild(msgList.firstChild);
         if (!session.turns.length) {
-          const emptyText = session.contextInfo && session.contextInfo.mode === "job"
-            ? "已关联明识双语精翻结果，可直接点击上方快捷问题或在下方提问。"
-            : "可直接基于本地论文内容提问；在 PDF 阅读器中划选文字点击「问明识 AI」可精准解读选区。";
-          msgList.appendChild(createHtmlEl(doc, "div", "ms-cp-empty", emptyText));
+          msgList.appendChild(renderWelcomeView());
           return;
         }
         session.turns.forEach((turn, idx) => {
-          const card = createHtmlEl(
-            doc,
-            "div",
-            turn.role === "user" ? "ms-cp-msg ms-cp-msg-user" : "ms-cp-msg ms-cp-msg-assistant"
-          );
-          const bodyEl = createHtmlEl(doc, "div", "ms-cp-msg-body");
           if (turn.role === "user") {
-            const p = createHtmlEl(doc, "p", "", turn.content);
-            bodyEl.appendChild(p);
-          } else {
-            renderMarkdownToElement(doc, bodyEl, turn.content || (turn.pending ? "思考中…" : ""), copilotMod);
+            const uEl = createHtmlEl(doc, "div", "ms-cp-msg-user");
+            uEl.appendChild(createHtmlEl(doc, "p", "", turn.content));
+            msgList.appendChild(uEl);
+            return;
           }
-          card.appendChild(bodyEl);
 
-          if (turn.role === "assistant" && !turn.pending && turn.content) {
-            const footer = createHtmlEl(doc, "div", "ms-cp-msg-footer");
-            const metaText = [];
-            if (turn.model) metaText.push(turn.model);
-            if (turn.channel === "job") metaText.push("双语精读");
-            if (turn.usedFreeQuota === true) metaText.push("免费");
-            else if (typeof turn.creditCost === "number" && turn.creditCost > 0) metaText.push(`-${turn.creditCost}积分`);
-            footer.appendChild(createHtmlEl(doc, "span", "", metaText.join(" · ")));
+          const aEl = createHtmlEl(doc, "div", "ms-cp-msg-assistant");
+          const head = createHtmlEl(doc, "div", "ms-cp-ai-head");
+          head.appendChild(createMingSeekLogoSvg(doc, 16));
+          head.appendChild(createHtmlEl(doc, "span", "", "明识 AI"));
+          const subParts = [];
+          if (turn.scopeLabel) subParts.push(turn.scopeLabel);
+          else if (turn.channel === "job") subParts.push("双语精读");
+          if (turn.model) subParts.push(turn.model);
+          if (subParts.length) {
+            head.appendChild(createHtmlEl(doc, "span", "ms-cp-ai-model", `· ${subParts.join(" · ")}`));
+          }
+          aEl.appendChild(head);
 
-            const btns = createHtmlEl(doc, "div", "ms-cp-msg-btns");
-            const copyBtn = createHtmlEl(doc, "button", "ms-cp-mini-btn", "复制");
+          const bodyEl = createHtmlEl(doc, "div", "ms-cp-msg-body");
+          renderMarkdownToElement(doc, bodyEl, turn.content || (turn.pending ? "思考中…" : ""), copilotMod, {
+            onCiteClick: (pageNum) => {
+              void this.navigateToPaperPage(canonicalItem, pageNum, hostWin);
+            },
+          });
+          aEl.appendChild(bodyEl);
+
+          if (!turn.pending && turn.content) {
+            const actions = createHtmlEl(doc, "div", "ms-cp-msg-actions");
+
+            const copyBtn = createHtmlEl(doc, "button", "ms-cp-act-btn");
             copyBtn.type = "button";
+            copyBtn.appendChild(createSvgIcon(doc, [
+              { tag: "rect", x: 9, y: 9, width: 13, height: 13, rx: 2 },
+              { d: "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" },
+            ], 12));
+            const copyLbl = createHtmlEl(doc, "span", "", "复制");
+            copyBtn.appendChild(copyLbl);
             copyBtn.addEventListener("click", () => {
               const ok = this._copyTextToClipboard(copilotMod.formatCitationsPlain(turn.content), hostWin);
-              copyBtn.textContent = ok ? "已复制" : "失败";
+              copyLbl.textContent = ok ? "已复制" : "失败";
             });
-            const noteBtn = createHtmlEl(doc, "button", "ms-cp-mini-btn", "存为笔记");
+
+            const noteBtn = createHtmlEl(doc, "button", "ms-cp-act-btn");
             noteBtn.type = "button";
+            noteBtn.appendChild(createSvgIcon(doc, [
+              { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" },
+              { d: "M14 2v6h6M12 18v-6M9 15h6" },
+            ], 12));
+            const noteLbl = createHtmlEl(doc, "span", "", "存为笔记");
+            noteBtn.appendChild(noteLbl);
             noteBtn.addEventListener("click", async () => {
               noteBtn.disabled = true;
               try {
@@ -1898,21 +4063,93 @@
                   selectedText: turn.selectedText || "",
                   turns: pair,
                 });
-                noteBtn.textContent = "已存笔记 ✓";
+                noteLbl.textContent = "已存笔记 ✓";
               } catch (err) {
-                noteBtn.textContent = "保存失败";
+                noteLbl.textContent = "保存失败";
                 log(`Save single note failed: ${err}`);
               } finally {
                 noteBtn.disabled = false;
               }
             });
-            btns.appendChild(copyBtn);
-            btns.appendChild(noteBtn);
-            footer.appendChild(btns);
-            card.appendChild(footer);
+
+            actions.appendChild(copyBtn);
+            actions.appendChild(noteBtn);
+
+            if (turn.anchorSnippet && turn.anchorSnippet.annotation && turn.anchorSnippet.annotation.position && Array.isArray(turn.anchorSnippet.annotation.position.rects) && turn.anchorSnippet.annotation.position.rects.length) {
+              if (turn.savedAnnotationKey && !this._isSavedAnnotationAlive(turn)) {
+                turn.savedAnnotationKey = "";
+                turn.savedAnnotationItemID = null;
+                turn.savedAnnotationPage = 0;
+              }
+              const isAlive = Boolean(turn.savedAnnotationKey);
+              const annBtn = createHtmlEl(doc, "button", isAlive ? "ms-cp-act-btn is-done" : "ms-cp-act-btn");
+              annBtn.type = "button";
+              annBtn.appendChild(createSvgIcon(doc, [
+                { d: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" },
+              ], 12));
+              const annPage = turn.savedAnnotationPage || (turn.anchorSnippet.pageIndex >= 0 ? turn.anchorSnippet.pageIndex + 1 : 0);
+              const annLbl = createHtmlEl(
+                doc,
+                "span",
+                "",
+                isAlive ? `已标回${annPage ? ` P${annPage}` : ""} ✓` : "标回原文"
+              );
+              annBtn.title = isAlive
+                ? "点击跳转到 PDF 原文对应高亮批注"
+                : "在 PDF 原文选区处创建高亮并写入 AI 回答作为批注评论";
+              annBtn.appendChild(annLbl);
+              annBtn.addEventListener("click", async () => {
+                if (turn.savedAnnotationKey && this._isSavedAnnotationAlive(turn)) {
+                  void this.navigateToPaperPage(canonicalItem, annPage || 1, hostWin, {
+                    annotationKey: turn.savedAnnotationKey,
+                    attachmentID: turn.savedAnnotationAttachmentID || turn.anchorSnippet.attachmentID,
+                  });
+                  return;
+                }
+                // Stale/deleted annotation -> reset and re-create cleanly
+                turn.savedAnnotationKey = "";
+                turn.savedAnnotationItemID = null;
+                annBtn.disabled = true;
+                annLbl.textContent = "标注中…";
+                try {
+                  const prevUser = idx > 0 && session.turns[idx - 1].role === "user" ? session.turns[idx - 1].content : "";
+                  const saved = await this.saveReplyAsPdfAnnotation({
+                    snippet: turn.anchorSnippet,
+                    question: prevUser,
+                    answerMarkdown: turn.content,
+                    canonicalItem,
+                  });
+                  turn.savedAnnotationKey = saved.key;
+                  turn.savedAnnotationItemID = saved.itemID;
+                  turn.savedAnnotationLibraryID = saved.libraryID;
+                  turn.savedAnnotationPage = saved.pageNumber;
+                  turn.savedAnnotationAttachmentID = saved.attachmentID;
+                  annBtn.className = "ms-cp-act-btn is-done";
+                  annLbl.textContent = `已标回 P${saved.pageNumber} ✓`;
+                  annBtn.title = "点击跳转到 PDF 原文对应高亮批注";
+                } catch (err) {
+                  annLbl.textContent = "标注失败";
+                  session.errorMessage = (err && err.message) || "写入 PDF 标注失败";
+                  session.errorStatus = 0;
+                  renderBanner();
+                  log(`saveReplyAsPdfAnnotation failed: ${err}`);
+                } finally {
+                  annBtn.disabled = false;
+                }
+              });
+              actions.appendChild(annBtn);
+            }
+
+            let costStr = "";
+            if (turn.usedFreeQuota === true) costStr = "免费";
+            else if (typeof turn.creditCost === "number" && turn.creditCost > 0) costStr = `-${turn.creditCost}积分`;
+            if (costStr) {
+              actions.appendChild(createHtmlEl(doc, "span", "ms-cp-cost-tag", costStr));
+            }
+            aEl.appendChild(actions);
           }
 
-          msgList.appendChild(card);
+          msgList.appendChild(aEl);
         });
         msgList.scrollTop = msgList.scrollHeight;
       };
@@ -1922,55 +4159,150 @@
         const ctxInfo = session.contextInfo;
         if (ctxInfo) {
           modeBadge.textContent = ctxInfo.modeLabel;
-          modeBadge.className = `ms-cp-badge ${
+          modeBadge.className = `ms-cp-mode-pill ${
             ctxInfo.mode === "job"
-              ? "ms-cp-badge-job"
-              : (ctxInfo.mode === "text" ? "ms-cp-badge-text" : "ms-cp-badge-meta")
+              ? "ms-cp-mode-job"
+              : (ctxInfo.mode === "text" ? "ms-cp-mode-text" : "ms-cp-mode-meta")
           }`;
+          const suffix = ctxInfo.mode === "job"
+            ? "双语精读"
+            : (ctxInfo.mode === "text" ? `${Math.max(1, Math.round(ctxInfo.contextText.length / 1000))}k字` : "题录");
+          paperChipText.textContent = `${ctxInfo.shortPaperLabel || "当前文献"} · ${suffix}`;
+          translateBtn.style.display = ctxInfo.mode === "job" ? "none" : "inline-flex";
           if (ctxInfo.mode === "meta") {
-            hintEl.textContent = "未检出本地全文（可能为扫描件），可先右键明识翻译。";
+            hintEl.textContent = "题录模式（扫描件可点「精翻」解锁全文）";
           } else if (ctxInfo.mode === "job") {
-            hintEl.textContent = "双语精读通道 · 支持页码定位";
+            hintEl.textContent = "已连接双语精翻结果";
           } else {
-            hintEl.textContent = `本地全文已就绪（${ctxInfo.contextText.length} 字）`;
+            hintEl.textContent = "就绪 · 本地全文已加载";
           }
         }
         renderQuotaText(this._quotaCache.data);
         renderBanner();
 
-        if (session.selectedText) {
-          quoteBox.style.display = "flex";
-          quoteTextEl.textContent = `选区：${session.selectedText}`;
+        // Sync scope segmented pill + live reader page number
+        const pageInfo = this._getReaderPageInfo(canonicalItem, hostWin);
+        const totalP = (pageInfo && pageInfo.pagesCount) || (ctxInfo && ctxInfo.totalPages) || 0;
+        const curP = pageInfo ? pageInfo.pageNumber : 0;
+        if (scopeButtons.page) {
+          scopeButtons.page.textContent = curP > 0 ? `本页 P${curP}` : "本页";
+        }
+        for (const [id, btn] of Object.entries(scopeButtons)) {
+          btn.className = session.scopeMode === id ? "ms-cp-scope-btn is-active" : "ms-cp-scope-btn";
+          btn.disabled = session.streaming;
+        }
+        if (session.scopeMode === "range") {
+          rangeRow.className = "ms-cp-range-row is-open";
+          if (totalP > 0) {
+            rangeStartEl.max = String(totalP);
+            rangeEndEl.max = String(totalP);
+            rangeHintEl.textContent = `共 ${totalP} 页`;
+          } else {
+            rangeHintEl.textContent = "";
+          }
+          rangeStartEl.value = String(session.rangeStart || 1);
+          rangeEndEl.value = String(session.rangeEnd || 3);
         } else {
-          quoteBox.style.display = "none";
+          rangeRow.className = "ms-cp-range-row";
+        }
+
+        // Sync auto-annotate toggle
+        const autoOn = this._getAutoAnnotatePref();
+        autoAnnotateBtn.className = autoOn ? "ms-cp-toggle-pill is-on" : "ms-cp-toggle-pill";
+        autoAnnotateLbl.textContent = autoOn ? "自动留痕 ✓" : "自动留痕";
+
+        // Render multi-snippet stacked quotes & keep in-PDF highlight overlays in sync
+        const snippets = Array.isArray(session.selectedSnippets) ? session.selectedSnippets : [];
+        this._syncQuoteHighlightsForSession(canonicalItem, session);
+        while (quoteStack.firstChild) quoteStack.removeChild(quoteStack.firstChild);
+        if (snippets.length > 0) {
+          quoteStack.style.display = "flex";
+          if (snippets.length >= 2) {
+            const qHead = createHtmlEl(doc, "div", "ms-cp-quote-head");
+            qHead.appendChild(createHtmlEl(doc, "span", "", `已引用 ${snippets.length} 段选文（文中已蓝色高亮）`));
+            const clearAll = createHtmlEl(doc, "button", "ms-cp-quote-clear-all", "清空全部");
+            clearAll.type = "button";
+            clearAll.addEventListener("click", () => {
+              session.selectedSnippets = [];
+              session.selectedText = "";
+              this._syncQuoteHighlightsForSession(canonicalItem, session);
+              syncUi();
+            });
+            qHead.appendChild(clearAll);
+            quoteStack.appendChild(qHead);
+          }
+          const qList = createHtmlEl(doc, "div", "ms-cp-quote-list");
+          snippets.forEach((sn, sIdx) => {
+            const qItem = createHtmlEl(doc, "div", "ms-cp-quote");
+            qItem.addEventListener("mouseenter", () => {
+              this._syncQuoteHighlightsForSession(canonicalItem, session, { focusSnippetId: sn.id });
+            });
+            qItem.addEventListener("mouseleave", () => {
+              this._syncQuoteHighlightsForSession(canonicalItem, session);
+            });
+            const qBody = createHtmlEl(doc, "div", "ms-cp-quote-body");
+            const pNum = sn.pageIndex >= 0 ? sn.pageIndex + 1 : 0;
+            const badgeText = snippets.length >= 2
+              ? (pNum > 0 ? `#${sIdx + 1} P${pNum}` : `#${sIdx + 1}`)
+              : (pNum > 0 ? `P${pNum}` : "选区");
+            const pBtn = createHtmlEl(doc, "button", "ms-cp-quote-page", badgeText);
+            pBtn.type = "button";
+            pBtn.title = pNum > 0 ? `点击跳回 PDF 第 ${pNum} 页并聚焦高亮` : "聚焦高亮";
+            pBtn.addEventListener("click", () => {
+              if (pNum > 0) {
+                void this.navigateToPaperPage(canonicalItem, pNum, hostWin, {
+                  position: sn.annotation && sn.annotation.position ? sn.annotation.position : null,
+                  attachmentID: sn.attachmentID,
+                }).then(() => {
+                  this._syncQuoteHighlightsForSession(canonicalItem, session, { focusSnippetId: sn.id });
+                  const setTo = getWinGlobal("setTimeout", hostWin);
+                  if (setTo) {
+                    setTo.call(hostWin, () => this._syncQuoteHighlightsForSession(canonicalItem, session), 1600);
+                  }
+                });
+              }
+            });
+            qBody.appendChild(pBtn);
+            qBody.appendChild(createHtmlEl(doc, "div", "ms-cp-quote-text", sn.text));
+            const rmBtn = createHtmlEl(doc, "button", "ms-cp-quote-x", "×");
+            rmBtn.type = "button";
+            rmBtn.title = "移除这段引用（同步取消文中高亮）";
+            rmBtn.addEventListener("click", () => {
+              session.selectedSnippets = session.selectedSnippets.filter((_, j) => j !== sIdx);
+              session.selectedText = copilotMod && typeof copilotMod.formatSelectedSnippetsForPrompt === "function"
+                ? copilotMod.formatSelectedSnippetsForPrompt(session.selectedSnippets)
+                : "";
+              this._syncQuoteHighlightsForSession(canonicalItem, session);
+              syncUi();
+            });
+            qItem.appendChild(qBody);
+            qItem.appendChild(rmBtn);
+            qList.appendChild(qItem);
+          });
+          quoteStack.appendChild(qList);
+        } else {
+          quoteStack.style.display = "none";
         }
 
         for (const { qp, el } of chipButtons) {
           el.disabled = session.streaming;
           if (qp.requiresSelection) {
-            el.className = session.selectedText ? "ms-cp-chip ms-cp-chip-highlight" : "ms-cp-chip";
+            el.textContent = snippets.length >= 2 ? `对比选区 (${snippets.length}段)` : qp.label;
+            el.className = snippets.length > 0 ? "ms-cp-chip ms-cp-chip-highlight" : "ms-cp-chip";
           }
         }
 
         const hasAssistantTurns = session.turns.some((t) => t.role === "assistant" && !t.pending && t.content);
         saveAllBtn.disabled = session.streaming || !hasAssistantTurns;
         clearBtn.disabled = session.streaming || !session.turns.length;
+        newChatBtn.disabled = session.streaming || !session.turns.length;
 
-        if (session.streaming) {
-          inputEl.disabled = true;
-          sendBtn.textContent = "停止";
-          sendBtn.className = "ms-cp-send-btn ms-cp-stop-btn";
-          sendBtn.disabled = false;
-        } else {
-          inputEl.disabled = false;
-          sendBtn.textContent = "发送";
-          sendBtn.className = "ms-cp-send-btn";
-          sendBtn.disabled = false;
-        }
+        inputEl.disabled = session.streaming;
+        updateSendBtnState();
         renderMessages();
       };
 
-      const sendQuestion = async (rawQuestion) => {
+      const sendQuestion = async (rawQuestion, { overrideSnippets = null, displayQuestion = null, keepSessionSnippets = false } = {}) => {
         const question = String(rawQuestion || "").trim();
         if (!question || session.streaming) return;
         const cfg = this.getConfig();
@@ -1986,19 +4318,108 @@
           session.contextInfo = await this._resolveCopilotContext(item);
         }
         const ctxInfo = session.contextInfo;
+
+        // Resolve effective context text & channel according to scopeMode ("full" | "page" | "range")
+        const scopeMode = session.scopeMode || "full";
+        let effectiveJobId = ctxInfo ? ctxInfo.jobId : "";
+        let effectiveContextText = ctxInfo ? ctxInfo.contextText : "";
+        let effectiveMetadata = ctxInfo ? ctxInfo.metadata : "";
+        let scopeLabel = "";
+
+        const pageInfo = this._getReaderPageInfo(canonicalItem, hostWin);
+        if (scopeMode === "page") {
+          effectiveJobId = "";
+          const targetPage = pageInfo ? pageInfo.pageNumber : 1;
+          let pageText = "";
+          if (pageInfo && pageInfo.reader) {
+            const single = await this._extractSinglePageTextFromReader(pageInfo.reader, targetPage);
+            if (single) pageText = `--- [第 ${targetPage} 页] ---\n${single}`;
+          }
+          if (!pageText && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages.length && copilotMod && typeof copilotMod.slicePagesText === "function") {
+            pageText = copilotMod.slicePagesText(ctxInfo.pages, { scopeMode: "page", currentPage: targetPage }).text;
+          }
+          if (!pageText) {
+            session.errorMessage = pageInfo
+              ? `第 ${targetPage} 页未提取到可选文字（可能是纯扫描页，可点击「精翻」或切回「全文」）。`
+              : "请先打开该论文的 PDF 阅读器标签页，再使用「本页」模式。";
+            session.errorStatus = 0;
+            syncUi();
+            return;
+          }
+          effectiveContextText = pageText;
+          scopeLabel = `第 ${targetPage} 页`;
+        } else if (scopeMode === "range") {
+          effectiveJobId = "";
+          syncRangeFromInputs();
+          let sPage = Math.max(1, Number(session.rangeStart) || 1);
+          let ePage = Math.max(1, Number(session.rangeEnd) || sPage);
+          const maxP = (pageInfo && pageInfo.pagesCount) || (ctxInfo && ctxInfo.totalPages) || 0;
+          if (maxP > 0) {
+            sPage = Math.min(maxP, sPage);
+            ePage = Math.min(maxP, ePage);
+          }
+          if (sPage > ePage) {
+            const tmp = sPage; sPage = ePage; ePage = tmp;
+          }
+          // Cap range at 25 pages per request for crisp focus
+          if (ePage - sPage + 1 > 25) {
+            ePage = sPage + 24;
+          }
+          session.rangeStart = sPage;
+          session.rangeEnd = ePage;
+          let rangeText = "";
+          if (pageInfo && pageInfo.reader) {
+            const pageNums = [];
+            for (let p = sPage; p <= ePage; p += 1) pageNums.push(p);
+            const raw = await this._extractPagesFromReader(pageInfo.reader, pageNums);
+            if (raw && copilotMod) {
+              rangeText = copilotMod.trimContextText(raw, copilotMod.DEFAULT_CONTEXT_MAX_CHARS);
+            }
+          }
+          if (!rangeText && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages.length && copilotMod && typeof copilotMod.slicePagesText === "function") {
+            rangeText = copilotMod.slicePagesText(ctxInfo.pages, { scopeMode: "range", rangeStart: sPage, rangeEnd: ePage }).text;
+          }
+          if (!rangeText) {
+            session.errorMessage = "未能提取指定页段文本，请先打开 PDF 阅读器标签页或切回「全文」。";
+            session.errorStatus = 0;
+            syncUi();
+            return;
+          }
+          effectiveContextText = rangeText;
+          scopeLabel = sPage === ePage ? `第 ${sPage} 页` : `第 ${sPage}-${ePage} 页`;
+        } else {
+          scopeLabel = effectiveJobId ? "双语精读" : "";
+        }
+
+        // Encourage exact [第N页] citations when page markers are present in local context
+        if (!effectiveJobId && effectiveContextText && effectiveContextText.includes("--- [第 ")) {
+          effectiveMetadata = `${effectiveMetadata ? `${effectiveMetadata}\n` : ""}分页提示：下文已标有 [第N页] 页码标记，引用具体位置时请在句末用 [第N页] 格式注明页码。`;
+        }
+
         const historyPayload = session.turns
           .filter((t) => (t.role === "user" || t.role === "assistant") && !t.pending && String(t.content || "").trim())
           .slice(-12)
           .map((t) => ({ role: t.role, content: String(t.content).slice(0, 4000) }));
 
-        const usedSelection = session.selectedText || "";
-        const userTurn = { role: "user", content: question };
+        const activeSnippets = Array.isArray(overrideSnippets) && overrideSnippets.length
+          ? overrideSnippets
+          : (Array.isArray(session.selectedSnippets) ? session.selectedSnippets : []);
+        const usedSelection = activeSnippets.length && copilotMod && typeof copilotMod.formatSelectedSnippetsForPrompt === "function"
+          ? copilotMod.formatSelectedSnippetsForPrompt(activeSnippets)
+          : (session.selectedText || "");
+        const anchorSnippet = activeSnippets.find(
+          (s) => s && s.annotation && s.annotation.position && Array.isArray(s.annotation.position.rects) && s.annotation.position.rects.length
+        ) || null;
+
+        const userTurn = { role: "user", content: displayQuestion || question };
         const assistantTurn = {
           role: "assistant",
           content: "",
           pending: true,
           selectedText: usedSelection,
-          channel: ctxInfo && ctxInfo.jobId ? "job" : "text",
+          anchorSnippet,
+          scopeLabel,
+          channel: effectiveJobId ? "job" : "text",
         };
         session.turns.push(userTurn, assistantTurn);
         session.streaming = true;
@@ -2012,11 +4433,11 @@
         const client = this.createClient(cfg, hostWin);
         try {
           const result = await client.streamDualChannelCopilotChat({
-            jobId: ctxInfo ? ctxInfo.jobId : "",
+            jobId: effectiveJobId,
             question,
             title: ctxInfo ? ctxInfo.title : "",
-            metadata: ctxInfo ? ctxInfo.metadata : "",
-            contextText: ctxInfo ? ctxInfo.contextText : "",
+            metadata: effectiveMetadata,
+            contextText: effectiveContextText,
             selectedText: usedSelection,
             history: historyPayload,
             signal: abortController ? abortController.signal : undefined,
@@ -2064,9 +4485,30 @@
               };
             }
           }
-          // Clear one-shot selection after a successful turn so next question doesn't accidentally stick
-          if (usedSelection && session.selectedText === usedSelection) {
+
+          // Auto write-back to PDF native highlight comment when "自动留痕" is enabled
+          if (this._getAutoAnnotatePref() && assistantTurn.anchorSnippet && assistantTurn.content) {
+            try {
+              const saved = await this.saveReplyAsPdfAnnotation({
+                snippet: assistantTurn.anchorSnippet,
+                question: userTurn.content,
+                answerMarkdown: assistantTurn.content,
+                canonicalItem,
+              });
+              assistantTurn.savedAnnotationKey = saved.key;
+              assistantTurn.savedAnnotationItemID = saved.itemID;
+              assistantTurn.savedAnnotationLibraryID = saved.libraryID;
+              assistantTurn.savedAnnotationPage = saved.pageNumber;
+              assistantTurn.savedAnnotationAttachmentID = saved.attachmentID;
+            } catch (annErr) {
+              log(`Auto-annotate skipped: ${annErr}`);
+            }
+          }
+
+          if (!keepSessionSnippets && usedSelection) {
+            session.selectedSnippets = [];
             session.selectedText = "";
+            this._syncQuoteHighlightsForSession(canonicalItem, session);
           }
         } catch (err) {
           assistantTurn.pending = false;
@@ -2091,17 +4533,32 @@
         }
       };
 
-      quoteClearBtn.addEventListener("click", () => {
-        session.selectedText = "";
-        syncUi();
-      });
+      const runSelectionAction = async (actionId, snippet) => {
+        const actions = (copilotMod && copilotMod.SELECTION_ACTIONS) || [];
+        const act = actions.find((a) => a.id === actionId);
+        if (!act || !snippet) return;
+        const pTag = snippet.pageIndex >= 0 ? `（第 ${snippet.pageIndex + 1} 页）` : "";
+        const shortPreview = snippet.text.length > 36 ? `${snippet.text.slice(0, 36)}…` : snippet.text;
+        await sendQuestion(act.prompt, {
+          overrideSnippets: [snippet],
+          displayQuestion: `${act.label}选区${pTag}：「${shortPreview}」`,
+          keepSessionSnippets: true,
+        });
+      };
 
-      clearBtn.addEventListener("click", () => {
+      const resetConversation = () => {
         if (session.streaming) return;
         session.turns = [];
         session.errorMessage = "";
         session.errorStatus = 0;
-        syncUi();
+        this._notifyPanesForCanonicalKey(canonicalKey);
+      };
+
+      newChatBtn.addEventListener("click", resetConversation);
+      clearBtn.addEventListener("click", resetConversation);
+      prefsBtn.addEventListener("click", () => this.openPreferences(hostWin));
+      translateBtn.addEventListener("click", () => {
+        void this.translateSelectedItems(hostWin, null, [canonicalItem]);
       });
 
       saveAllBtn.addEventListener("click", async () => {
@@ -2112,7 +4569,6 @@
             modeLabel: (session.contextInfo && session.contextInfo.modeLabel) || "本地全文",
             turns: session.turns.filter((t) => !t.pending),
           });
-          saveAllBtn.textContent = "已存笔记 ✓";
         } catch (err) {
           session.errorMessage = (err && err.message) || "保存笔记失败";
           session.errorStatus = 0;
@@ -2122,6 +4578,16 @@
         }
       });
 
+      const triggerSendFromInput = () => {
+        if (session.streaming) return;
+        const q = inputEl.value;
+        if (!q.trim()) return;
+        inputEl.value = "";
+        autoResizeInput();
+        updateSendBtnState();
+        void sendQuestion(q);
+      };
+
       sendBtn.addEventListener("click", () => {
         if (session.streaming) {
           if (session.abortController) {
@@ -2129,20 +4595,21 @@
           }
           return;
         }
-        const q = inputEl.value;
-        if (!q.trim()) return;
-        inputEl.value = "";
-        void sendQuestion(q);
+        triggerSendFromInput();
+      });
+
+      inputEl.addEventListener("focus", () => {
+        // Keep "本页 Pxx" badge in sync when user scrolls PDF then clicks composer
+        const pInfo = this._getReaderPageInfo(canonicalItem, hostWin);
+        if (pInfo && scopeButtons.page) {
+          scopeButtons.page.textContent = `本页 P${pInfo.pageNumber}`;
+        }
       });
 
       inputEl.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
           ev.preventDefault();
-          if (session.streaming) return;
-          const q = inputEl.value;
-          if (!q.trim()) return;
-          inputEl.value = "";
-          void sendQuestion(q);
+          triggerSendFromInput();
         }
       });
 
@@ -2169,28 +4636,28 @@
           try {
             inputEl.scrollIntoView({ block: "nearest" });
             inputEl.focus();
-          } catch {
-            // ignore
-          }
+          } catch {}
         },
-        applySelection: (selText) => {
-          session.selectedText = selText;
-          if (!inputEl.value.trim()) {
-            inputEl.value = "请结合论文上下文，详细解释这段选区内容：";
-          }
+        applySelection: (_snippet) => {
           syncUi();
           try {
             inputEl.scrollIntoView({ block: "nearest" });
             inputEl.focus();
-            inputEl.select();
-          } catch {
-            // ignore
-          }
+          } catch {}
+        },
+        runSelectionAction: (actionId, snippet) => {
+          void runSelectionAction(actionId, snippet);
         },
       };
       this._paneBindings.add(binding);
       syncUi();
-      void refresh({ refreshContext: true });
+      void refresh({ refreshContext: true }).then(() => {
+        if (session.pendingAction && body.isConnected) {
+          const pending = session.pendingAction;
+          session.pendingAction = null;
+          void runSelectionAction(pending.actionId, pending.snippet);
+        }
+      });
     }
 
     startup() {
@@ -2199,6 +4666,16 @@
       }
       this._registerCopilotItemPane();
       this._registerReaderSelectionListener();
+      this._registerReaderToolbarListener();
+      this._registerAnnotationDeletionObserver();
+      this._patchExistingReaders();
+      for (const win of Zotero.getMainWindows()) {
+        this._syncSidenavIconsInWindow(win);
+        const setTo = getWinGlobal("setTimeout", win);
+        if (setTo) {
+          try { setTo.call(win, () => this._syncSidenavIconsInWindow(win), 300); } catch {}
+        }
+      }
       this.ensurePollerRunning();
     }
 
@@ -2209,6 +4686,11 @@
           try { session.abortController.abort(); } catch {}
         }
       }
+      if (this._annotationNotifierID && Zotero.Notifier && typeof Zotero.Notifier.unregisterObserver === "function") {
+        try { Zotero.Notifier.unregisterObserver(this._annotationNotifierID); } catch {}
+        this._annotationNotifierID = null;
+      }
+      this._clearAllPdfQuoteHighlights();
       this._copilotSessions.clear();
       this._fulltextCache.clear();
       this._paneBindings.clear();
@@ -2219,6 +4701,26 @@
       if (this._readerSelectionHandler && Zotero.Reader && typeof Zotero.Reader.unregisterEventListener === "function") {
         try { Zotero.Reader.unregisterEventListener("renderTextSelectionPopup", this._readerSelectionHandler); } catch {}
         this._readerSelectionHandler = null;
+      }
+      if (this._readerToolbarButtons) {
+        for (const btn of [...this._readerToolbarButtons]) {
+          try { if (btn && btn.parentNode) btn.parentNode.removeChild(btn); } catch {}
+        }
+        this._readerToolbarButtons.clear();
+      }
+      try {
+        const readers = (Zotero.Reader && Array.isArray(Zotero.Reader._readers)) ? Zotero.Reader._readers : [];
+        for (const reader of readers) {
+          const rDoc = reader && reader._iframeWindow && reader._iframeWindow.document;
+          const stale = rDoc && rDoc.getElementById("mingseek-reader-toolbar-ai-btn");
+          if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+          const stalePopStyle = rDoc && rDoc.getElementById("mingseek-reader-popup-style");
+          if (stalePopStyle && stalePopStyle.parentNode) stalePopStyle.parentNode.removeChild(stalePopStyle);
+        }
+      } catch {}
+      if (this._readerToolbarHandler && Zotero.Reader && typeof Zotero.Reader.unregisterEventListener === "function") {
+        try { Zotero.Reader.unregisterEventListener("renderToolbar", this._readerToolbarHandler); } catch {}
+        this._readerToolbarHandler = null;
       }
       if (this._registeredMenuIDs.length && Zotero.MenuManager && typeof Zotero.MenuManager.unregisterMenu === "function") {
         for (const regID of this._registeredMenuIDs) {

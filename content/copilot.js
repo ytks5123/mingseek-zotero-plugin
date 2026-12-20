@@ -10,7 +10,7 @@
   const QUICK_PROMPTS = [
     {
       id: "summary",
-      label: "3 句话总结",
+      label: "总结全文",
       prompt: "请用 3 句话概括这篇论文的研究问题、核心方法与最主要结论。",
     },
     {
@@ -27,7 +27,22 @@
       id: "explain_selection",
       label: "解释选区",
       requiresSelection: true,
-      prompt: "请结合论文上下文，通俗准确地解释我当前划选的这段文字或公式，并说明它在全文中的作用。",
+      prompt: "请结合论文上下文，通俗准确地解释我当前划选的文字或公式；如有多段选文，请对比分析它们的联系与差异，并说明在全文中的作用。",
+    },
+  ];
+
+  const SELECTION_ACTIONS = [
+    {
+      id: "explain",
+      label: "解释",
+      title: "用明识 AI 结合上下文解释这段内容",
+      prompt: "请结合论文上下文，通俗准确地解释这段文字或公式，并说明它在全文中的作用。",
+    },
+    {
+      id: "translate",
+      label: "翻译",
+      title: "用明识 AI 专业学术翻译这段选区",
+      prompt: "请将这段英文准确翻译为流畅、专业的中文学术表达，必要时简短注解关键术语。",
     },
   ];
 
@@ -41,10 +56,17 @@
   }
 
   function formatCitationsPlain(text) {
-    return String(text == null ? "" : text).replace(
+    let out = String(text == null ? "" : text).replace(
       /\[P(\d+)\|[A-Za-z0-9_-]+\]/g,
       "[第$1页]"
     );
+    // Collapse consecutive duplicate page badges like "[第4页] [第4页]" -> "[第4页]"
+    let prev = "";
+    while (prev !== out) {
+      prev = out;
+      out = out.replace(/(\[\s*第\s*\d+\s*页\s*\])(?:\s*\1)+/g, "$1");
+    }
+    return out;
   }
 
   function parseCompletedJobs(rawJson, nowMs = Date.now()) {
@@ -137,6 +159,30 @@
     const marker = "\n\n…[本地全文中段已按长度上限截断，以下为文末部分]…\n\n";
     const tailLen = Math.max(500, limit - headLen - marker.length);
     return cleaned.slice(0, headLen).trimEnd() + marker + cleaned.slice(-tailLen).trimStart();
+  }
+
+  function buildShortPaperPill({ title = "", authors = [], date = "" } = {}) {
+    const cleanAuthors = Array.isArray(authors)
+      ? authors.map((a) => String(a || "").trim()).filter(Boolean)
+      : [];
+    const yearMatch = /\b(19|20)\d{2}\b/.exec(String(date || ""));
+    const year = yearMatch ? yearMatch[0] : "";
+    if (cleanAuthors.length) {
+      const first = cleanAuthors[0];
+      const parts = first.split(/\s+/);
+      const surname = /[\u4e00-\u9fff]/.test(first) ? first : (parts[parts.length - 1] || first);
+      const authorLabel = cleanAuthors.length > 1 ? `${surname} 等` : surname;
+      return year ? `${authorLabel}, ${year}` : authorLabel;
+    }
+    const cleanTitle = String(title || "当前文献").trim();
+    return cleanTitle.length > 20 ? `${cleanTitle.slice(0, 20)}…` : cleanTitle;
+  }
+
+  function formatCompactCredits(val) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return "";
+    if (num >= 10000) return `${(num / 10000).toFixed(1).replace(/\.0$/, "")}万`;
+    return String(Math.round(num));
   }
 
   function buildItemMetadataSummary(meta = {}) {
@@ -270,34 +316,1036 @@
     return { text: fullText, doneEvent };
   }
 
+  function parseCitationPage(citeText) {
+    const s = String(citeText || "").trim();
+    const m =
+      s.match(/^\[\s*第\s*(\d+)(?:\s*[-–—~至]\s*\d+)?\s*页\s*\]$/) ||
+      s.match(/^\[\s*(?:pp?\.?|P)\s*(\d+)(?:\s*[-–—~]\s*\d+)?\s*\]$/i);
+    if (!m) return null;
+    const page = parseInt(m[1], 10);
+    return Number.isFinite(page) && page > 0 ? page : null;
+  }
+
+  /* ---------------- Zero-dependency LaTeX -> MathML AST converter ---------------- */
+
+  const LATEX_SYMBOLS = {
+    // Lowercase Greek
+    alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ϵ", varepsilon: "ε",
+    zeta: "ζ", eta: "η", theta: "θ", vartheta: "ϑ", iota: "ι", kappa: "κ",
+    lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", varpi: "ϖ",
+    rho: "ρ", varrho: "ϱ", sigma: "σ", varsigma: "ς", tau: "τ", upsilon: "υ",
+    phi: "ϕ", varphi: "φ", chi: "χ", psi: "ψ", omega: "ω",
+    // Uppercase Greek
+    Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π",
+    Sigma: "Σ", Upsilon: "Υ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
+    // Special identifiers
+    infty: "∞", partial: "∂", nabla: "∇", ell: "ℓ", hbar: "ℏ", imath: "ı", jmath: "ȷ",
+    emptyset: "∅", varnothing: "∅", aleph: "ℵ", wp: "℘", Re: "ℜ", Im: "ℑ",
+    // Relations & operators
+    le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠", approx: "≈",
+    equiv: "≡", sim: "∼", simeq: "≃", cong: "≅", propto: "∝", prec: "≺", succ: "≻",
+    preceq: "≼", succeq: "≽", ll: "≪", gg: "≫", doteq: "≐", asymp: "≍",
+    pm: "±", mp: "∓", times: "×", div: "÷", cdot: "·", ast: "∗", star: "⋆",
+    circ: "∘", bullet: "•", oplus: "⊕", ominus: "⊖", otimes: "⊗", odot: "⊙",
+    in: "∈", notin: "∉", ni: "∋", subset: "⊂", supset: "⊃", subseteq: "⊆", supseteq: "⊇",
+    nsubseteq: "⊈", cup: "∪", cap: "∩", setminus: "∖", sqcup: "⊔", sqcap: "⊓",
+    forall: "∀", exists: "∃", nexists: "∄", neg: "¬", lnot: "¬", land: "∧", wedge: "∧",
+    lor: "∨", vee: "∨", top: "⊤", bot: "⊥", perp: "⊥", parallel: "∥", mid: "∣", nmid: "∤",
+    vdash: "⊢", models: "⊨",
+    // Arrows
+    to: "→", rightarrow: "→", gets: "←", leftarrow: "←", leftrightarrow: "↔",
+    Rightarrow: "⇒", Leftarrow: "⇐", Leftrightarrow: "⇔", iff: "⟺", implies: "⟹",
+    longrightarrow: "⟶", longleftarrow: "⟵", longleftrightarrow: "⟷",
+    mapsto: "↦", longmapsto: "⟼", uparrow: "↑", downarrow: "↓", updownarrow: "↕",
+    nearrow: "↗", searrow: "↘", swarrow: "↙", nwarrow: "↖",
+    // Delimiters & misc
+    langle: "⟨", rangle: "⟩", lfloor: "⌊", rfloor: "⌋", lceil: "⌈", rceil: "⌉",
+    lbrace: "{", rbrace: "}", vert: "|", Vert: "‖", backslash: "\\",
+    cdots: "⋯", ldots: "…", dots: "…", vdots: "⋮", ddots: "⋱",
+    angle: "∠", triangle: "△", triangledown: "▽", square: "□", diamond: "◇",
+    dagger: "†", ddagger: "‡", prime: "′",
+    // Escaped literals
+    "{": "{", "}": "}", "%": "%", "_": "_", "&": "&", "#": "#", "$": "$", "|": "‖",
+  };
+
+  const LATEX_BIG_OPS = {
+    sum: "∑", prod: "∏", coprod: "∐", int: "∫", iint: "∬", iiint: "∭", oint: "∮",
+    bigcup: "⋃", bigcap: "⋂", bigvee: "⋁", bigwedge: "⋀", bigoplus: "⨁", bigotimes: "⨂", bigsqcup: "⨆",
+  };
+
+  const LATEX_LIMIT_FUNCS = new Set([
+    "lim", "limsup", "liminf", "max", "min", "sup", "inf", "argmax", "argmin",
+  ]);
+
+  const LATEX_STD_FUNCS = new Set([
+    "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan",
+    "sinh", "cosh", "tanh", "coth", "exp", "log", "ln", "lg", "det", "dim",
+    "gcd", "hom", "ker", "Pr", "deg", "arg", "mod", "bmod", "pmod", "rank", "tr", "var", "cov",
+    "lim", "limsup", "liminf", "max", "min", "sup", "inf", "argmax", "argmin",
+  ]);
+
+  const LATEX_ACCENTS = {
+    hat: "^", widehat: "^", tilde: "~", widetilde: "~", bar: "¯", overline: "¯",
+    vec: "→", dot: "˙", ddot: "¨", check: "ˇ", breve: "˘", acute: "´", grave: "`",
+    overbrace: "⏞",
+  };
+
+  const LATEX_UNDER = {
+    underline: "_", underbrace: "⏟",
+  };
+
+  const BLACKBOARD_MAP = {
+    A: "𝔸", B: "𝔹", C: "ℂ", D: "𝔻", E: "𝔼", F: "𝔽", G: "𝔾", H: "ℍ", I: "𝕀",
+    J: "𝕁", K: "𝕂", L: "𝕃", M: "𝕄", N: "ℕ", O: "𝕆", P: "ℙ", Q: "ℚ", R: "ℝ",
+    S: "𝕊", T: "𝕋", U: "𝕌", V: "𝕍", W: "𝕎", X: "𝕏", Y: "𝕐", Z: "ℤ", "1": "𝟙",
+  };
+
+  const CALLIGRAPHIC_MAP = {
+    A: "𝒜", B: "ℬ", C: "𝒞", D: "𝒟", E: "ℰ", F: "ℱ", G: "𝒢", H: "ℋ", I: "ℐ",
+    J: "𝒥", K: "𝒦", L: "ℒ", M: "ℳ", N: "𝒩", O: "𝒪", P: "𝒫", Q: "𝒬", R: "ℛ",
+    S: "𝒮", T: "𝒯", U: "𝒰", V: "𝒱", W: "𝒲", X: "𝒳", Y: "𝒴", Z: "𝒵",
+  };
+
+  const ENV_DELIMS = {
+    pmatrix: ["(", ")"],
+    bmatrix: ["[", "]"],
+    Bmatrix: ["{", "}"],
+    vmatrix: ["|", "|"],
+    Vmatrix: ["‖", "‖"],
+    cases: ["{", ""],
+    dcases: ["{", ""],
+  };
+
+  function mEl(tag, children = [], attrs = null) {
+    const node = { tag };
+    if (attrs && Object.keys(attrs).length) node.attrs = attrs;
+    if (typeof children === "string") {
+      node.text = children;
+    } else if (Array.isArray(children) && children.length) {
+      node.children = children;
+    }
+    return node;
+  }
+
+  function wrapMrow(nodes) {
+    if (!nodes || !nodes.length) return mEl("mrow");
+    if (nodes.length === 1) return nodes[0];
+    return mEl("mrow", nodes);
+  }
+
+  function applyMathFont(node, variant) {
+    if (!node) return node;
+    if (variant === "double-struck" || variant === "script") {
+      const map = variant === "double-struck" ? BLACKBOARD_MAP : CALLIGRAPHIC_MAP;
+      const remap = (n) => {
+        if (!n) return n;
+        if (typeof n.text === "string" && (n.tag === "mi" || n.tag === "mn" || n.tag === "mtext")) {
+          const mapped = [...n.text].map((ch) => map[ch] || ch).join("");
+          return mEl(n.tag, mapped, { ...(n.attrs || {}), mathvariant: "normal" });
+        }
+        if (Array.isArray(n.children)) {
+          return mEl(n.tag, n.children.map(remap), n.attrs);
+        }
+        return n;
+      };
+      return remap(node);
+    }
+    const nextAttrs = { ...(node.attrs || {}), mathvariant: variant };
+    return mEl(node.tag, node.text != null ? node.text : (node.children || []), nextAttrs);
+  }
+
+  function parseLatexToMathAst(rawLatex, { displayMode = false } = {}) {
+    const src = String(rawLatex == null ? "" : rawLatex).trim();
+    let pos = 0;
+    const len = src.length;
+
+    const skipWs = () => {
+      while (pos < len && /\s/.test(src[pos])) pos += 1;
+    };
+
+    const readBraceText = () => {
+      skipWs();
+      if (pos >= len) return "";
+      if (src[pos] !== "{") {
+        const ch = src[pos];
+        pos += 1;
+        return ch;
+      }
+      pos += 1;
+      let depth = 1;
+      let out = "";
+      while (pos < len && depth > 0) {
+        const ch = src[pos];
+        if (ch === "\\" && pos + 1 < len) {
+          const next = src[pos + 1];
+          if (next === "{" || next === "}" || next === "%" || next === "_" || next === "&" || next === "$" || next === "#") {
+            out += next;
+            pos += 2;
+            continue;
+          }
+        }
+        if (ch === "{") depth += 1;
+        else if (ch === "}") {
+          depth -= 1;
+          if (depth === 0) { pos += 1; break; }
+        }
+        out += ch;
+        pos += 1;
+      }
+      return out;
+    };
+
+    const readBracketArg = () => {
+      const save = pos;
+      skipWs();
+      if (pos >= len || src[pos] !== "[") {
+        pos = save;
+        return null;
+      }
+      pos += 1;
+      const nodes = parseSeq(["]"]);
+      if (pos < len && src[pos] === "]") pos += 1;
+      return wrapMrow(nodes);
+    };
+
+    const readCommandName = () => {
+      // pos is right after '\'
+      if (pos >= len) return "";
+      if (/[a-zA-Z]/.test(src[pos])) {
+        const start = pos;
+        while (pos < len && /[a-zA-Z]/.test(src[pos])) pos += 1;
+        return src.slice(start, pos);
+      }
+      const ch = src[pos];
+      pos += 1;
+      return ch;
+    };
+
+    const readDelimSymbol = () => {
+      skipWs();
+      if (pos >= len) return "";
+      if (src[pos] === ".") { pos += 1; return ""; }
+      if (src[pos] === "\\") {
+        pos += 1;
+        const cmd = readCommandName();
+        return LATEX_SYMBOLS[cmd] || cmd;
+      }
+      const ch = src[pos];
+      pos += 1;
+      return ch;
+    };
+
+    const parseAtom = () => {
+      skipWs();
+      if (pos >= len) return null;
+      const ch = src[pos];
+
+      if (ch === "{") {
+        pos += 1;
+        const inner = parseSeq(["}"]);
+        if (pos < len && src[pos] === "}") pos += 1;
+        return wrapMrow(inner);
+      }
+
+      if (ch === "\\") {
+        pos += 1;
+        const cmd = readCommandName();
+        if (!cmd) return null;
+
+        // Whitespace / sizing hints
+        if (cmd === "," || cmd === ":" || cmd === ";" || cmd === " " || cmd === "!" || cmd === "quad" || cmd === "qquad") {
+          const widthMap = { "!": "-0.1em", ",": "0.167em", ":": "0.222em", ";": "0.278em", " ": "0.25em", quad: "1em", qquad: "2em" };
+          return mEl("mspace", [], { width: widthMap[cmd] || "0.2em" });
+        }
+        if (cmd === "displaystyle" || cmd === "textstyle" || cmd === "scriptstyle" || cmd === "limits" || cmd === "nolimits" || cmd === "nonumber" || cmd === "notag") {
+          return parseAtom();
+        }
+        if (cmd === "big" || cmd === "Big" || cmd === "bigg" || cmd === "Bigg" || cmd === "bigl" || cmd === "bigr" || cmd === "Bigl" || cmd === "Bigr" || cmd === "biggl" || cmd === "biggr") {
+          const d = readDelimSymbol();
+          return d ? mEl("mo", d, { stretchy: "true" }) : null;
+        }
+        if (cmd === "left") {
+          const openD = readDelimSymbol();
+          const inner = parseSeq(["\\right"]);
+          let closeD = "";
+          if (src.slice(pos, pos + 6) === "\\right") {
+            pos += 6;
+            closeD = readDelimSymbol();
+          }
+          const kids = [];
+          if (openD) kids.push(mEl("mo", openD, { stretchy: "true", fence: "true" }));
+          kids.push(wrapMrow(inner));
+          if (closeD) kids.push(mEl("mo", closeD, { stretchy: "true", fence: "true" }));
+          return mEl("mrow", kids);
+        }
+        if (cmd === "frac" || cmd === "dfrac" || cmd === "tfrac" || cmd === "cfrac") {
+          const num = parseAtom() || mEl("mrow");
+          const den = parseAtom() || mEl("mrow");
+          return mEl("mfrac", [num, den]);
+        }
+        if (cmd === "binom" || cmd === "dbinom" || cmd === "tbinom") {
+          const num = parseAtom() || mEl("mrow");
+          const den = parseAtom() || mEl("mrow");
+          return mEl("mrow", [
+            mEl("mo", "(", { stretchy: "true", fence: "true" }),
+            mEl("mfrac", [num, den], { linethickness: "0" }),
+            mEl("mo", ")", { stretchy: "true", fence: "true" }),
+          ]);
+        }
+        if (cmd === "sqrt") {
+          const idx = readBracketArg();
+          const rad = parseAtom() || mEl("mrow");
+          return idx ? mEl("mroot", [rad, idx]) : mEl("msqrt", [rad]);
+        }
+        if (cmd === "text" || cmd === "textrm" || cmd === "mbox" || cmd === "hbox") {
+          return mEl("mtext", readBraceText());
+        }
+        if (cmd === "operatorname" || cmd === "mathrm" || cmd === "rm") {
+          const txt = readBraceText();
+          return mEl("mi", txt, { mathvariant: "normal" });
+        }
+        if (cmd === "mathbf" || cmd === "bf" || cmd === "boldsymbol" || cmd === "bm") {
+          const inner = parseAtom() || mEl("mrow");
+          return applyMathFont(inner, "bold");
+        }
+        if (cmd === "mathit" || cmd === "it") {
+          const inner = parseAtom() || mEl("mrow");
+          return applyMathFont(inner, "italic");
+        }
+        if (cmd === "mathsf") {
+          const inner = parseAtom() || mEl("mrow");
+          return applyMathFont(inner, "sans-serif");
+        }
+        if (cmd === "texttt" || cmd === "mathtt") {
+          const inner = parseAtom() || mEl("mrow");
+          return applyMathFont(inner, "monospace");
+        }
+        if (cmd === "mathbb") {
+          const inner = parseAtom() || mEl("mrow");
+          return applyMathFont(inner, "double-struck");
+        }
+        if (cmd === "mathcal" || cmd === "mathscr") {
+          const inner = parseAtom() || mEl("mrow");
+          return applyMathFont(inner, "script");
+        }
+        if (cmd === "color" || cmd === "textcolor") {
+          const col = readBraceText();
+          if (cmd === "textcolor") {
+            const inner = parseAtom() || mEl("mrow");
+            return mEl("mstyle", [inner], col ? { mathcolor: col } : null);
+          }
+          return parseAtom();
+        }
+        if (LATEX_ACCENTS[cmd]) {
+          const base = parseAtom() || mEl("mrow");
+          return mEl("mover", [base, mEl("mo", LATEX_ACCENTS[cmd], { stretchy: cmd.startsWith("wide") || cmd === "overline" || cmd === "overbrace" ? "true" : "false" })], { accent: "true" });
+        }
+        if (LATEX_UNDER[cmd]) {
+          const base = parseAtom() || mEl("mrow");
+          return mEl("munder", [base, mEl("mo", LATEX_UNDER[cmd], { stretchy: "true" })]);
+        }
+        if (cmd === "overset") {
+          const top = parseAtom() || mEl("mrow");
+          const base = parseAtom() || mEl("mrow");
+          return mEl("mover", [base, top]);
+        }
+        if (cmd === "underset" || cmd === "stackrel") {
+          const first = parseAtom() || mEl("mrow");
+          const second = parseAtom() || mEl("mrow");
+          return cmd === "underset" ? mEl("munder", [second, first]) : mEl("mover", [second, first]);
+        }
+        if (cmd === "not") {
+          const nextAtom = parseAtom();
+          if (nextAtom && nextAtom.text === "=") return mEl("mo", "≠");
+          if (nextAtom && nextAtom.text === "∈") return mEl("mo", "∉");
+          return wrapMrow([mEl("mo", "¬"), ...(nextAtom ? [nextAtom] : [])]);
+        }
+        if (cmd === "begin") {
+          const env = readBraceText().trim();
+          if (env === "array") {
+            // Skip column spec like {cc}
+            readBraceText();
+          }
+          const rows = [];
+          let curRow = [];
+          let curCell = [];
+          const flushCell = () => {
+            curRow.push(mEl("mtd", [wrapMrow(curCell)]));
+            curCell = [];
+          };
+          const flushRow = () => {
+            if (curCell.length || curRow.length) {
+              flushCell();
+              rows.push(mEl("mtr", curRow));
+              curRow = [];
+            }
+          };
+          const endToken = `\\end{${env}}`;
+          while (pos < len) {
+            skipWs();
+            if (src.startsWith(endToken, pos)) {
+              pos += endToken.length;
+              break;
+            }
+            if (src[pos] === "&") {
+              pos += 1;
+              flushCell();
+              continue;
+            }
+            if (src.startsWith("\\\\", pos)) {
+              pos += 2;
+              // Optional row spacing [2pt]
+              readBracketArg();
+              flushRow();
+              continue;
+            }
+            const before = pos;
+            const item = parseScriptedAtom();
+            if (item) curCell.push(item);
+            else if (pos === before) pos += 1;
+          }
+          flushRow();
+          const table = mEl("mtable", rows);
+          const delims = ENV_DELIMS[env];
+          if (delims) {
+            const kids = [];
+            if (delims[0]) kids.push(mEl("mo", delims[0], { stretchy: "true", fence: "true" }));
+            kids.push(table);
+            if (delims[1]) kids.push(mEl("mo", delims[1], { stretchy: "true", fence: "true" }));
+            return mEl("mrow", kids);
+          }
+          return table;
+        }
+        if (LATEX_BIG_OPS[cmd]) {
+          return mEl("mo", LATEX_BIG_OPS[cmd], { largeop: "true", movablelimits: "true", _isLimitOp: true });
+        }
+        if (LATEX_STD_FUNCS.has(cmd)) {
+          const label = cmd === "bmod" || cmd === "pmod" ? "mod" : cmd;
+          const attrs = { mathvariant: "normal" };
+          if (LATEX_LIMIT_FUNCS.has(cmd)) attrs._isLimitOp = true;
+          return mEl("mi", label, attrs);
+        }
+        if (LATEX_SYMBOLS[cmd]) {
+          const sym = LATEX_SYMBOLS[cmd];
+          const isIdent = /^[α-ωΑ-Ωϵεϑϖϱςφ∞∂∇ℓℏıȷ∅ℵ℘ℜℑ]$/.test(sym);
+          return mEl(isIdent ? "mi" : "mo", sym);
+        }
+        // Unknown command: render cleanly without raw backslash
+        return mEl("mi", cmd, { mathvariant: "normal" });
+      }
+
+      // Number literal
+      if (/[0-9]/.test(ch)) {
+        const start = pos;
+        while (pos < len && /[0-9.]/.test(src[pos])) pos += 1;
+        return mEl("mn", src.slice(start, pos));
+      }
+
+      // Identifier letter
+      if (/[a-zA-Z]/.test(ch)) {
+        pos += 1;
+        return mEl("mi", ch);
+      }
+
+      // Prime shortcut '
+      if (ch === "'") {
+        let primes = "";
+        while (pos < len && src[pos] === "'") {
+          primes += "′";
+          pos += 1;
+        }
+        return mEl("mo", primes);
+      }
+
+      // Punctuation / operators
+      pos += 1;
+      if (ch === "-") return mEl("mo", "−");
+      if ("()[]{}|".includes(ch)) return mEl("mo", ch, { stretchy: "false" });
+      return mEl("mo", ch);
+    };
+
+    const parseScriptedAtom = () => {
+      let base = parseAtom();
+      if (!base) return null;
+
+      let sub = null;
+      let sup = null;
+      let primes = "";
+
+      while (pos < len) {
+        skipWs();
+        if (pos >= len) break;
+        if (src[pos] === "'") {
+          while (pos < len && src[pos] === "'") {
+            primes += "′";
+            pos += 1;
+          }
+          continue;
+        }
+        if (src[pos] === "_" && !sub) {
+          pos += 1;
+          sub = parseAtom() || mEl("mrow");
+          continue;
+        }
+        if (src[pos] === "^" && !sup) {
+          pos += 1;
+          sup = parseAtom() || mEl("mrow");
+          continue;
+        }
+        break;
+      }
+
+      if (primes) {
+        const primeNode = mEl("mo", primes);
+        sup = sup ? mEl("mrow", [primeNode, sup]) : primeNode;
+      }
+
+      const isLimitOp = Boolean(base.attrs && base.attrs._isLimitOp);
+      if (isLimitOp && base.attrs) {
+        delete base.attrs._isLimitOp;
+        if (!Object.keys(base.attrs).length) delete base.attrs;
+      }
+
+      if (sub && sup) {
+        return mEl(displayMode && isLimitOp ? "munderover" : "msubsup", [base, sub, sup]);
+      }
+      if (sub) {
+        return mEl(displayMode && isLimitOp ? "munder" : "msub", [base, sub]);
+      }
+      if (sup) {
+        return mEl(displayMode && isLimitOp ? "mover" : "msup", [base, sup]);
+      }
+      return base;
+    };
+
+    const parseSeq = (stopTokens = []) => {
+      const nodes = [];
+      while (pos < len) {
+        skipWs();
+        if (pos >= len) break;
+        if (stopTokens.some((st) => src.startsWith(st, pos))) break;
+        if (src[pos] === "}" || src[pos] === "&") break;
+        if (src.startsWith("\\\\", pos)) break;
+        const before = pos;
+        const atom = parseScriptedAtom();
+        if (atom) nodes.push(atom);
+        else if (pos === before) pos += 1;
+      }
+      return nodes;
+    };
+
+    const children = parseSeq([]);
+    const cleanInternal = (n) => {
+      if (!n) return n;
+      if (n.attrs && "_isLimitOp" in n.attrs) {
+        delete n.attrs._isLimitOp;
+        if (!Object.keys(n.attrs).length) delete n.attrs;
+      }
+      if (Array.isArray(n.children)) n.children.forEach(cleanInternal);
+      return n;
+    };
+    children.forEach(cleanInternal);
+    return mEl("math", children, displayMode ? { display: "block" } : null);
+  }
+
+  const UNICODE_SUB_MAP = {
+    "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
+    "+": "₊", "-": "₋", "−": "₋", "=": "₌", "(": "₍", ")": "₎",
+    a: "ₐ", e: "ₑ", h: "ₕ", i: "ᵢ", j: "ⱼ", k: "ₖ", l: "ₗ", m: "ₘ", n: "ₙ",
+    o: "ₒ", p: "ₚ", r: "ᵣ", s: "ₛ", t: "ₜ", u: "ᵤ", v: "ᵥ", x: "ₓ",
+  };
+
+  const UNICODE_SUP_MAP = {
+    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+    "+": "⁺", "-": "⁻", "−": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
+    "*": "∗", "∗": "∗", "′": "′", "″": "″",
+    a: "ᵃ", b: "ᵇ", c: "ᶜ", d: "ᵈ", e: "ᵉ", f: "ᶠ", g: "ᵍ", h: "ʰ", i: "ⁱ",
+    j: "ʲ", k: "ᵏ", l: "ˡ", m: "ᵐ", n: "ⁿ", o: "ᵒ", p: "ᵖ", r: "ʳ", s: "ˢ",
+    t: "ᵗ", u: "ᵘ", v: "ᵛ", w: "ʷ", x: "ˣ", y: "ʸ", z: "ᶻ",
+    T: "ᵀ", H: "ᴴ",
+  };
+
+  const COMBINING_ACCENTS = {
+    "^": "\u0302",
+    "¯": "\u0304",
+    "~": "\u0303",
+    "→": "\u20D7",
+    "˙": "\u0307",
+    "¨": "\u0308",
+  };
+
+  const SPACED_BINARY_OPS = new Set([
+    "=", "+", "−", "≤", "≥", "≠", "≈", "≡", "∼", "≃", "≅", "∝",
+    "∈", "∉", "⊂", "⊃", "⊆", "⊇", "∪", "∩", "→", "←", "↔", "⇒", "⇐", "⇔", "↦", "×", "÷", "±", "∓", "<", ">",
+  ]);
+
+  function toScriptUnicode(text, mapObj, fallbackPrefix) {
+    const clean = String(text || "").replace(/\s+/g, "").trim();
+    if (!clean) return "";
+    if (/^[′″]+$/.test(clean)) return clean;
+    const chars = [...clean];
+    let mappedCount = 0;
+    let allOk = true;
+    const out = [];
+    for (const ch of chars) {
+      if (mapObj[ch]) {
+        out.push(mapObj[ch]);
+        mappedCount += 1;
+      } else if (ch === ",") {
+        out.push(",");
+      } else {
+        allOk = false;
+        break;
+      }
+    }
+    if (allOk && mappedCount > 0) {
+      return out.join("");
+    }
+    const raw = String(text || "").trim();
+    if (/^[A-Za-z0-9_]+$/.test(raw)) {
+      return `${fallbackPrefix}${raw}`;
+    }
+    return `${fallbackPrefix}(${raw})`;
+  }
+
+  function mathAstToUnicode(node, { compact = false } = {}) {
+    if (!node) return "";
+    const tag = node.tag;
+    if (tag === "mspace") return " ";
+    if (tag === "mi" || tag === "mn" || tag === "mtext") {
+      return String(node.text || "");
+    }
+    if (tag === "mo") {
+      const op = String(node.text || "");
+      if (op === ",") return compact ? "," : ", ";
+      if (!compact && SPACED_BINARY_OPS.has(op)) return ` ${op} `;
+      return op;
+    }
+    const kids = Array.isArray(node.children) ? node.children : [];
+    if (tag === "math" || tag === "mrow" || tag === "mstyle") {
+      return kids.map((c) => mathAstToUnicode(c, { compact })).join("");
+    }
+    if (tag === "msub" || tag === "munder") {
+      const base = mathAstToUnicode(kids[0], { compact });
+      const sub = mathAstToUnicode(kids[1], { compact: true });
+      return `${base}${toScriptUnicode(sub, UNICODE_SUB_MAP, "_")}`;
+    }
+    if (tag === "msup") {
+      const base = mathAstToUnicode(kids[0], { compact });
+      const sup = mathAstToUnicode(kids[1], { compact: true });
+      return `${base}${toScriptUnicode(sup, UNICODE_SUP_MAP, "^")}`;
+    }
+    if (tag === "msubsup" || tag === "munderover") {
+      const base = mathAstToUnicode(kids[0], { compact });
+      const sub = mathAstToUnicode(kids[1], { compact: true });
+      const sup = mathAstToUnicode(kids[2], { compact: true });
+      return `${base}${toScriptUnicode(sub, UNICODE_SUB_MAP, "_")}${toScriptUnicode(sup, UNICODE_SUP_MAP, "^")}`;
+    }
+    if (tag === "mover") {
+      const base = mathAstToUnicode(kids[0], { compact });
+      const over = mathAstToUnicode(kids[1], { compact: true });
+      if (COMBINING_ACCENTS[over] && [...base].length === 1) {
+        return base + COMBINING_ACCENTS[over];
+      }
+      return over ? `${base}${toScriptUnicode(over, UNICODE_SUP_MAP, "^")}` : base;
+    }
+    if (tag === "mfrac") {
+      const num = mathAstToUnicode(kids[0], { compact: false }).trim();
+      const den = mathAstToUnicode(kids[1], { compact: false }).trim();
+      const wrapIf = (s) => (/[\s+−]/.test(s) && !(s.startsWith("(") && s.endsWith(")")) ? `(${s})` : s);
+      return `${wrapIf(num)} / ${wrapIf(den)}`;
+    }
+    if (tag === "msqrt") {
+      const inner = mathAstToUnicode(kids[0], { compact: false }).trim();
+      return [...inner].length <= 1 ? `√${inner}` : `√(${inner})`;
+    }
+    if (tag === "mroot") {
+      const rad = mathAstToUnicode(kids[0], { compact: false }).trim();
+      const idx = mathAstToUnicode(kids[1], { compact: true }).trim();
+      const rootSym = idx === "3" ? "∛" : (idx === "4" ? "∜" : `${toScriptUnicode(idx, UNICODE_SUP_MAP, "^")}√`);
+      return [...rad].length <= 1 ? `${rootSym}${rad}` : `${rootSym}(${rad})`;
+    }
+    if (tag === "mtable") {
+      const rows = kids.map((row) => {
+        const cells = (row && row.children) || [];
+        return cells.map((cell) => mathAstToUnicode(cell, { compact: false }).trim()).filter(Boolean).join(", ");
+      }).filter(Boolean);
+      return rows.join("; ");
+    }
+    return kids.map((c) => mathAstToUnicode(c, { compact })).join("");
+  }
+
+  function latexToUnicodePlain(rawLatex) {
+    const clean = String(rawLatex == null ? "" : rawLatex).trim();
+    if (!clean) return "";
+    try {
+      const ast = parseLatexToMathAst(clean, { displayMode: false });
+      return mathAstToUnicode(ast, { compact: false })
+        .replace(/\(\s+/g, "(")
+        .replace(/\s+\)/g, ")")
+        .replace(/\|\s+([^|]+?)\s+\|/g, "|$1|")
+        .replace(/[ \t]{2,}/g, " ")
+        .trim();
+    } catch {
+      return clean;
+    }
+  }
+
+  function findClosingInlineDollar(str, openIdx) {
+    // openIdx points to the opening '$'. Reject if immediately followed by whitespace or another '$'
+    const start = openIdx + 1;
+    if (start >= str.length || /\s/.test(str[start]) || str[start] === "$") return -1;
+    for (let i = start; i < str.length; i += 1) {
+      const ch = str[i];
+      if (ch === "\n") return -1;
+      if (ch === "\\") { i += 1; continue; }
+      if (ch === "$") {
+        // Reject closing '$' preceded by whitespace or immediately followed by a digit (currency like "$5 to $10")
+        if (/\s/.test(str[i - 1])) return -1;
+        if (i + 1 < str.length && /[0-9]/.test(str[i + 1])) return -1;
+        const body = str.slice(start, i);
+        if (!body.trim()) return -1;
+        return i;
+      }
+    }
+    return -1;
+  }
+
   function tokenizeInlineMarkdown(text) {
     const src = formatCitationsPlain(text);
     const tokens = [];
-    const regex = /(`[^`\n]+`|\*\*[^*\n]+?\*\*|\*[^*\n]+?\*|\[第\d+页\])/g;
-    let lastIndex = 0;
-    let match;
-    while ((match = regex.exec(src)) !== null) {
-      if (match.index > lastIndex) {
-        tokens.push({ type: "text", text: src.slice(lastIndex, match.index) });
+    let pos = 0;
+    let textBuf = "";
+    const flushText = () => {
+      if (textBuf) {
+        tokens.push({ type: "text", text: textBuf });
+        textBuf = "";
       }
-      const raw = match[0];
-      if (raw.startsWith("`") && raw.endsWith("`")) {
-        tokens.push({ type: "code", text: raw.slice(1, -1) });
-      } else if (raw.startsWith("**") && raw.endsWith("**")) {
-        tokens.push({ type: "strong", text: raw.slice(2, -2) });
-      } else if (raw.startsWith("*") && raw.endsWith("*")) {
-        tokens.push({ type: "em", text: raw.slice(1, -1) });
-      } else if (/^\[第\d+页\]$/.test(raw)) {
-        tokens.push({ type: "cite", text: raw });
-      } else {
-        tokens.push({ type: "text", text: raw });
+    };
+
+    const citeRe = /^(\[\s*第\s*\d+(?:\s*[-–—~至]\s*\d+)?\s*页\s*\]|\[\s*(?:pp?\.?|P)\s*\d+(?:\s*[-–—~]\s*\d+)?\s*\])/i;
+
+    while (pos < src.length) {
+      const ch = src[pos];
+
+      // 1. Escaped dollar \$
+      if (ch === "\\" && src[pos + 1] === "$") {
+        textBuf += "$";
+        pos += 2;
+        continue;
       }
-      lastIndex = regex.lastIndex;
+
+      // 2. Inline code `...` (highest priority so math/stars inside code remain literal)
+      if (ch === "`") {
+        const end = src.indexOf("`", pos + 1);
+        if (end > pos + 1 && !src.slice(pos + 1, end).includes("\n")) {
+          flushText();
+          tokens.push({ type: "code", text: src.slice(pos + 1, end) });
+          pos = end + 1;
+          continue;
+        }
+      }
+
+      // 3. Inline double-dollar $$...$$
+      if (ch === "$" && src[pos + 1] === "$") {
+        const end = src.indexOf("$$", pos + 2);
+        if (end > pos + 2) {
+          const latex = src.slice(pos + 2, end).trim();
+          if (latex) {
+            flushText();
+            tokens.push({ type: "math_inline", latex, display: true });
+            pos = end + 2;
+            continue;
+          }
+        }
+      }
+
+      // 4. Inline single-dollar $...$ (currency-safe)
+      if (ch === "$" && (pos === 0 || src[pos - 1] !== "\\")) {
+        const end = findClosingInlineDollar(src, pos);
+        if (end > pos + 1) {
+          flushText();
+          tokens.push({ type: "math_inline", latex: src.slice(pos + 1, end), display: false });
+          pos = end + 1;
+          continue;
+        }
+      }
+
+      // 5. Inline \(...\) and \[...\]
+      if (ch === "\\" && (src[pos + 1] === "(" || src[pos + 1] === "[")) {
+        const isDisp = src[pos + 1] === "[";
+        const closeMarker = isDisp ? "\\]" : "\\)";
+        const end = src.indexOf(closeMarker, pos + 2);
+        if (end > pos + 2) {
+          const latex = src.slice(pos + 2, end).trim();
+          if (latex) {
+            flushText();
+            tokens.push({ type: "math_inline", latex, display: isDisp });
+            pos = end + 2;
+            continue;
+          }
+        }
+      }
+
+      // 6. Citation badge [第N页] / [p.N]
+      if (ch === "[") {
+        const cm = src.slice(pos).match(citeRe);
+        if (cm) {
+          const raw = cm[1];
+          const page = parseCitationPage(raw);
+          if (page) {
+            flushText();
+            tokens.push({ type: "cite", text: raw, page });
+            pos += raw.length;
+            continue;
+          }
+        }
+      }
+
+      // 7. Bold **...**
+      if (ch === "*" && src[pos + 1] === "*") {
+        const end = src.indexOf("**", pos + 2);
+        if (end > pos + 2 && !src.slice(pos + 2, end).includes("\n")) {
+          flushText();
+          tokens.push({ type: "strong", text: src.slice(pos + 2, end) });
+          pos = end + 2;
+          continue;
+        }
+      }
+
+      // 8. Italic *...*
+      if (ch === "*" && src[pos + 1] !== "*" && src[pos + 1] !== " ") {
+        const end = src.indexOf("*", pos + 1);
+        if (end > pos + 1 && src[end - 1] !== " " && !src.slice(pos + 1, end).includes("\n")) {
+          flushText();
+          tokens.push({ type: "em", text: src.slice(pos + 1, end) });
+          pos = end + 1;
+          continue;
+        }
+      }
+
+      textBuf += ch;
+      pos += 1;
     }
-    if (lastIndex < src.length) {
-      tokens.push({ type: "text", text: src.slice(lastIndex) });
-    }
+
+    flushText();
     return tokens;
+  }
+
+  function slicePagesText(
+    pages,
+    { scopeMode = "full", currentPage = 1, rangeStart = 1, rangeEnd = 1, maxChars = DEFAULT_CONTEXT_MAX_CHARS } = {}
+  ) {
+    const cleanPages = Array.isArray(pages) ? pages.map((p) => String(p == null ? "" : p).trim()) : [];
+    const totalPages = cleanPages.length;
+    if (!totalPages) {
+      return { text: "", pageSummary: "", usedPages: [], totalPages: 0 };
+    }
+    const clamp = (n) => Math.max(1, Math.min(totalPages, Math.floor(Number(n) || 1)));
+    const formatPageBlock = (pageNum) => {
+      const body = cleanPages[pageNum - 1] || "";
+      if (!body) return "";
+      return `--- [第 ${pageNum} 页] ---\n${body}`;
+    };
+
+    if (scopeMode === "page") {
+      const p = clamp(currentPage);
+      const block = formatPageBlock(p);
+      return {
+        text: trimContextText(block, maxChars),
+        pageSummary: `第 ${p} 页`,
+        usedPages: [p],
+        totalPages,
+      };
+    }
+
+    if (scopeMode === "range") {
+      let s = clamp(rangeStart);
+      let e = clamp(rangeEnd);
+      if (s > e) {
+        const tmp = s;
+        s = e;
+        e = tmp;
+      }
+      const usedPages = [];
+      const chunks = [];
+      for (let p = s; p <= e; p += 1) {
+        usedPages.push(p);
+        const blk = formatPageBlock(p);
+        if (blk) chunks.push(blk);
+      }
+      const label = s === e ? `第 ${s} 页` : `第 ${s}-${e} 页`;
+      return {
+        text: trimContextText(chunks.join("\n\n"), maxChars),
+        pageSummary: label,
+        usedPages,
+        totalPages,
+      };
+    }
+
+    const usedPages = [];
+    const chunks = [];
+    for (let p = 1; p <= totalPages; p += 1) {
+      const blk = formatPageBlock(p);
+      if (blk) {
+        usedPages.push(p);
+        chunks.push(blk);
+      }
+    }
+    return {
+      text: trimContextText(chunks.join("\n\n"), maxChars),
+      pageSummary: `全文 · ${totalPages}页`,
+      usedPages,
+      totalPages,
+    };
+  }
+
+  function mergeSelectionSnippet(existingList, incoming, maxSnippets = 6) {
+    const list = Array.isArray(existingList) ? existingList.filter(Boolean).map((s) => ({ ...s })) : [];
+    if (!incoming) return list;
+    const text = String(incoming.text || "").trim().slice(0, 3500);
+    if (!text) return list;
+    const pageIndex =
+      typeof incoming.pageIndex === "number" && Number.isFinite(incoming.pageIndex) && incoming.pageIndex >= 0
+        ? Math.floor(incoming.pageIndex)
+        : (incoming.annotation && incoming.annotation.position && typeof incoming.annotation.position.pageIndex === "number"
+            ? Math.floor(incoming.annotation.position.pageIndex)
+            : -1);
+    const pageLabel = String(
+      incoming.pageLabel ||
+      (incoming.annotation && incoming.annotation.pageLabel) ||
+      (pageIndex >= 0 ? String(pageIndex + 1) : "")
+    ).trim();
+    const normKey = `${pageIndex}:${text.replace(/\s+/g, " ")}`;
+    const filtered = list.filter((item) => `${item.pageIndex}:${String(item.text || "").replace(/\s+/g, " ")}` !== normKey);
+    const nextItem = {
+      id: String(incoming.id || `snip-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
+      text,
+      pageIndex,
+      pageLabel,
+      attachmentID: incoming.attachmentID || null,
+      annotation: incoming.annotation || null,
+    };
+    filtered.push(nextItem);
+    const cap = Math.max(1, Number(maxSnippets) || 6);
+    return filtered.length > cap ? filtered.slice(filtered.length - cap) : filtered;
+  }
+
+  function projectPdfRectToPercent(rect, viewport) {
+    if (!Array.isArray(rect) || rect.length < 4 || !viewport) return null;
+    const vw = Number(viewport.width || 0);
+    const vh = Number(viewport.height || 0);
+    if (!(vw > 0) || !(vh > 0)) return null;
+
+    let x1 = NaN, y1 = NaN, x2 = NaN, y2 = NaN;
+    if (typeof viewport.convertToViewportPoint === "function") {
+      try {
+        const p1 = viewport.convertToViewportPoint(rect[0], rect[1]);
+        const p2 = viewport.convertToViewportPoint(rect[2], rect[3]);
+        if (p1 && p2) {
+          x1 = Math.min(Number(p1[0]), Number(p2[0]));
+          y1 = Math.min(Number(p1[1]), Number(p2[1]));
+          x2 = Math.max(Number(p1[0]), Number(p2[0]));
+          y2 = Math.max(Number(p1[1]), Number(p2[1]));
+        }
+      } catch {}
+    }
+    if (!Number.isFinite(x1) && viewport.viewBox && viewport.viewBox.length >= 4) {
+      const [vx0, vy0, vx1, vy1] = viewport.viewBox.map(Number);
+      const bw = vx1 - vx0;
+      const bh = vy1 - vy0;
+      if (!(bw > 0) || !(bh > 0)) return null;
+      const scaleX = vw / bw;
+      const scaleY = vh / bh;
+      x1 = (Math.min(rect[0], rect[2]) - vx0) * scaleX;
+      x2 = (Math.max(rect[0], rect[2]) - vx0) * scaleX;
+      y1 = (vy1 - Math.max(rect[1], rect[3])) * scaleY;
+      y2 = (vy1 - Math.min(rect[1], rect[3])) * scaleY;
+    }
+    if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) {
+      return null;
+    }
+
+    const leftPct = Math.max(0, Math.min(100, (x1 / vw) * 100));
+    const topPct = Math.max(0, Math.min(100, (y1 / vh) * 100));
+    const rightPct = Math.max(0, Math.min(100, (x2 / vw) * 100));
+    const bottomPct = Math.max(0, Math.min(100, (y2 / vh) * 100));
+    const widthPct = rightPct - leftPct;
+    const heightPct = bottomPct - topPct;
+    if (!(widthPct > 0.05) || !(heightPct > 0.05)) return null;
+    return { leftPct, topPct, widthPct, heightPct };
+  }
+
+  function formatSelectedSnippetsForPrompt(snippets) {
+    const clean = (Array.isArray(snippets) ? snippets : []).filter((s) => s && String(s.text || "").trim());
+    if (!clean.length) return "";
+    if (clean.length === 1) {
+      const s = clean[0];
+      const pageNum = s.pageIndex >= 0 ? s.pageIndex + 1 : 0;
+      const prefix = pageNum > 0 ? `[第 ${pageNum} 页]\n` : "";
+      return `${prefix}${String(s.text).trim()}`;
+    }
+    return clean
+      .map((s, idx) => {
+        const pageNum = s.pageIndex >= 0 ? s.pageIndex + 1 : 0;
+        const pageTag = pageNum > 0 ? ` · 第 ${pageNum} 页` : "";
+        return `[选段 ${idx + 1}${pageTag}]\n${String(s.text).trim()}`;
+      })
+      .join("\n\n");
+  }
+
+  function convertMathDelimitersToUnicode(text) {
+    let out = String(text || "");
+    // 1. Display math blocks $$...$$ and \[...\]
+    out = out.replace(/\$\$([\s\S]+?)\$\$/g, (_m, inner) => latexToUnicodePlain(inner));
+    out = out.replace(/\\\[([\s\S]+?)\\\]/g, (_m, inner) => latexToUnicodePlain(inner));
+    // 2. Inline \(...\)
+    out = out.replace(/\\\((.+?)\\\)/g, (_m, inner) => latexToUnicodePlain(inner));
+    // 3. Currency-safe inline $...$
+    let res = "";
+    let i = 0;
+    while (i < out.length) {
+      if (out[i] === "\\" && out[i + 1] === "$") {
+        res += "$";
+        i += 2;
+        continue;
+      }
+      if (out[i] === "$") {
+        const end = findClosingInlineDollar(out, i);
+        if (end > i + 1) {
+          res += latexToUnicodePlain(out.slice(i + 1, end));
+          i = end + 1;
+          continue;
+        }
+      }
+      res += out[i];
+      i += 1;
+    }
+    return res;
+  }
+
+  function buildAnnotationComment({ question = "", answerMarkdown = "", maxChars = 1600 } = {}) {
+    const rawAns = formatCitationsPlain(String(answerMarkdown || ""));
+    const withUnicodeMath = convertMathDelimitersToUnicode(rawAns);
+    const plain = withUnicodeMath
+      .replace(/\r\n?/g, "\n")
+      .replace(/```[a-zA-Z0-9_-]*\n?/g, "")
+      .replace(/```/g, "")
+      .replace(/^#{1,6}\s+/gm, "")
+      .replace(/\*\*([^* \n][^*\n]*?)\*\*/g, "$1")
+      .replace(/\*\*([^*]+?)\*\*/g, "$1")
+      .replace(/\*([^*\n]+?)\*/g, "$1")
+      .replace(/`([^`\n]+)`/g, "$1")
+      .replace(/^>\s?/gm, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    if (!plain) return "";
+    const q = String(question || "").trim();
+    const isGeneric = SELECTION_ACTIONS.some((a) => a.prompt === q) || QUICK_PROMPTS.some((p) => p.prompt === q);
+    const header = q && !isGeneric ? `【明识 AI】问：${q.slice(0, 80)}\n` : "【明识 AI】\n";
+    const full = `${header}${plain}`;
+    const limit = Math.max(200, Number(maxChars) || 1600);
+    return full.length > limit ? `${full.slice(0, limit - 1).trimEnd()}…` : full;
   }
 
   function parseMarkdownBlocks(markdown) {
@@ -307,13 +1355,14 @@
 
     while (i < lines.length) {
       const line = lines[i];
-      if (!line.trim()) {
+      const trimmed = line.trim();
+      if (!trimmed) {
         i += 1;
         continue;
       }
 
       // Fenced code block
-      if (/^```/.test(line.trim())) {
+      if (/^```/.test(trimmed)) {
         const codeLines = [];
         i += 1;
         while (i < lines.length && !/^```/.test(lines[i].trim())) {
@@ -325,16 +1374,54 @@
         continue;
       }
 
-      // Heading (# .. ####)
-      const hMatch = /^(#{1,4})\s+(.+)$/.exec(line.trim());
-      if (hMatch) {
-        blocks.push({ type: "heading", level: hMatch[1].length, text: hMatch[2].trim() });
+      // Display math block: $$...$$ or \[...\] (single-line or multi-line)
+      if (trimmed.startsWith("$$") || trimmed.startsWith("\\[")) {
+        const isBracket = trimmed.startsWith("\\[");
+        const openTok = isBracket ? "\\[" : "$$";
+        const closeTok = isBracket ? "\\]" : "$$";
+        const afterOpen = trimmed.slice(openTok.length);
+        if (afterOpen.endsWith(closeTok) && afterOpen.length > closeTok.length) {
+          blocks.push({ type: "math_block", latex: afterOpen.slice(0, -closeTok.length).trim() });
+          i += 1;
+          continue;
+        }
+        const mathLines = [];
+        if (afterOpen.trim()) mathLines.push(afterOpen);
+        i += 1;
+        while (i < lines.length) {
+          const cur = lines[i];
+          const curTrim = cur.trim();
+          const closeIdx = curTrim.lastIndexOf(closeTok);
+          if (closeIdx !== -1 && (curTrim === closeTok || closeIdx === curTrim.length - closeTok.length)) {
+            const beforeClose = curTrim.slice(0, closeIdx).trim();
+            if (beforeClose) mathLines.push(beforeClose);
+            i += 1;
+            break;
+          }
+          mathLines.push(cur);
+          i += 1;
+        }
+        blocks.push({ type: "math_block", latex: mathLines.join("\n").trim() });
+        continue;
+      }
+
+      // Horizontal rule
+      if (/^([-*_])\1{2,}$/.test(trimmed)) {
+        blocks.push({ type: "hr" });
+        i += 1;
+        continue;
+      }
+
+      // Heading
+      const hm = trimmed.match(/^(#{1,4})\s+(.+)$/);
+      if (hm) {
+        blocks.push({ type: "heading", level: hm[1].length, text: hm[2].trim() });
         i += 1;
         continue;
       }
 
       // Blockquote
-      if (/^>\s?/.test(line.trim())) {
+      if (/^>\s?/.test(trimmed)) {
         const qLines = [];
         while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
           qLines.push(lines[i].trim().replace(/^>\s?/, ""));
@@ -345,7 +1432,7 @@
       }
 
       // Unordered list
-      if (/^[-*•]\s+/.test(line.trim())) {
+      if (/^[-*•]\s+/.test(trimmed)) {
         const items = [];
         while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
           items.push(lines[i].trim().replace(/^[-*•]\s+/, ""));
@@ -356,7 +1443,7 @@
       }
 
       // Ordered list
-      if (/^\d+[.)]\s+/.test(line.trim())) {
+      if (/^\d+[.)]\s+/.test(trimmed)) {
         const items = [];
         while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
           items.push(lines[i].trim().replace(/^\d+[.)]\s+/, ""));
@@ -372,6 +1459,9 @@
         i < lines.length &&
         lines[i].trim() &&
         !/^```/.test(lines[i].trim()) &&
+        !lines[i].trim().startsWith("$$") &&
+        !lines[i].trim().startsWith("\\[") &&
+        !/^([-*_])\1{2,}$/.test(lines[i].trim()) &&
         !/^#{1,4}\s+/.test(lines[i].trim()) &&
         !/^>\s?/.test(lines[i].trim()) &&
         !/^[-*•]\s+/.test(lines[i].trim()) &&
@@ -386,13 +1476,17 @@
     return blocks;
   }
 
-  function renderInlineTokensToHtml(text) {
+  function renderInlineTokensToHtml(text, { allowMathNodes = true } = {}) {
     return tokenizeInlineMarkdown(text)
       .map((tok) => {
         if (tok.type === "code") return `<code>${escapeHtml(tok.text)}</code>`;
-        if (tok.type === "strong") return `<strong>${escapeHtml(tok.text)}</strong>`;
-        if (tok.type === "em") return `<em>${escapeHtml(tok.text)}</em>`;
+        if (tok.type === "strong") return `<strong>${renderInlineTokensToHtml(tok.text, { allowMathNodes })}</strong>`;
+        if (tok.type === "em") return `<em>${renderInlineTokensToHtml(tok.text, { allowMathNodes })}</em>`;
         if (tok.type === "cite") return `<strong>${escapeHtml(tok.text)}</strong>`;
+        if (tok.type === "math_inline") {
+          if (!allowMathNodes) return escapeHtml(latexToUnicodePlain(tok.latex));
+          return `<span class="math">$${escapeHtml(tok.latex)}$</span>`;
+        }
         return escapeHtml(tok.text).replace(/\n/g, "<br/>");
       })
       .join("");
@@ -402,12 +1496,18 @@
     const blocks = parseMarkdownBlocks(markdown);
     return blocks
       .map((blk) => {
+        if (blk.type === "hr") {
+          return "<hr/>";
+        }
         if (blk.type === "code") {
           return `<pre><code>${escapeHtml(blk.text)}</code></pre>`;
         }
+        if (blk.type === "math_block") {
+          return `<pre class="math">$$${escapeHtml(blk.latex)}$$</pre>`;
+        }
         if (blk.type === "heading") {
           const lvl = Math.min(4, Math.max(2, blk.level + 1));
-          return `<h${lvl}>${renderInlineTokensToHtml(blk.text)}</h${lvl}>`;
+          return `<h${lvl}>${renderInlineTokensToHtml(blk.text, { allowMathNodes: false })}</h${lvl}>`;
         }
         if (blk.type === "blockquote") {
           return `<blockquote><p>${renderInlineTokensToHtml(blk.text)}</p></blockquote>`;
@@ -466,6 +1566,7 @@
     MAX_COMPLETED_JOB_ENTRIES,
     DEFAULT_CONTEXT_MAX_CHARS,
     QUICK_PROMPTS,
+    SELECTION_ACTIONS,
     escapeHtml,
     formatCitationsPlain,
     parseCompletedJobs,
@@ -473,10 +1574,20 @@
     getActiveJobForItemKeys,
     removeCompletedJobById,
     trimContextText,
+    buildShortPaperPill,
+    formatCompactCredits,
     buildItemMetadataSummary,
     parseSseEventBlock,
     parseSseStream,
+    parseCitationPage,
+    parseLatexToMathAst,
+    latexToUnicodePlain,
     tokenizeInlineMarkdown,
+    slicePagesText,
+    mergeSelectionSnippet,
+    projectPdfRectToPercent,
+    formatSelectedSnippetsForPrompt,
+    buildAnnotationComment,
     parseMarkdownBlocks,
     renderMarkdownToHtml,
     buildZoteroNoteHtml,

@@ -113,6 +113,7 @@ test("trimContextText preserves head and tail and buildItemMetadataSummary forma
 test("Markdown & Zotero note HTML builder escapes XSS and formats page citations", () => {
   const md = [
     "### 核心结论",
+    "---",
     "- **方法**：提出自注意力 [P3|n000042] 并测试 `<script>alert(1)</script>`",
     "1. 第一步：特征投影",
     "> 引用说明 <img src=x onerror=alert(1)>",
@@ -138,6 +139,7 @@ test("Markdown & Zotero note HTML builder escapes XSS and formats page citations
   assert.ok(html.includes("Scaled &lt;b&gt;Dot&lt;/b&gt; Attention"));
   assert.ok(html.includes("<ul>"));
   assert.ok(html.includes("<ol>"));
+  assert.ok(html.includes("<hr/>"));
 });
 
 test("MingSeekApiClient dual-channel streaming, 410 fallback, 402 propagation, and AbortController", async () => {
@@ -266,4 +268,200 @@ test("MingSeekApiClient dual-channel streaming, 410 fallback, 402 propagation, a
   } finally {
     server.close();
   }
+});
+
+test("buildShortPaperPill and formatCompactCredits format concise UI badges", () => {
+  assert.equal(
+    copilot.buildShortPaperPill({
+      title: "A hybrid Jaya algorithm",
+      authors: ["J. Fan", "C. Zhang"],
+      date: "2021-07-01",
+    }),
+    "Fan 等, 2021"
+  );
+  assert.equal(
+    copilot.buildShortPaperPill({
+      title: "Attention Is All You Need",
+      authors: ["Ashish Vaswani"],
+      date: "2017",
+    }),
+    "Vaswani, 2017"
+  );
+  assert.equal(copilot.formatCompactCredits(491290), "49.1万");
+  assert.equal(copilot.formatCompactCredits(1500), "1500");
+});
+
+test("parseCitationPage and tokenizeInlineMarkdown extract clickable page numbers", () => {
+  assert.equal(copilot.parseCitationPage("[第3页]"), 3);
+  assert.equal(copilot.parseCitationPage("[第 12 页]"), 12);
+  assert.equal(copilot.parseCitationPage("[第4-6页]"), 4);
+  assert.equal(copilot.parseCitationPage("[p. 7]"), 7);
+  assert.equal(copilot.parseCitationPage("[pp. 8-10]"), 8);
+  assert.equal(copilot.parseCitationPage("[P15]"), 15);
+  assert.equal(copilot.parseCitationPage("[第0页]"), null);
+  assert.equal(copilot.parseCitationPage("[not-a-page]"), null);
+
+  const toks = copilot.tokenizeInlineMarkdown("见 [P3|n001]、[第 5 页] 与 [p. 9-10] 说明");
+  const cites = toks.filter((t) => t.type === "cite");
+  assert.equal(cites.length, 3);
+  assert.deepEqual(
+    cites.map((c) => ({ text: c.text, page: c.page })),
+    [
+      { text: "[第3页]", page: 3 },
+      { text: "[第 5 页]", page: 5 },
+      { text: "[p. 9-10]", page: 9 },
+    ]
+  );
+});
+
+test("slicePagesText extracts full, single-page, and clamped page-range text with markers", () => {
+  const pages = ["Page one intro", "Page two method", "Page three table", "Page four conclusion"];
+  const p2 = copilot.slicePagesText(pages, { scopeMode: "page", currentPage: 2 });
+  assert.equal(p2.pageSummary, "第 2 页");
+  assert.deepEqual(p2.usedPages, [2]);
+  assert.match(p2.text, /\[第 2 页\]/);
+  assert.match(p2.text, /Page two method/);
+  assert.doesNotMatch(p2.text, /Page one intro/);
+
+  // Reversed & out-of-bounds range is automatically normalized and clamped
+  const rng = copilot.slicePagesText(pages, { scopeMode: "range", rangeStart: 9, rangeEnd: 3 });
+  assert.equal(rng.pageSummary, "第 3-4 页");
+  assert.deepEqual(rng.usedPages, [3, 4]);
+  assert.match(rng.text, /Page three table/);
+  assert.match(rng.text, /Page four conclusion/);
+
+  const full = copilot.slicePagesText(pages, { scopeMode: "full" });
+  assert.equal(full.pageSummary, "全文 · 4页");
+  assert.equal(full.usedPages.length, 4);
+});
+
+test("mergeSelectionSnippet deduplicates, caps at maxSnippets, and formats multi-snippet prompts", () => {
+  let list = [];
+  list = copilot.mergeSelectionSnippet(list, { text: "First sentence", pageIndex: 2, pageLabel: "3" }, 3);
+  list = copilot.mergeSelectionSnippet(list, { text: "Second sentence", pageIndex: 8, pageLabel: "9" }, 3);
+  // Duplicate text on same page refreshes instead of duplicating
+  list = copilot.mergeSelectionSnippet(list, { text: "First  sentence", pageIndex: 2, annotation: { id: "a1" } }, 3);
+  assert.equal(list.length, 2);
+  assert.equal(list[1].annotation.id, "a1");
+
+  const multi = copilot.formatSelectedSnippetsForPrompt(list);
+  assert.match(multi, /\[选段 1 · 第 9 页\]/);
+  assert.match(multi, /\[选段 2 · 第 3 页\]/);
+
+  // Cap enforced
+  list = copilot.mergeSelectionSnippet(list, { text: "Third", pageIndex: 4 }, 3);
+  list = copilot.mergeSelectionSnippet(list, { text: "Fourth", pageIndex: 5 }, 3);
+  assert.equal(list.length, 3);
+  assert.equal(list[0].text, "First  sentence");
+  assert.equal(list[2].text, "Fourth");
+});
+
+test("buildAnnotationComment strips markdown cleanly and formats citations", () => {
+  const comment = copilot.buildAnnotationComment({
+    question: "为什么采用多关键路径？",
+    answerMarkdown: "### 核心原因\n- 避免局部最优 [P5|n12]\n- 结合 **HJaya** 与 `local search`",
+  });
+  assert.match(comment, /^【明识 AI】问：为什么采用多关键路径？\n/);
+  assert.match(comment, /\[第5页\]/);
+  assert.match(comment, /HJaya/);
+  assert.doesNotMatch(comment, /\*\*/);
+  assert.doesNotMatch(comment, /###/);
+});
+
+test("LaTeX inline/block math parsing and MathML AST conversion", () => {
+  // 1. User-reported real case: $C_{\max}=10$ + duplicate adjacent [第4页] [第4页]
+  const toks = copilot.tokenizeInlineMarkdown("其最大完工时间为 $C_{\\max}=10$ [P4|n01] [P4|n02]。");
+  const mathTok = toks.find((t) => t.type === "math_inline");
+  assert.ok(mathTok, "expected inline math token");
+  assert.equal(mathTok.latex, "C_{\\max}=10");
+  const cites = toks.filter((t) => t.type === "cite");
+  assert.equal(cites.length, 1, "adjacent duplicate [第4页] badges should collapse to 1");
+  assert.equal(cites[0].page, 4);
+
+  // 2. Currency values must NOT be misparsed as math
+  const moneyToks = copilot.tokenizeInlineMarkdown("预算从 $5 涨到了 $10 美元，价格差为 $5。");
+  assert.equal(moneyToks.some((t) => t.type === "math_inline"), false);
+
+  // 3. Inline \(...\) and math inside **bold**
+  const parenToks = copilot.tokenizeInlineMarkdown("参数 \\(\\alpha_i + \\beta_j\\) 满足条件");
+  assert.equal(parenToks.filter((t) => t.type === "math_inline").length, 1);
+
+  // 4. Display block math $$...$$ and \[...\]
+  const blocks = copilot.parseMarkdownBlocks("前言\n$$\n\\min C_{\\max} = \\frac{1}{n}\\sum_{i=1}^{n} x_i^2\n$$\n后文");
+  assert.equal(blocks.length, 3);
+  assert.equal(blocks[1].type, "math_block");
+  assert.match(blocks[1].latex, /\\frac\{1\}\{n\}/);
+
+  // 5. MathML AST structure verification
+  const ast1 = copilot.parseLatexToMathAst("C_{\\max}=10");
+  assert.equal(ast1.tag, "math");
+  assert.equal(ast1.children[0].tag, "msub");
+  assert.equal(ast1.children[0].children[0].text, "C");
+  assert.equal(ast1.children[0].children[1].text, "max");
+  assert.equal(ast1.children[1].text, "=");
+  assert.equal(ast1.children[2].text, "10");
+
+  const ast2 = copilot.parseLatexToMathAst("\\frac{\\sqrt{x^2+1}}{\\alpha \\in \\mathbb{R}^d}", { displayMode: true });
+  assert.equal(ast2.attrs.display, "block");
+  assert.equal(ast2.children[0].tag, "mfrac");
+  assert.equal(ast2.children[0].children[0].tag, "msqrt");
+  const json2 = JSON.stringify(ast2);
+  assert.match(json2, /α/);
+  assert.match(json2, /∈/);
+  assert.match(json2, /ℝ/);
+
+  const astCases = copilot.parseLatexToMathAst("\\begin{cases} x & x > 0 \\\\ 0 & x \\le 0 \\end{cases}", { displayMode: true });
+  assert.match(JSON.stringify(astCases), /mtable/);
+  assert.match(JSON.stringify(astCases), /≤/);
+});
+
+test("projectPdfRectToPercent maps PDF page rects into zoom-invariant viewport percentages", () => {
+  // Standard upright PDF page (600 x 800, PDF origin bottom-left -> viewport origin top-left)
+  const vp = {
+    width: 1200,
+    height: 1600,
+    convertToViewportPoint(x, y) {
+      return [x * 2, (800 - y) * 2];
+    },
+  };
+  const box = copilot.projectPdfRectToPercent([60, 600, 300, 640], vp);
+  assert.ok(box);
+  assert.ok(Math.abs(box.leftPct - 10) < 0.01);
+  assert.ok(Math.abs(box.topPct - 20) < 0.01);
+  assert.ok(Math.abs(box.widthPct - 40) < 0.01);
+  assert.ok(Math.abs(box.heightPct - 5) < 0.01);
+
+  // Fallback using viewBox when convertToViewportPoint is unavailable
+  const vpFallback = { width: 600, height: 800, viewBox: [0, 0, 600, 800] };
+  const box2 = copilot.projectPdfRectToPercent([60, 600, 300, 640], vpFallback);
+  assert.ok(box2);
+  assert.ok(Math.abs(box2.leftPct - 10) < 0.01);
+  assert.ok(Math.abs(box2.topPct - 20) < 0.01);
+});
+
+test("latexToUnicodePlain converts annotation formulas cleanly and notes emit native Zotero math tags", () => {
+  // Exact equation from user screenshot c9de18e9...png
+  const eq = copilot.latexToUnicodePlain("X_{i}^{\\prime}=X_{i}+r_{1}(X_{best}-|X_{i}|)-r_{2}(X_{worst}-|X_{i}|)");
+  assert.match(eq, /Xᵢ′\s*=\s*Xᵢ\s*\+\s*r₁/);
+  assert.match(eq, /X_best/);
+  assert.match(eq, /X_worst/);
+  assert.doesNotMatch(eq, /\\prime|\{|\}/);
+
+  assert.equal(copilot.latexToUnicodePlain("C_{\\max}=10"), "Cₘₐₓ = 10");
+  assert.match(copilot.latexToUnicodePlain("\\sum_{j=1}^{4} r_j = 1"), /∑ⱼ₌₁⁴/);
+
+  // Annotation comment converts both $$...$$ and $...$ to readable Unicode (preserving $5 currency)
+  const comment = copilot.buildAnnotationComment({
+    question: "解释选区",
+    answerMarkdown: "更新式：\n$$X_{i}^{\\prime}=X_{i}+r_{1}(X_{best}-|X_{i}|)$$\n最大完工时间 $C_{\\max}=10$，成本 $5。",
+  });
+  assert.match(comment, /Xᵢ′\s*=\s*Xᵢ/);
+  assert.match(comment, /Cₘₐₓ = 10/);
+  assert.match(comment, /\$5/);
+  assert.doesNotMatch(comment, /\$\$|\\prime|\\max/);
+
+  // Zotero note HTML emits native ProseMirror KaTeX <span class="math"> and <pre class="math">
+  const noteHtml = copilot.renderMarkdownToHtml("正文 $C_{\\max}=10$ 结束\n$$\nX_i' = X_i\n$$");
+  assert.match(noteHtml, /<span class="math">\$C_\\max=10\$<\/span>|<span class="math">\$C_\{\\max\}=10\$<\/span>/);
+  assert.match(noteHtml, /<pre class="math">\$\$X_i(?:'|&#39;) = X_i\$\$<\/pre>/);
 });

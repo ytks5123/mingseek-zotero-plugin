@@ -71,6 +71,11 @@ async function startup({ id, version, resourceURI, rootURI }, reason) {
 }
 
 function onMainWindowLoad({ window }, reason) {
+  try {
+    if (window && window.MozXULElement && typeof window.MozXULElement.insertFTLIfNeeded === "function") {
+      window.MozXULElement.insertFTLIfNeeded("mingseek.ftl");
+    }
+  } catch {}
   if (Zotero.MingSeek) {
     Zotero.MingSeek.attachToWindow(window);
   }

@@ -26,6 +26,10 @@ INCLUDE_FILES = [
     "content/icons/icon-48.png",
     "content/icons/icon-96.png",
     "content/icons/icon.svg",
+    "content/icons/icon-16.svg",
+    "content/icons/icon-20.svg",
+    "locale/en-US/mingseek.ftl",
+    "locale/zh-CN/mingseek.ftl",
 ]
 
 
@@ -59,6 +63,12 @@ def build() -> Path:
     updates_text = json.dumps(updates_payload, ensure_ascii=False, indent=2) + "\n"
     (DIST / "zotero-updates.json").write_text(updates_text, encoding="utf-8")
 
+    frontend_dl_dir = ROOT.parent / "paddle_typst_front_v2" / "assets" / "downloads"
+    if frontend_dl_dir.parent.is_dir():
+        frontend_dl_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(OUT_XPI, frontend_dl_dir / "mingseek-zotero.xpi")
+        (frontend_dl_dir / "zotero-updates.json").write_text(updates_text, encoding="utf-8")
+        print(f"Copied XPI and zotero-updates.json to {frontend_dl_dir}")
     print(f"Built {OUT_XPI} ({OUT_XPI.stat().st_size} bytes)")
     return OUT_XPI
 
