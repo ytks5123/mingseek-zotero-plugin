@@ -208,11 +208,13 @@ test("MingSeekApiClient dual-channel streaming, 410 fallback, 402 propagation, a
     const quota = await client.getCopilotQuota();
     assert.equal(quota.daily_free_chats_remaining, 8);
 
-    // 2. Channel A (active jobId + selectedText)
+    // 2. Channel A (active jobId + selectedText + imageDataUrl)
+    const fakeImg = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==";
     const rA = await client.streamDualChannelCopilotChat({
       jobId: "job-live",
       question: "解释核心方程",
       selectedText: "Attention(Q, K, V)",
+      imageDataUrl: fakeImg,
       history: [],
     });
     assert.equal(rA.channel, "job");
@@ -220,9 +222,10 @@ test("MingSeekApiClient dual-channel streaming, 410 fallback, 402 propagation, a
     assert.equal(rA.text, "双语精读结果 [P2|n000009]");
     const jobReq = requests.find((r) => r.url === "/v1/jobs/job-live/copilot/chat");
     assert.equal(jobReq.body.selected_text, "Attention(Q, K, V)");
+    assert.equal(jobReq.body.image_data_url, fakeImg);
     assert.equal(jobReq.auth, "Bearer msk_copilot_test_token_123456");
 
-    // 3. Automatic silent fallback from expired job (410) -> Channel B (text-chat)
+    // 3. Automatic silent fallback from expired job (410) -> Channel B (text-chat + image_data_url)
     let fallbackStatus = 0;
     const rB = await client.streamDualChannelCopilotChat({
       jobId: "job-expired",
@@ -231,6 +234,7 @@ test("MingSeekApiClient dual-channel streaming, 410 fallback, 402 propagation, a
       metadata: "Authors: A, B",
       contextText: "Fulltext content of paper X",
       selectedText: "Selected sentence",
+      imageDataUrl: fakeImg,
       onFallbackToText: (st) => { fallbackStatus = st; },
     });
     assert.equal(fallbackStatus, 410);
@@ -238,6 +242,8 @@ test("MingSeekApiClient dual-channel streaming, 410 fallback, 402 propagation, a
     assert.equal(rB.fellBackFromJob, true);
     assert.equal(rB.text, "本地全文回答：基于 Zotero 本地索引");
     assert.equal(rB.doneEvent.credit_cost, 10);
+    const textReq = requests.find((r) => r.url === "/v1/copilot/text-chat");
+    assert.equal(textReq.body.image_data_url, fakeImg);
 
     // 4. 402 Payment Required MUST NOT fall back to text-chat
     await assert.rejects(
@@ -464,4 +470,66 @@ test("latexToUnicodePlain converts annotation formulas cleanly and notes emit na
   const noteHtml = copilot.renderMarkdownToHtml("正文 $C_{\\max}=10$ 结束\n$$\nX_i' = X_i\n$$");
   assert.match(noteHtml, /<span class="math">\$C_\\max=10\$<\/span>|<span class="math">\$C_\{\\max\}=10\$<\/span>/);
   assert.match(noteHtml, /<pre class="math">\$\$X_i(?:'|&#39;) = X_i\$\$<\/pre>/);
+});
+
+test("P1 custom prompts CRUD, reorder, validation, and note template filling", () => {
+  // Default prompts include page_image and selection
+  const defs = copilot.parseCustomPrompts("");
+  assert.ok(defs.length >= 5);
+  assert.ok(defs.some((p) => p.contextType === "page_image"));
+  assert.ok(defs.some((p) => p.contextType === "selection" && p.requiresSelection));
+
+  // Corrupt JSON safely falls back to defaults
+  assert.equal(copilot.parseCustomPrompts("{bad-json").length, defs.length);
+
+  // Upsert, edit, move, delete
+  let list = copilot.upsertCustomPrompt(defs, {
+    id: "my-p1",
+    label: "速读引言",
+    contextType: "first_two_pages",
+    prompt: "用两句话概括引言动机。",
+  });
+  assert.equal(list.length, defs.length + 1);
+  assert.equal(list[list.length - 1].contextType, "first_two_pages");
+
+  list = copilot.moveCustomPrompt(list, "my-p1", "up");
+  assert.equal(list[list.length - 2].id, "my-p1");
+
+  list = copilot.upsertCustomPrompt(list, {
+    id: "my-p1",
+    label: "速读摘要",
+    contextType: "invalid-ctx-falls-back",
+    prompt: "更新后的提示词",
+  });
+  const edited = list.find((p) => p.id === "my-p1");
+  assert.equal(edited.label, "速读摘要");
+  assert.equal(edited.contextType, "full");
+
+  list = copilot.deleteCustomPrompt(list, "my-p1");
+  assert.equal(list.some((p) => p.id === "my-p1"), false);
+
+  // Note templates CRUD + prompt & HTML builder
+  const tpls = copilot.parseNoteTemplates("");
+  assert.ok(tpls.length >= 4);
+  const tpls2 = copilot.upsertNoteTemplate(tpls, {
+    id: "my-tpl",
+    name: "我的实验对比卡",
+    desc: "自定义",
+    template: "## 关键指标\n- 准确率与延迟",
+  });
+  assert.equal(tpls2.length, tpls.length + 1);
+  const fillPrompt = copilot.buildTemplateFillPrompt(tpls2[tpls2.length - 1], { extraInstruction: "重点关注消融实验" });
+  assert.match(fillPrompt, /我的实验对比卡/);
+  assert.match(fillPrompt, /重点关注消融实验/);
+  assert.ok(fillPrompt.length <= 3900);
+
+  const noteHtml = copilot.buildTemplateNoteHtml({
+    title: "Hybrid Jaya",
+    templateName: "论文精读卡（BMRC）",
+    modeLabel: "双语精读",
+    markdown: "## 核心公式\n最大完工时间 $C_{\\max}=10$ [P4|n01]",
+  });
+  assert.match(noteHtml, /论文精读卡（BMRC）/);
+  assert.match(noteHtml, /<span class="math">\$C_\{\\max\}=10\$<\/span>/);
+  assert.match(noteHtml, /\[第4页\]/);
 });

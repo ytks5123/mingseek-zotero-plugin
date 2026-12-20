@@ -403,7 +403,7 @@
 
     async streamJobCopilotChat(
       jobId,
-      { question, selectedText = "", blockId = null, history = [], signal = undefined, onDelta = null, onDone = null } = {}
+      { question, selectedText = "", imageDataUrl = "", blockId = null, history = [], signal = undefined, onDelta = null, onDone = null } = {}
     ) {
       const body = {
         question: String(question || "").trim(),
@@ -412,6 +412,8 @@
       if (blockId) body.block_id = String(blockId);
       const cleanSel = String(selectedText || "").trim();
       if (cleanSel) body.selected_text = cleanSel.slice(0, 4000);
+      const cleanImg = String(imageDataUrl || "").trim();
+      if (cleanImg) body.image_data_url = cleanImg;
       return this._postSse(`/v1/jobs/${jobId}/copilot/chat`, body, { signal, onDelta, onDone });
     }
 
@@ -421,6 +423,7 @@
       metadata = "",
       contextText = "",
       selectedText = "",
+      imageDataUrl = "",
       history = [],
       sourceApp = "zotero",
       signal = undefined,
@@ -436,6 +439,8 @@
         history: Array.isArray(history) ? history : [],
         source_app: String(sourceApp || "zotero").slice(0, 32),
       };
+      const cleanImg = String(imageDataUrl || "").trim();
+      if (cleanImg) body.image_data_url = cleanImg;
       return this._postSse("/v1/copilot/text-chat", body, { signal, onDelta, onDone });
     }
 
@@ -446,6 +451,7 @@
       metadata = "",
       contextText = "",
       selectedText = "",
+      imageDataUrl = "",
       history = [],
       signal = undefined,
       onDelta = null,
@@ -459,6 +465,7 @@
           const res = await this.streamJobCopilotChat(cleanJobId, {
             question,
             selectedText,
+            imageDataUrl,
             history,
             signal,
             onDelta: (piece, full) => {
@@ -484,6 +491,7 @@
               metadata,
               contextText,
               selectedText,
+              imageDataUrl,
               history,
               signal,
               onDelta,
@@ -500,6 +508,7 @@
         metadata,
         contextText,
         selectedText,
+        imageDataUrl,
         history,
         signal,
         onDelta,

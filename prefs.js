@@ -11,3 +11,6 @@ pref("extensions.mingseek.tagName", "明识已译");
 pref("extensions.mingseek.pendingJobsJson", "[]");
 pref("extensions.mingseek.completedJobsJson", "{}");
 pref("extensions.mingseek.autoAnnotateSelection", false);
+pref("extensions.mingseek.customPromptsJson", "");
+pref("extensions.mingseek.noteTemplatesJson", "");
+pref("extensions.mingseek.autoSaveTemplateNote", true);

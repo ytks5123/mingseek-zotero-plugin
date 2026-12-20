@@ -10,7 +10,7 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.2.1-final";
+  const COPILOT_CSS_VERSION = "0.3.1-v1";
   const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
   const TOAST_CSS_VERSION = "0.2.1-toast-v2";
   const FULLTEXT_CACHE_LIMIT = 20;
@@ -143,6 +143,7 @@
 
       /* Scoped GPT / Gemini style MingSeek AI Sidebar */
       .ms-cp-root {
+        position: relative;
         display: flex;
         flex-direction: column;
         width: 100%;
@@ -514,11 +515,14 @@
       .ms-cp-root button.ms-cp-chip {
         appearance: none;
         -moz-appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
         border: 1px solid rgba(128, 128, 128, 0.16);
         background: rgba(128, 128, 128, 0.07);
         color: var(--fill-primary, #374151);
         border-radius: 999px;
-        padding: 4px 11px;
+        padding: 4px 10px;
         font-size: 12px;
         line-height: 1.35;
         cursor: pointer;
@@ -539,6 +543,313 @@
         color: #1d4ed8;
         font-weight: 600;
       }
+      .ms-cp-root button.ms-cp-chip-manage {
+        border-style: dashed;
+        background: transparent;
+        color: var(--fill-secondary, #6b7280);
+        padding: 4px 8px;
+      }
+      .ms-cp-root button.ms-cp-chip-manage:hover:not(:disabled) {
+        border-style: solid;
+      }
+      /* P1-A: Page screenshot attachment preview inside composer card + user pill */
+      .ms-cp-root .ms-cp-img-preview {
+        display: none;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 8px;
+        border-radius: 9px;
+        background: rgba(37, 99, 235, 0.07);
+        border: 1px solid rgba(37, 99, 235, 0.24);
+      }
+      .ms-cp-root .ms-cp-img-preview.is-open {
+        display: flex;
+      }
+      .ms-cp-root img.ms-cp-img-thumb {
+        width: 34px;
+        height: 44px;
+        object-fit: cover;
+        border-radius: 4px;
+        border: 1px solid rgba(15, 23, 42, 0.16);
+        background: #ffffff;
+        flex: 0 0 auto;
+      }
+      .ms-cp-root .ms-cp-img-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+      .ms-cp-root .ms-cp-img-title {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #1d4ed8;
+        line-height: 1.3;
+      }
+      .ms-cp-root .ms-cp-img-sub {
+        font-size: 10.5px;
+        color: var(--fill-secondary, #6b7280);
+        line-height: 1.3;
+      }
+      .ms-cp-root .ms-cp-user-img-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-bottom: 5px;
+        padding: 2px 7px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        background: rgba(37, 99, 235, 0.14);
+        color: #1d4ed8;
+      }
+      /* P1-B / P1-C: In-sidebar overlay drawer (Prompts Manager & Template Notes) */
+      .ms-cp-root .ms-cp-drawer {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: none;
+        flex-direction: column;
+        background: var(--material-sidepane, #f8fafc);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .ms-cp-root .ms-cp-drawer.is-open {
+        display: flex;
+      }
+      .ms-cp-root .ms-cp-drawer-head {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 8px 10px;
+        border-bottom: 1px solid rgba(128, 128, 128, 0.16);
+        background: rgba(255, 255, 255, 0.72);
+      }
+      .ms-cp-root .ms-cp-drawer-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--fill-primary, #111827);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .ms-cp-root .ms-cp-drawer-head-right {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .ms-cp-root .ms-cp-drawer-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 9px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .ms-cp-root .ms-cp-drawer-foot {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        border-top: 1px solid rgba(128, 128, 128, 0.16);
+        background: rgba(255, 255, 255, 0.72);
+      }
+      .ms-cp-root .ms-cp-item-card {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 42, 0.11);
+        transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
+      }
+      .ms-cp-root .ms-cp-item-card.is-clickable {
+        cursor: pointer;
+      }
+      .ms-cp-root .ms-cp-item-card.is-selected {
+        border-color: #2563eb;
+        background: rgba(37, 99, 235, 0.05);
+        box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.22);
+      }
+      .ms-cp-root .ms-cp-item-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .ms-cp-root .ms-cp-item-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+      .ms-cp-root .ms-cp-item-title {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--fill-primary, #111827);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ms-cp-root .ms-cp-ctx-tag {
+        flex: 0 0 auto;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 1.45;
+        background: rgba(37, 99, 235, 0.11);
+        color: #1d4ed8;
+      }
+      .ms-cp-root .ms-cp-ctx-tag.is-vision {
+        background: rgba(139, 92, 246, 0.14);
+        color: #6d28d9;
+      }
+      .ms-cp-root .ms-cp-item-preview {
+        font-size: 11.5px;
+        line-height: 1.42;
+        color: var(--fill-secondary, #6b7280);
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        word-break: break-word;
+      }
+      .ms-cp-root .ms-cp-item-btns {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        flex: 0 0 auto;
+      }
+      .ms-cp-root button.ms-cp-mini-btn {
+        appearance: none;
+        -moz-appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--fill-secondary, #6b7280);
+        border-radius: 5px;
+        padding: 2px 5px;
+        font-size: 11px;
+        line-height: 1.3;
+        cursor: pointer;
+      }
+      .ms-cp-root button.ms-cp-mini-btn:hover:not(:disabled) {
+        background: rgba(128, 128, 128, 0.14);
+        color: var(--fill-primary, #111827);
+      }
+      .ms-cp-root button.ms-cp-mini-btn.is-danger:hover:not(:disabled) {
+        background: rgba(239, 68, 68, 0.12);
+        color: #dc2626;
+      }
+      .ms-cp-root button.ms-cp-mini-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .ms-cp-root .ms-cp-form-box {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        padding: 10px;
+        border-radius: 10px;
+        background: #ffffff;
+        border: 1px solid rgba(37, 99, 235, 0.30);
+        box-shadow: 0 2px 8px rgba(37, 99, 235, 0.08);
+      }
+      .ms-cp-root .ms-cp-form-label {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--fill-primary, #374151);
+        margin-bottom: -3px;
+      }
+      .ms-cp-root .ms-cp-field {
+        width: 100%;
+        padding: 6px 8px;
+        border-radius: 7px;
+        border: 1px solid rgba(15, 23, 42, 0.16);
+        background: #ffffff;
+        color: var(--fill-primary, #111827);
+        font: inherit;
+        font-size: 12px;
+        line-height: 1.45;
+        outline: none;
+      }
+      .ms-cp-root .ms-cp-field:focus {
+        border-color: #2563eb;
+      }
+      .ms-cp-root textarea.ms-cp-field {
+        min-height: 76px;
+        resize: vertical;
+      }
+      .ms-cp-root .ms-cp-field-hint {
+        font-size: 11px;
+        color: var(--fill-secondary, #6b7280);
+        margin-top: -3px;
+      }
+      .ms-cp-root .ms-cp-form-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+        margin-top: 2px;
+      }
+      .ms-cp-root button.ms-cp-btn-primary {
+        appearance: none;
+        -moz-appearance: none;
+        border: none;
+        background: #2563eb;
+        color: #ffffff;
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.35;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        transition: background 120ms ease, opacity 120ms ease;
+      }
+      .ms-cp-root button.ms-cp-btn-primary:hover:not(:disabled) {
+        background: #1d4ed8;
+      }
+      .ms-cp-root button.ms-cp-btn-primary:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      .ms-cp-root button.ms-cp-btn-ghost {
+        appearance: none;
+        -moz-appearance: none;
+        border: 1px solid rgba(128, 128, 128, 0.24);
+        background: transparent;
+        color: var(--fill-secondary, #4b5563);
+        border-radius: 7px;
+        padding: 5px 10px;
+        font-size: 11.5px;
+        font-weight: 500;
+        line-height: 1.35;
+        cursor: pointer;
+      }
+      .ms-cp-root button.ms-cp-btn-ghost:hover:not(:disabled) {
+        background: rgba(128, 128, 128, 0.10);
+        color: var(--fill-primary, #111827);
+      }
+      .ms-cp-root label.ms-cp-check-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11.5px;
+        color: var(--fill-primary, #374151);
+        cursor: pointer;
+        user-select: none;
+      }
       /* Unified Composer Card */
       .ms-cp-root .ms-cp-card {
         display: flex;
@@ -554,6 +865,12 @@
       .ms-cp-root .ms-cp-card:focus-within {
         border-color: rgba(37, 99, 235, 0.50);
         box-shadow: 0 3px 14px rgba(37, 99, 235, 0.11);
+      }
+      .ms-cp-root .ms-cp-card.is-dragover {
+        border-color: #2563eb;
+        border-style: dashed;
+        background: rgba(37, 99, 235, 0.05);
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
       }
       .ms-cp-root .ms-cp-ctx-row {
         display: flex;
@@ -920,6 +1237,36 @@
         }
         .ms-cp-root .ms-cp-msg-body pre {
           background: rgba(0, 0, 0, 0.32);
+        }
+        .ms-cp-root .ms-cp-img-title,
+        .ms-cp-root .ms-cp-user-img-tag,
+        .ms-cp-root .ms-cp-ctx-tag {
+          color: #93c5fd;
+        }
+        .ms-cp-root .ms-cp-ctx-tag.is-vision {
+          background: rgba(167, 139, 250, 0.20);
+          color: #c4b5fd;
+        }
+        .ms-cp-root .ms-cp-drawer {
+          background: #161b24;
+        }
+        .ms-cp-root .ms-cp-drawer-head,
+        .ms-cp-root .ms-cp-drawer-foot {
+          background: #1c2230;
+        }
+        .ms-cp-root .ms-cp-item-card,
+        .ms-cp-root .ms-cp-form-box {
+          background: #1e2533;
+          border-color: rgba(255, 255, 255, 0.12);
+        }
+        .ms-cp-root .ms-cp-item-card.is-selected {
+          border-color: #3b82f6;
+          background: rgba(59, 130, 246, 0.14);
+        }
+        .ms-cp-root .ms-cp-field {
+          background: #141923;
+          color: #f3f4f6;
+          border-color: rgba(255, 255, 255, 0.16);
         }
       }
     `;
@@ -2154,9 +2501,12 @@
           turns: [],
           selectedText: "",
           selectedSnippets: [],
+          attachedImage: null, // { dataUrl, pageNumber, sizeKb }
           scopeMode: "full", // "full" | "page" | "range"
           rangeStart: 1,
           rangeEnd: 3,
+          activeDrawer: null, // null | "prompts" | "templates"
+          selectedTemplateId: "bmrc_card",
           pendingAction: null,
           streaming: false,
           abortController: null,
@@ -2174,6 +2524,60 @@
 
     _setAutoAnnotatePref(val) {
       setPref("autoAnnotateSelection", Boolean(val));
+    }
+
+    _getAutoSaveTemplateNotePref() {
+      return Boolean(getPref("autoSaveTemplateNote", true));
+    }
+
+    _setAutoSaveTemplateNotePref(val) {
+      setPref("autoSaveTemplateNote", Boolean(val));
+    }
+
+    loadCustomPrompts() {
+      const raw = String(getPref("customPromptsJson", "") || "");
+      if (this._copilotModule && typeof this._copilotModule.parseCustomPrompts === "function") {
+        return this._copilotModule.parseCustomPrompts(raw);
+      }
+      return (this._copilotModule && this._copilotModule.QUICK_PROMPTS) || [];
+    }
+
+    saveCustomPrompts(list) {
+      setPref("customPromptsJson", JSON.stringify(Array.isArray(list) ? list : []));
+      for (const binding of [...this._paneBindings]) {
+        if (!binding || !binding.body || !binding.body.isConnected) {
+          this._paneBindings.delete(binding);
+          continue;
+        }
+        if (typeof binding.syncUi === "function") binding.syncUi();
+      }
+    }
+
+    resetCustomPrompts() {
+      setPref("customPromptsJson", "");
+      for (const binding of [...this._paneBindings]) {
+        if (!binding || !binding.body || !binding.body.isConnected) {
+          this._paneBindings.delete(binding);
+          continue;
+        }
+        if (typeof binding.syncUi === "function") binding.syncUi();
+      }
+    }
+
+    loadNoteTemplates() {
+      const raw = String(getPref("noteTemplatesJson", "") || "");
+      if (this._copilotModule && typeof this._copilotModule.parseNoteTemplates === "function") {
+        return this._copilotModule.parseNoteTemplates(raw);
+      }
+      return [];
+    }
+
+    saveNoteTemplates(list) {
+      setPref("noteTemplatesJson", JSON.stringify(Array.isArray(list) ? list : []));
+    }
+
+    resetNoteTemplates() {
+      setPref("noteTemplatesJson", "");
     }
 
     _collectAttachmentIdsForCanonical(canonicalItem) {
@@ -2583,6 +2987,208 @@
         }
       }
       return results.join("\n\n");
+    }
+
+    async _captureCurrentReaderPageImage(canonicalItem, hostWin = null) {
+      const pageInfo = this._getReaderPageInfo(canonicalItem, hostWin);
+      if (!pageInfo || !pageInfo.reader) {
+        throw new Error("请先打开这篇论文的 PDF 阅读器标签页，再使用「截本页」识图。");
+      }
+      const reader = pageInfo.reader;
+      const pageNumber = pageInfo.pageNumber || 1;
+      const ir = reader._internalReader;
+      const state = ir && ir._state;
+      const preferredViewWin =
+        (state && state.primary === false && ir._secondaryView && ir._secondaryView._iframeWindow) ||
+        (ir && ir._primaryView && ir._primaryView._iframeWindow) ||
+        this._getReaderPdfViewWindows(reader)[0] ||
+        null;
+      const rawWin = (preferredViewWin && preferredViewWin.wrappedJSObject) || preferredViewWin;
+      const rawDoc = (rawWin && rawWin.document) || (preferredViewWin && preferredViewWin.document) || (hostWin && hostWin.document) || null;
+      if (!rawDoc) {
+        throw new Error("无法访问 PDF 阅读器画布，请刷新或重新打开 PDF 标签页。");
+      }
+
+      const encodeCanvasAsJpeg = (srcCanvas) => {
+        const sw = Number(srcCanvas && srcCanvas.width) || 0;
+        const sh = Number(srcCanvas && srcCanvas.height) || 0;
+        if (!(sw > 20) || !(sh > 20)) return "";
+        const maxDim = 1360;
+        const ratio = Math.min(1, maxDim / Math.max(sw, sh));
+        const tw = Math.max(1, Math.round(sw * ratio));
+        const th = Math.max(1, Math.round(sh * ratio));
+        const outCanvas = rawDoc.createElement("canvas");
+        outCanvas.width = tw;
+        outCanvas.height = th;
+        const ctx = outCanvas.getContext("2d");
+        if (!ctx) return "";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, tw, th);
+        ctx.drawImage(srcCanvas, 0, 0, sw, sh, 0, 0, tw, th);
+        let quality = 0.84;
+        let dataUrl = outCanvas.toDataURL("image/jpeg", quality);
+        while (dataUrl.length > 1750000 && quality > 0.44) {
+          quality -= 0.12;
+          dataUrl = outCanvas.toDataURL("image/jpeg", quality);
+        }
+        return dataUrl;
+      };
+
+      const pdfViewer = rawWin && rawWin.PDFViewerApplication && rawWin.PDFViewerApplication.pdfViewer;
+      let existingCanvas = null;
+      try {
+        const pv = pdfViewer && typeof pdfViewer.getPageView === "function" ? pdfViewer.getPageView(pageInfo.pageIndex) : null;
+        existingCanvas = (pv && pv.canvas) || rawDoc.querySelector(`.page[data-page-number="${pageNumber}"] canvas`) || null;
+      } catch {}
+
+      let dataUrl = "";
+      // Strategy A: Instant capture from live HiDPI rendered PDF.js canvas when resolution is sharp
+      if (existingCanvas && Number(existingCanvas.width) >= 720 && Number(existingCanvas.height) >= 400) {
+        try {
+          dataUrl = encodeCanvasAsJpeg(existingCanvas);
+        } catch (err) {
+          log(`Strategy A canvas capture fallback: ${err}`);
+        }
+      }
+
+      // Strategy B: Offscreen crisp PDF.js render inside same compartment (Xray-safe via rawWin.Object)
+      if (!dataUrl) {
+        const pdfDoc = this._getReaderPdfDocument(reader);
+        if (pdfDoc && typeof pdfDoc.getPage === "function") {
+          try {
+            const page = await pdfDoc.getPage(pageNumber);
+            const makeWinObj = (props) => {
+              const o = rawWin && typeof rawWin.Object === "function" ? new rawWin.Object() : {};
+              for (const [k, v] of Object.entries(props)) o[k] = v;
+              return o;
+            };
+            const baseVp = page.getViewport(makeWinObj({ scale: 1 }));
+            const scale = Math.min(2.0, Math.max(1.0, 1280 / Math.max(Number(baseVp.width) || 600, 1)));
+            const vp = page.getViewport(makeWinObj({ scale }));
+            const renderCanvas = rawDoc.createElement("canvas");
+            renderCanvas.width = Math.max(1, Math.round(vp.width));
+            renderCanvas.height = Math.max(1, Math.round(vp.height));
+            const rCtx = renderCanvas.getContext("2d");
+            if (rCtx) {
+              rCtx.fillStyle = "#ffffff";
+              rCtx.fillRect(0, 0, renderCanvas.width, renderCanvas.height);
+              const task = page.render(makeWinObj({ canvasContext: rCtx, viewport: vp }));
+              await (task && task.promise ? task.promise : task);
+              dataUrl = encodeCanvasAsJpeg(renderCanvas);
+            }
+          } catch (err) {
+            log(`Strategy B PDF.js render capture failed: ${err}`);
+          }
+        }
+      }
+
+      // Strategy C: Lower-res existing canvas fallback if offscreen render failed
+      if (!dataUrl && existingCanvas) {
+        try {
+          dataUrl = encodeCanvasAsJpeg(existingCanvas);
+        } catch (err) {
+          log(`Strategy C canvas fallback failed: ${err}`);
+        }
+      }
+
+      if (!dataUrl || !dataUrl.startsWith("data:image/")) {
+        throw new Error(`未能截取第 ${pageNumber} 页画面，请确认该页已加载完成后重试。`);
+      }
+
+      const sizeKb = Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024));
+      return {
+        dataUrl,
+        source: "page",
+        pageNumber,
+        label: `第 ${pageNumber} 页截图`,
+        sizeKb,
+      };
+    }
+
+    async _encodeImageBlobToAttachment(blob, { hostWin = null, source = "upload", label = "上传截图" } = {}) {
+      if (!blob) {
+        throw new Error("未检测到图片文件");
+      }
+      const mime = String(blob.type || "").toLowerCase();
+      if (mime && !mime.startsWith("image/")) {
+        throw new Error("仅支持 PNG / JPG / WebP 图片文件");
+      }
+      if (Number(blob.size) > 20 * 1024 * 1024) {
+        throw new Error("图片文件过大（上限 20MB），请裁剪或压缩后重试");
+      }
+
+      const win = getHostWindow(hostWin);
+      const doc = (win && win.document) || null;
+      const FileReaderCtor = getWinGlobal("FileReader", win);
+      if (!FileReaderCtor) {
+        throw new Error("当前窗口不支持读取本地图片");
+      }
+
+      const rawDataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReaderCtor();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("读取图片内容失败"));
+        reader.readAsDataURL(blob);
+      });
+      if (!rawDataUrl || !rawDataUrl.startsWith("data:image/")) {
+        throw new Error("无法解析该图片内容");
+      }
+
+      let finalDataUrl = "";
+      if (doc) {
+        try {
+          const img = createHtmlEl(doc, "img");
+          await new Promise((resolve, reject) => {
+            img.onload = () => resolve();
+            img.onerror = () => reject(new Error("decode failed"));
+            img.src = rawDataUrl;
+          });
+          const sw = Number(img.naturalWidth || img.width) || 0;
+          const sh = Number(img.naturalHeight || img.height) || 0;
+          if (sw > 10 && sh > 10) {
+            const maxDim = 1560;
+            const ratio = Math.min(1, maxDim / Math.max(sw, sh));
+            const tw = Math.max(1, Math.round(sw * ratio));
+            const th = Math.max(1, Math.round(sh * ratio));
+            const canvas = createHtmlEl(doc, "canvas");
+            canvas.width = tw;
+            canvas.height = th;
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+              ctx.fillStyle = "#ffffff";
+              ctx.fillRect(0, 0, tw, th);
+              ctx.drawImage(img, 0, 0, sw, sh, 0, 0, tw, th);
+              let quality = 0.86;
+              let encoded = canvas.toDataURL("image/jpeg", quality);
+              while (encoded.length > 1750000 && quality > 0.44) {
+                quality -= 0.12;
+                encoded = canvas.toDataURL("image/jpeg", quality);
+              }
+              finalDataUrl = encoded;
+            }
+          }
+        } catch (err) {
+          log(`Image canvas normalize fallback: ${err}`);
+        }
+      }
+
+      if (!finalDataUrl) {
+        if (/^data:image\/(?:png|jpeg|jpg|webp);base64,/i.test(rawDataUrl) && rawDataUrl.length <= 2600000) {
+          finalDataUrl = rawDataUrl;
+        } else {
+          throw new Error("图片格式不支持或体积过大，请换用 PNG/JPG 截图重试");
+        }
+      }
+
+      const cleanLabel = String(label || "").trim().slice(0, 28) || (source === "paste" ? "剪贴板截图" : "上传截图");
+      const sizeKb = Math.max(1, Math.round((finalDataUrl.length * 3) / 4 / 1024));
+      return {
+        dataUrl: finalDataUrl,
+        source,
+        pageNumber: 0,
+        label: cleanLabel,
+        sizeKb,
+      };
     }
 
     async navigateToPaperPage(canonicalItem, pageNumber, hostWin = null, { annotationKey = null, position = null, attachmentID = null } = {}) {
@@ -3125,6 +3731,39 @@
       const toast = createProgressToast("明识 AI：已保存为 Zotero 笔记", this.iconUrl);
       toast.addDescription(`已添加到「${String(title || "当前文献").slice(0, 26)}」下，标签：明识AI笔记`);
       toast.startCloseTimer(3500);
+      return note;
+    }
+
+    async saveTemplateMarkdownAsNote(canonicalItem, { title, templateName = "论文精读卡", modeLabel = "本地全文", markdown = "" }) {
+      if (!canonicalItem || !this._copilotModule) {
+        throw new Error("当前条目无法保存精读笔记");
+      }
+      const cleanMd = String(markdown || "").trim();
+      if (!cleanMd) {
+        throw new Error("生成内容为空，无法写入笔记");
+      }
+      const html = this._copilotModule.buildTemplateNoteHtml({
+        title,
+        templateName,
+        modeLabel,
+        markdown: cleanMd,
+        createdAt: Date.now(),
+      });
+      const note = new Zotero.Item("note");
+      note.libraryID = canonicalItem.libraryID || Zotero.Libraries.userLibraryID;
+      if (canonicalItem.isRegularItem()) {
+        note.parentID = canonicalItem.id;
+      } else if (canonicalItem.parentItemID) {
+        note.parentID = canonicalItem.parentItemID;
+      }
+      note.setNote(html);
+      try {
+        note.addTag("明识AI精读");
+      } catch {}
+      await note.saveTx();
+      const toast = createProgressToast(`明识 AI：已写入「${templateName}」笔记`, this.iconUrl);
+      toast.addDescription(`已自动保存为「${String(title || "当前文献").slice(0, 24)}」的子笔记（标签：明识AI精读）`);
+      toast.startCloseTimer(4200);
       return note;
     }
 
@@ -3675,6 +4314,14 @@
       topLeft.appendChild(modeBadge);
 
       const topRight = createHtmlEl(doc, "div", "ms-cp-top-right");
+      const templateBtn = createHtmlEl(doc, "button", "ms-cp-icon-btn");
+      templateBtn.type = "button";
+      templateBtn.title = "AI 模板填充精读笔记（BMRC / 公式拆解 / 审稿评价 / 综述表）";
+      templateBtn.appendChild(createSvgIcon(doc, [
+        { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" },
+        { d: "M14 2v6h6M8 13h8M8 17h5M8 9h2" },
+      ], 15));
+
       const saveAllBtn = createHtmlEl(doc, "button", "ms-cp-icon-btn");
       saveAllBtn.type = "button";
       saveAllBtn.title = "将整段对话保存为 Zotero 子笔记";
@@ -3697,6 +4344,7 @@
         { d: "M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" },
       ], 15));
 
+      topRight.appendChild(templateBtn);
       topRight.appendChild(saveAllBtn);
       topRight.appendChild(prefsBtn);
       topRight.appendChild(clearBtn);
@@ -3713,29 +4361,10 @@
       const msgList = createHtmlEl(doc, "div", "ms-cp-messages");
       root.appendChild(msgList);
 
-      // 4. Bottom dock: quick prompt pills + unified rounded composer card
+      // 4. Bottom dock: dynamic custom quick prompt pills + unified rounded composer card
       const dock = createHtmlEl(doc, "div", "ms-cp-dock");
 
       const chipsWrap = createHtmlEl(doc, "div", "ms-cp-chips");
-      const chipButtons = [];
-      for (const qp of (copilotMod ? copilotMod.QUICK_PROMPTS : [])) {
-        const chip = createHtmlEl(doc, "button", "ms-cp-chip", qp.label);
-        chip.type = "button";
-        chip.dataset.promptId = qp.id;
-        chip.addEventListener("click", () => {
-          if (session.streaming) return;
-          const hasSnippets = (session.selectedSnippets && session.selectedSnippets.length > 0) || Boolean(session.selectedText);
-          if (qp.requiresSelection && !hasSnippets) {
-            session.errorMessage = "请先在 PDF 中划选文字，点击「解释 / 翻译 / + 引用」。";
-            session.errorStatus = 0;
-            syncUi();
-            return;
-          }
-          void sendQuestion(qp.prompt);
-        });
-        chipsWrap.appendChild(chip);
-        chipButtons.push({ qp, el: chip });
-      }
       dock.appendChild(chipsWrap);
 
       const card = createHtmlEl(doc, "div", "ms-cp-card");
@@ -3815,9 +4444,85 @@
       const quoteStack = createHtmlEl(doc, "div", "ms-cp-quote-stack");
       card.appendChild(quoteStack);
 
+      // P1-A: Attached image / page screenshot preview bar inside card
+      const imgPreviewBar = createHtmlEl(doc, "div", "ms-cp-img-preview");
+      const imgThumbEl = createHtmlEl(doc, "img", "ms-cp-img-thumb");
+      imgThumbEl.alt = "已附截图";
+      const imgMetaEl = createHtmlEl(doc, "div", "ms-cp-img-meta");
+      const imgTitleEl = createHtmlEl(doc, "span", "ms-cp-img-title", "");
+      const imgSubEl = createHtmlEl(doc, "span", "ms-cp-img-sub", "");
+      imgMetaEl.appendChild(imgTitleEl);
+      imgMetaEl.appendChild(imgSubEl);
+      const imgRemoveBtn = createHtmlEl(doc, "button", "ms-cp-quote-x", "×");
+      imgRemoveBtn.type = "button";
+      imgRemoveBtn.title = "移除已附截图";
+      imgRemoveBtn.addEventListener("click", () => {
+        session.attachedImage = null;
+        syncUi();
+      });
+      imgPreviewBar.appendChild(imgThumbEl);
+      imgPreviewBar.appendChild(imgMetaEl);
+      imgPreviewBar.appendChild(imgRemoveBtn);
+      card.appendChild(imgPreviewBar);
+
+      // Hidden file input for local screenshot upload
+      const imgFileInput = createHtmlEl(doc, "input");
+      imgFileInput.type = "file";
+      imgFileInput.accept = "image/png,image/jpeg,image/webp";
+      imgFileInput.style.display = "none";
+      root.appendChild(imgFileInput);
+
+      const attachImageFromBlob = async (blob, { source = "upload", label = "上传截图" } = {}) => {
+        if (!blob || session.streaming) return;
+        try {
+          const att = await this._encodeImageBlobToAttachment(blob, { hostWin, source, label });
+          session.attachedImage = att;
+          session.errorMessage = "";
+          session.errorStatus = 0;
+          syncUi();
+          try { inputEl.focus(); } catch {}
+        } catch (err) {
+          session.errorMessage = (err && err.message) || "处理图片失败";
+          session.errorStatus = 0;
+          syncUi();
+        }
+      };
+
+      imgFileInput.addEventListener("change", () => {
+        const f = imgFileInput.files && imgFileInput.files[0];
+        imgFileInput.value = "";
+        if (f) {
+          void attachImageFromBlob(f, { source: "upload", label: f.name || "上传截图" });
+        }
+      });
+
+      // Drag & drop screenshot directly onto composer card
+      card.addEventListener("dragover", (ev) => {
+        const dt = ev.dataTransfer;
+        if (!dt) return;
+        const hasImg = (dt.types && [...dt.types].includes("Files")) || (dt.files && dt.files.length > 0);
+        if (!hasImg) return;
+        ev.preventDefault();
+        card.classList.add("is-dragover");
+      });
+      card.addEventListener("dragleave", (ev) => {
+        if (!card.contains(ev.relatedTarget)) {
+          card.classList.remove("is-dragover");
+        }
+      });
+      card.addEventListener("drop", (ev) => {
+        card.classList.remove("is-dragover");
+        const files = ev.dataTransfer && ev.dataTransfer.files ? [...ev.dataTransfer.files] : [];
+        const imgFile = files.find((f) => f && String(f.type || "").toLowerCase().startsWith("image/"));
+        if (!imgFile) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        void attachImageFromBlob(imgFile, { source: "drop", label: imgFile.name || "拖入截图" });
+      });
+
       // Borderless auto-growing textarea
       const inputEl = createHtmlEl(doc, "textarea", "ms-cp-input");
-      inputEl.placeholder = "询问关于这篇论文的问题…（Enter 发送，Shift+Enter 换行）";
+      inputEl.placeholder = "提问或直接 Ctrl+V 粘贴截图…（Enter 发送，Shift+Enter 换行）";
       const autoResizeInput = () => {
         inputEl.style.height = "40px";
         const nextH = Math.min(120, Math.max(40, inputEl.scrollHeight));
@@ -3827,11 +4532,87 @@
         autoResizeInput();
         updateSendBtnState();
       });
+      inputEl.addEventListener("paste", (ev) => {
+        const cd = ev.clipboardData;
+        if (!cd) return;
+        let imgBlob = null;
+        if (cd.files && cd.files.length) {
+          for (const f of cd.files) {
+            if (f && String(f.type || "").toLowerCase().startsWith("image/")) {
+              imgBlob = f;
+              break;
+            }
+          }
+        }
+        if (!imgBlob && cd.items && cd.items.length) {
+          for (const it of cd.items) {
+            if (it && String(it.type || "").toLowerCase().startsWith("image/")) {
+              try { imgBlob = it.getAsFile(); } catch {}
+              if (imgBlob) break;
+            }
+          }
+        }
+        if (imgBlob) {
+          ev.preventDefault();
+          void attachImageFromBlob(imgBlob, { source: "paste", label: "剪贴板截图" });
+        }
+      });
       card.appendChild(inputEl);
 
-      // Card footer row (translate quick pill + quota on left, circular ↑/■ button on right)
+      // Card footer row (upload image + capture page + translate + auto-annotate + quota on left, circular ↑/■ button on right)
       const cardFooter = createHtmlEl(doc, "div", "ms-cp-card-footer");
       const cardTools = createHtmlEl(doc, "div", "ms-cp-card-tools");
+
+      const uploadImgBtn = createHtmlEl(doc, "button", "ms-cp-toggle-pill");
+      uploadImgBtn.type = "button";
+      uploadImgBtn.title = "上传本地截图或图片（PNG/JPG/WebP），也支持直接 Ctrl+V 粘贴或拖入输入框";
+      uploadImgBtn.appendChild(createSvgIcon(doc, [
+        { tag: "rect", x: 3, y: 3, width: 18, height: 18, rx: 2, ry: 2 },
+        { tag: "circle", cx: 8.5, cy: 8.5, r: 1.5 },
+        { d: "M21 15l-5-5L5 21" },
+      ], 12));
+      const uploadImgLbl = createHtmlEl(doc, "span", "", "传图");
+      uploadImgBtn.appendChild(uploadImgLbl);
+      uploadImgBtn.addEventListener("click", () => {
+        if (session.streaming) return;
+        try {
+          imgFileInput.click();
+        } catch (err) {
+          session.errorMessage = "打开文件选择器失败，可直接 Ctrl+V 粘贴或拖入截图。";
+          session.errorStatus = 0;
+          syncUi();
+        }
+      });
+
+      const captureBtn = createHtmlEl(doc, "button", "ms-cp-toggle-pill");
+      captureBtn.type = "button";
+      captureBtn.title = "一键截取 PDF 当前页画面发给 DeepSeek 视觉模型，解读图表、表格与公式";
+      captureBtn.appendChild(createSvgIcon(doc, [
+        { d: "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" },
+        { tag: "circle", cx: 12, cy: 13, r: 4 },
+      ], 12));
+      const captureLbl = createHtmlEl(doc, "span", "", "截本页");
+      captureBtn.appendChild(captureLbl);
+      captureBtn.addEventListener("click", async () => {
+        if (session.streaming) return;
+        captureBtn.disabled = true;
+        captureLbl.textContent = "截图中…";
+        try {
+          const captured = await this._captureCurrentReaderPageImage(canonicalItem, hostWin);
+          session.attachedImage = captured;
+          session.errorMessage = "";
+          session.errorStatus = 0;
+          syncUi();
+          try { inputEl.focus(); } catch {}
+        } catch (err) {
+          session.errorMessage = (err && err.message) || "截取当前页失败";
+          session.errorStatus = 0;
+          syncUi();
+        } finally {
+          captureBtn.disabled = false;
+        }
+      });
+
       const translateBtn = createHtmlEl(doc, "button", "ms-cp-translate-pill");
       translateBtn.type = "button";
       translateBtn.title = "使用明识翻译精翻当前 PDF";
@@ -3854,6 +4635,8 @@
       });
 
       const quotaEl = createHtmlEl(doc, "span", "ms-cp-quota", "");
+      cardTools.appendChild(uploadImgBtn);
+      cardTools.appendChild(captureBtn);
       cardTools.appendChild(translateBtn);
       cardTools.appendChild(autoAnnotateBtn);
       cardTools.appendChild(quotaEl);
@@ -3897,7 +4680,7 @@
         } else {
           sendBtn.className = "ms-cp-send-btn";
           setSendBtnIcon(false);
-          sendBtn.disabled = !inputEl.value.trim();
+          sendBtn.disabled = !inputEl.value.trim() && !session.attachedImage;
         }
       };
 
@@ -3963,18 +4746,22 @@
         const list = createHtmlEl(doc, "div", "ms-cp-guide-list");
         const guides = [
           {
-            paths: [{ d: "M12 4v16M9 4h6M9 20h6" }],
-            text: "PDF 划选即享「解释 / 翻译 / +引用」，支持多段跨页对比",
+            paths: [
+              { d: "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" },
+              { tag: "circle", cx: 12, cy: 13, r: 4 },
+            ],
+            text: "支持「传图」、直接 Ctrl+V 粘贴/拖入截图或「截本页」，DeepSeek 直接看懂图表公式",
           },
           {
             paths: [{ d: "M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z" }],
-            text: "支持切换「全文 / 本页 / 页段」，点击回答中 [第N页] 直跳原文",
+            text: "支持自定义快捷指令与「全文 / 本页 / 页段」切换，点 [第N页] 直跳原文",
           },
           {
             paths: [
-              { d: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" },
+              { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" },
+              { d: "M14 2v6h6M8 13h8M8 17h5" },
             ],
-            text: "任意划词回答可一键「标回原文」批注，或保存为 Zotero 笔记",
+            text: "点右上角模板按钮一键生成结构化精读子笔记，划词回答可「标回原文」",
           },
         ];
         for (const g of guides) {
@@ -3999,6 +4786,17 @@
         session.turns.forEach((turn, idx) => {
           if (turn.role === "user") {
             const uEl = createHtmlEl(doc, "div", "ms-cp-msg-user");
+            const imgTagLabel = turn.imageLabel || (turn.imagePage > 0 ? `第 ${turn.imagePage} 页截图` : "");
+            if (imgTagLabel) {
+              const imgTag = createHtmlEl(doc, "div", "ms-cp-user-img-tag");
+              imgTag.appendChild(createSvgIcon(doc, [
+                { tag: "rect", x: 3, y: 3, width: 18, height: 18, rx: 2, ry: 2 },
+                { tag: "circle", cx: 8.5, cy: 8.5, r: 1.5 },
+                { d: "M21 15l-5-5L5 21" },
+              ], 11));
+              imgTag.appendChild(createHtmlEl(doc, "span", "", `已附：${imgTagLabel}`));
+              uEl.appendChild(imgTag);
+            }
             uEl.appendChild(createHtmlEl(doc, "p", "", turn.content));
             msgList.appendChild(uEl);
             return;
@@ -4009,6 +4807,8 @@
           head.appendChild(createMingSeekLogoSvg(doc, 16));
           head.appendChild(createHtmlEl(doc, "span", "", "明识 AI"));
           const subParts = [];
+          if (turn.templateName) subParts.push(`模板：${turn.templateName}`);
+          if (turn.visionUsed) subParts.push("视觉识图");
           if (turn.scopeLabel) subParts.push(turn.scopeLabel);
           else if (turn.channel === "job") subParts.push("双语精读");
           if (turn.model) subParts.push(turn.model);
@@ -4041,29 +4841,47 @@
               copyLbl.textContent = ok ? "已复制" : "失败";
             });
 
-            const noteBtn = createHtmlEl(doc, "button", "ms-cp-act-btn");
+            const isTemplateSaved = Boolean(turn.savedTemplateNote);
+            const noteBtn = createHtmlEl(doc, "button", isTemplateSaved ? "ms-cp-act-btn is-done" : "ms-cp-act-btn");
             noteBtn.type = "button";
             noteBtn.appendChild(createSvgIcon(doc, [
               { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" },
               { d: "M14 2v6h6M12 18v-6M9 15h6" },
             ], 12));
-            const noteLbl = createHtmlEl(doc, "span", "", "存为笔记");
+            const noteLbl = createHtmlEl(
+              doc,
+              "span",
+              "",
+              isTemplateSaved ? "已存精读笔记 ✓" : (turn.templateName ? "存为精读笔记" : "存为笔记")
+            );
             noteBtn.appendChild(noteLbl);
             noteBtn.addEventListener("click", async () => {
               noteBtn.disabled = true;
               try {
-                const pair = [];
-                if (idx > 0 && session.turns[idx - 1].role === "user") {
-                  pair.push(session.turns[idx - 1]);
+                if (turn.templateName) {
+                  await this.saveTemplateMarkdownAsNote(canonicalItem, {
+                    title: (session.contextInfo && session.contextInfo.title) || "",
+                    templateName: turn.templateName,
+                    modeLabel: (session.contextInfo && session.contextInfo.modeLabel) || "本地全文",
+                    markdown: turn.content,
+                  });
+                  turn.savedTemplateNote = true;
+                  noteBtn.className = "ms-cp-act-btn is-done";
+                  noteLbl.textContent = "已存精读笔记 ✓";
+                } else {
+                  const pair = [];
+                  if (idx > 0 && session.turns[idx - 1].role === "user") {
+                    pair.push(session.turns[idx - 1]);
+                  }
+                  pair.push(turn);
+                  await this.saveTurnsAsNote(canonicalItem, {
+                    title: (session.contextInfo && session.contextInfo.title) || "",
+                    modeLabel: (session.contextInfo && session.contextInfo.modeLabel) || "本地全文",
+                    selectedText: turn.selectedText || "",
+                    turns: pair,
+                  });
+                  noteLbl.textContent = "已存笔记 ✓";
                 }
-                pair.push(turn);
-                await this.saveTurnsAsNote(canonicalItem, {
-                  title: (session.contextInfo && session.contextInfo.title) || "",
-                  modeLabel: (session.contextInfo && session.contextInfo.modeLabel) || "本地全文",
-                  selectedText: turn.selectedText || "",
-                  turns: pair,
-                });
-                noteLbl.textContent = "已存笔记 ✓";
               } catch (err) {
                 noteLbl.textContent = "保存失败";
                 log(`Save single note failed: ${err}`);
@@ -4206,10 +5024,33 @@
           rangeRow.className = "ms-cp-range-row";
         }
 
-        // Sync auto-annotate toggle
+        // Sync auto-annotate toggle & capture page button + image preview bar
         const autoOn = this._getAutoAnnotatePref();
         autoAnnotateBtn.className = autoOn ? "ms-cp-toggle-pill is-on" : "ms-cp-toggle-pill";
         autoAnnotateLbl.textContent = autoOn ? "自动留痕 ✓" : "自动留痕";
+
+        const imgAtt = session.attachedImage;
+        uploadImgBtn.disabled = session.streaming;
+        captureBtn.disabled = session.streaming;
+        if (imgAtt && imgAtt.dataUrl) {
+          const isPageImg = imgAtt.source === "page" || (imgAtt.pageNumber > 0 && !imgAtt.source);
+          uploadImgBtn.className = !isPageImg ? "ms-cp-toggle-pill is-on" : "ms-cp-toggle-pill";
+          uploadImgLbl.textContent = !isPageImg ? "已附图" : "传图";
+          captureBtn.className = isPageImg ? "ms-cp-toggle-pill is-on" : "ms-cp-toggle-pill";
+          captureLbl.textContent = isPageImg ? `已截 P${imgAtt.pageNumber || 1}` : "截本页";
+          imgPreviewBar.className = "ms-cp-img-preview is-open";
+          imgThumbEl.src = imgAtt.dataUrl;
+          const displayLabel = imgAtt.label || (isPageImg ? `第 ${imgAtt.pageNumber || 1} 页截图` : "上传截图");
+          imgTitleEl.textContent = `已附：${displayLabel}`;
+          imgSubEl.textContent = `${imgAtt.sizeKb || "?"} KB · 发送将直走 DeepSeek 视觉识图`;
+        } else {
+          uploadImgBtn.className = "ms-cp-toggle-pill";
+          uploadImgLbl.textContent = "传图";
+          captureBtn.className = "ms-cp-toggle-pill";
+          captureLbl.textContent = "截本页";
+          imgPreviewBar.className = "ms-cp-img-preview";
+          imgThumbEl.removeAttribute("src");
+        }
 
         // Render multi-snippet stacked quotes & keep in-PDF highlight overlays in sync
         const snippets = Array.isArray(session.selectedSnippets) ? session.selectedSnippets : [];
@@ -4284,15 +5125,11 @@
           quoteStack.style.display = "none";
         }
 
-        for (const { qp, el } of chipButtons) {
-          el.disabled = session.streaming;
-          if (qp.requiresSelection) {
-            el.textContent = snippets.length >= 2 ? `对比选区 (${snippets.length}段)` : qp.label;
-            el.className = snippets.length > 0 ? "ms-cp-chip ms-cp-chip-highlight" : "ms-cp-chip";
-          }
-        }
+        // P1-B: Dynamically render customizable quick prompt chips + Manage button
+        renderPromptChips(snippets);
 
         const hasAssistantTurns = session.turns.some((t) => t.role === "assistant" && !t.pending && t.content);
+        templateBtn.disabled = session.streaming;
         saveAllBtn.disabled = session.streaming || !hasAssistantTurns;
         clearBtn.disabled = session.streaming || !session.turns.length;
         newChatBtn.disabled = session.streaming || !session.turns.length;
@@ -4302,7 +5139,104 @@
         renderMessages();
       };
 
-      const sendQuestion = async (rawQuestion, { overrideSnippets = null, displayQuestion = null, keepSessionSnippets = false } = {}) => {
+      const ctxLabelMap = new Map(
+        ((copilotMod && copilotMod.PROMPT_CONTEXT_TYPES) || []).map((t) => [t.id, t.label])
+      );
+
+      const renderPromptChips = (snippets = []) => {
+        while (chipsWrap.firstChild) chipsWrap.removeChild(chipsWrap.firstChild);
+        const prompts = this.loadCustomPrompts();
+        for (const qp of prompts) {
+          const isSel = qp.contextType === "selection" || qp.requiresSelection;
+          const isVision = qp.contextType === "page_image";
+          const chip = createHtmlEl(
+            doc,
+            "button",
+            isSel && snippets.length > 0 ? "ms-cp-chip ms-cp-chip-highlight" : "ms-cp-chip"
+          );
+          chip.type = "button";
+          chip.disabled = session.streaming;
+          chip.dataset.promptId = qp.id;
+          const ctxName = ctxLabelMap.get(qp.contextType) || "全文";
+          chip.title = `上下文：${ctxName} — ${qp.prompt.slice(0, 80)}`;
+          if (isVision) {
+            chip.appendChild(createSvgIcon(doc, [
+              { d: "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" },
+              { tag: "circle", cx: 12, cy: 13, r: 4 },
+            ], 12));
+          }
+          const labelTxt = isSel && snippets.length >= 2 && qp.id === "explain_selection"
+            ? `对比选区 (${snippets.length}段)`
+            : qp.label;
+          chip.appendChild(createHtmlEl(doc, "span", "", labelTxt));
+          chip.addEventListener("click", async () => {
+            if (session.streaming) return;
+            const hasSnippets = (session.selectedSnippets && session.selectedSnippets.length > 0) || Boolean(session.selectedText);
+            if (isSel && !hasSnippets) {
+              session.errorMessage = "请先在 PDF 中划选文字，点击「解释 / 翻译 / + 引用」。";
+              session.errorStatus = 0;
+              syncUi();
+              return;
+            }
+            const displayQ = qp.prompt.length > 130 ? `【${qp.label}】${qp.prompt.slice(0, 110)}…` : qp.prompt;
+            if (isVision) {
+              let imgObj = session.attachedImage;
+              if (!imgObj) {
+                chip.disabled = true;
+                try {
+                  imgObj = await this._captureCurrentReaderPageImage(canonicalItem, hostWin);
+                } catch (err) {
+                  session.errorMessage = (err && err.message) || "截取当前页失败";
+                  session.errorStatus = 0;
+                  syncUi();
+                  return;
+                } finally {
+                  chip.disabled = false;
+                }
+              }
+              void sendQuestion(qp.prompt, {
+                displayQuestion: displayQ,
+                overrideScopeMode: "page",
+                overrideImage: imgObj,
+              });
+              return;
+            }
+            const overrideScope =
+              qp.contextType === "page" || qp.contextType === "range" || qp.contextType === "first_two_pages" || qp.contextType === "full"
+                ? qp.contextType
+                : null;
+            void sendQuestion(qp.prompt, {
+              displayQuestion: displayQ,
+              overrideScopeMode: overrideScope,
+            });
+          });
+          chipsWrap.appendChild(chip);
+        }
+
+        const manageChip = createHtmlEl(doc, "button", "ms-cp-chip ms-cp-chip-manage");
+        manageChip.type = "button";
+        manageChip.disabled = session.streaming;
+        manageChip.title = "新增、编辑、排序或删除自定义快捷指令";
+        manageChip.appendChild(createSvgIcon(doc, [
+          { tag: "circle", cx: 12, cy: 12, r: 3 },
+          { d: "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" },
+        ], 12));
+        manageChip.appendChild(createHtmlEl(doc, "span", "", "管理"));
+        manageChip.addEventListener("click", () => openDrawer("prompts"));
+        chipsWrap.appendChild(manageChip);
+      };
+
+      const sendQuestion = async (
+        rawQuestion,
+        {
+          overrideSnippets = null,
+          displayQuestion = null,
+          keepSessionSnippets = false,
+          overrideScopeMode = null,
+          overrideImage = null,
+          templateMeta = null,
+        } = {}
+      ) => {
         const question = String(rawQuestion || "").trim();
         if (!question || session.streaming) return;
         const cfg = this.getConfig();
@@ -4319,17 +5253,39 @@
         }
         const ctxInfo = session.contextInfo;
 
-        // Resolve effective context text & channel according to scopeMode ("full" | "page" | "range")
-        const scopeMode = session.scopeMode || "full";
+        const effectiveImage = overrideImage || session.attachedImage || null;
+        const imageDataUrl = effectiveImage && effectiveImage.dataUrl ? effectiveImage.dataUrl : "";
+        const imagePage = effectiveImage && effectiveImage.pageNumber ? effectiveImage.pageNumber : 0;
+        const imageLabel = effectiveImage
+          ? (effectiveImage.label || (imagePage > 0 ? `第 ${imagePage} 页截图` : "上传截图"))
+          : "";
+
+        // Resolve effective context text & channel according to scopeMode ("full" | "page" | "range" | "first_two_pages")
+        const scopeMode = overrideScopeMode || session.scopeMode || "full";
         let effectiveJobId = ctxInfo ? ctxInfo.jobId : "";
         let effectiveContextText = ctxInfo ? ctxInfo.contextText : "";
         let effectiveMetadata = ctxInfo ? ctxInfo.metadata : "";
         let scopeLabel = "";
 
         const pageInfo = this._getReaderPageInfo(canonicalItem, hostWin);
-        if (scopeMode === "page") {
+        if (scopeMode === "first_two_pages") {
           effectiveJobId = "";
-          const targetPage = pageInfo ? pageInfo.pageNumber : 1;
+          let firstTwo = "";
+          if (pageInfo && pageInfo.reader) {
+            const raw = await this._extractPagesFromReader(pageInfo.reader, [1, 2]);
+            if (raw && copilotMod) firstTwo = copilotMod.trimContextText(raw, copilotMod.DEFAULT_CONTEXT_MAX_CHARS);
+          }
+          if (!firstTwo && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages.length && copilotMod && typeof copilotMod.slicePagesText === "function") {
+            firstTwo = copilotMod.slicePagesText(ctxInfo.pages, { scopeMode: "range", rangeStart: 1, rangeEnd: 2 }).text;
+          }
+          if (!firstTwo && ctxInfo && ctxInfo.contextText) {
+            firstTwo = ctxInfo.contextText.slice(0, 14000);
+          }
+          effectiveContextText = firstTwo;
+          scopeLabel = "前两页";
+        } else if (scopeMode === "page") {
+          effectiveJobId = "";
+          const targetPage = imagePage || (pageInfo ? pageInfo.pageNumber : 1);
           let pageText = "";
           if (pageInfo && pageInfo.reader) {
             const single = await this._extractSinglePageTextFromReader(pageInfo.reader, targetPage);
@@ -4338,9 +5294,9 @@
           if (!pageText && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages.length && copilotMod && typeof copilotMod.slicePagesText === "function") {
             pageText = copilotMod.slicePagesText(ctxInfo.pages, { scopeMode: "page", currentPage: targetPage }).text;
           }
-          if (!pageText) {
+          if (!pageText && !imageDataUrl) {
             session.errorMessage = pageInfo
-              ? `第 ${targetPage} 页未提取到可选文字（可能是纯扫描页，可点击「精翻」或切回「全文」）。`
+              ? `第 ${targetPage} 页未提取到可选文字（纯扫描页可点击「截本页」识图，或点击「精翻」/切回「全文」）。`
               : "请先打开该论文的 PDF 阅读器标签页，再使用「本页」模式。";
             session.errorStatus = 0;
             syncUi();
@@ -4379,7 +5335,7 @@
           if (!rangeText && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages.length && copilotMod && typeof copilotMod.slicePagesText === "function") {
             rangeText = copilotMod.slicePagesText(ctxInfo.pages, { scopeMode: "range", rangeStart: sPage, rangeEnd: ePage }).text;
           }
-          if (!rangeText) {
+          if (!rangeText && !imageDataUrl) {
             session.errorMessage = "未能提取指定页段文本，请先打开 PDF 阅读器标签页或切回「全文」。";
             session.errorStatus = 0;
             syncUi();
@@ -4394,6 +5350,12 @@
         // Encourage exact [第N页] citations when page markers are present in local context
         if (!effectiveJobId && effectiveContextText && effectiveContextText.includes("--- [第 ")) {
           effectiveMetadata = `${effectiveMetadata ? `${effectiveMetadata}\n` : ""}分页提示：下文已标有 [第N页] 页码标记，引用具体位置时请在句末用 [第N页] 格式注明页码。`;
+        }
+        if (imageDataUrl) {
+          const imgHint = imagePage > 0
+            ? `附图说明：用户附上了论文第 ${imagePage} 页的页面截图，请优先结合图片中的图表、数值、图例与公式作答。`
+            : "附图说明：用户上传/粘贴了一张论文相关截图或图片，请重点结合图片中的图表、数值、图例、公式与论文上下文准确作答。";
+          effectiveMetadata = `${effectiveMetadata ? `${effectiveMetadata}\n` : ""}${imgHint}`;
         }
 
         const historyPayload = session.turns
@@ -4411,7 +5373,12 @@
           (s) => s && s.annotation && s.annotation.position && Array.isArray(s.annotation.position.rects) && s.annotation.position.rects.length
         ) || null;
 
-        const userTurn = { role: "user", content: displayQuestion || question };
+        const userTurn = {
+          role: "user",
+          content: displayQuestion || question,
+          imagePage,
+          imageLabel,
+        };
         const assistantTurn = {
           role: "assistant",
           content: "",
@@ -4419,9 +5386,15 @@
           selectedText: usedSelection,
           anchorSnippet,
           scopeLabel,
+          templateName: templateMeta && templateMeta.name ? templateMeta.name : "",
+          savedTemplateNote: false,
+          visionUsed: false,
           channel: effectiveJobId ? "job" : "text",
         };
         session.turns.push(userTurn, assistantTurn);
+        if (!overrideImage && session.attachedImage) {
+          session.attachedImage = null;
+        }
         session.streaming = true;
 
         const ACCtor = getWinGlobal("AbortController", hostWin);
@@ -4439,6 +5412,7 @@
             metadata: effectiveMetadata,
             contextText: effectiveContextText,
             selectedText: usedSelection,
+            imageDataUrl,
             history: historyPayload,
             signal: abortController ? abortController.signal : undefined,
             onFallbackToText: () => {
@@ -4468,6 +5442,7 @@
             assistantTurn.model = result.doneEvent.model || "";
             assistantTurn.creditCost = result.doneEvent.credit_cost;
             assistantTurn.usedFreeQuota = result.doneEvent.used_free_quota;
+            assistantTurn.visionUsed = Boolean(result.doneEvent.vision_used);
             if (typeof result.doneEvent.daily_free_chats_remaining === "number") {
               const prevAvail = this._quotaCache.data ? this._quotaCache.data.available_credits : null;
               const nextAvail =
@@ -4483,6 +5458,28 @@
                 },
                 fetchedAt: Date.now(),
               };
+            }
+          }
+
+          if (imageDataUrl && !assistantTurn.visionUsed) {
+            session.errorMessage = "提示：服务端尚未部署多模态识图升级，本次回答仅基于文字内容；部署后端后即自动识图。";
+            session.errorStatus = 0;
+          }
+
+          // P1-C: Auto-save filled template as native Zotero sub-note
+          if (templateMeta && templateMeta.autoSave && assistantTurn.content) {
+            try {
+              await this.saveTemplateMarkdownAsNote(canonicalItem, {
+                title: (ctxInfo && ctxInfo.title) || "",
+                templateName: templateMeta.name,
+                modeLabel: (ctxInfo && ctxInfo.modeLabel) || "本地全文",
+                markdown: assistantTurn.content,
+              });
+              assistantTurn.savedTemplateNote = true;
+            } catch (tplErr) {
+              log(`Auto-save template note failed: ${tplErr}`);
+              session.errorMessage = (tplErr && tplErr.message) || "自动写入精读子笔记失败，可点击下方「存为精读笔记」重试。";
+              session.errorStatus = 0;
             }
           }
 
@@ -4546,14 +5543,409 @@
         });
       };
 
+      // 5. P1-B & P1-C In-Sidebar Overlay Drawers (Custom Prompts Manager & AI Template Fill Notes)
+      const drawerEl = createHtmlEl(doc, "div", "ms-cp-drawer");
+      root.appendChild(drawerEl);
+
+      let promptEditState = null; // null | { id, label, contextType, prompt, builtin }
+      let templateEditState = null; // null | { id, name, desc, template, builtin }
+      let templateExtraText = "";
+
+      const closeDrawer = () => {
+        session.activeDrawer = null;
+        promptEditState = null;
+        templateEditState = null;
+        drawerEl.className = "ms-cp-drawer";
+        while (drawerEl.firstChild) drawerEl.removeChild(drawerEl.firstChild);
+      };
+
+      const renderPromptsDrawer = () => {
+        while (drawerEl.firstChild) drawerEl.removeChild(drawerEl.firstChild);
+        drawerEl.className = "ms-cp-drawer is-open";
+
+        const head = createHtmlEl(doc, "div", "ms-cp-drawer-head");
+        const titleEl = createHtmlEl(doc, "div", "ms-cp-drawer-title", "自定义快捷指令");
+        const headRight = createHtmlEl(doc, "div", "ms-cp-drawer-head-right");
+        const addBtn = createHtmlEl(doc, "button", "ms-cp-btn-primary", "+ 新建");
+        addBtn.type = "button";
+        addBtn.addEventListener("click", () => {
+          promptEditState = { id: "", label: "", contextType: "full", prompt: "", builtin: false };
+          renderPromptsDrawer();
+        });
+        const xBtn = createHtmlEl(doc, "button", "ms-cp-icon-btn", "×");
+        xBtn.type = "button";
+        xBtn.title = "关闭";
+        xBtn.style.fontSize = "17px";
+        xBtn.addEventListener("click", closeDrawer);
+        headRight.appendChild(addBtn);
+        headRight.appendChild(xBtn);
+        head.appendChild(titleEl);
+        head.appendChild(headRight);
+        drawerEl.appendChild(head);
+
+        const dBody = createHtmlEl(doc, "div", "ms-cp-drawer-body");
+
+        if (promptEditState) {
+          const form = createHtmlEl(doc, "div", "ms-cp-form-box");
+          form.appendChild(createHtmlEl(doc, "div", "ms-cp-form-label", promptEditState.id ? "编辑快捷指令" : "新建快捷指令"));
+
+          const nameIn = createHtmlEl(doc, "input", "ms-cp-field");
+          nameIn.type = "text";
+          nameIn.maxLength = 24;
+          nameIn.placeholder = "按钮名称（如：提炼创新点、解读公式）";
+          nameIn.value = promptEditState.label || "";
+          form.appendChild(nameIn);
+
+          form.appendChild(createHtmlEl(doc, "div", "ms-cp-form-label", "发送上下文范围"));
+          const ctxSelect = createHtmlEl(doc, "select", "ms-cp-field");
+          const ctxTypes = (copilotMod && copilotMod.PROMPT_CONTEXT_TYPES) || [];
+          for (const ct of ctxTypes) {
+            const opt = createHtmlEl(doc, "option", "", `${ct.label}`);
+            opt.value = ct.id;
+            ctxSelect.appendChild(opt);
+          }
+          ctxSelect.value = promptEditState.contextType || "full";
+          form.appendChild(ctxSelect);
+
+          const ctxHint = createHtmlEl(doc, "div", "ms-cp-field-hint", "");
+          const syncCtxHint = () => {
+            const found = ctxTypes.find((t) => t.id === ctxSelect.value);
+            ctxHint.textContent = found ? found.desc : "";
+          };
+          syncCtxHint();
+          ctxSelect.addEventListener("change", syncCtxHint);
+          form.appendChild(ctxHint);
+
+          form.appendChild(createHtmlEl(doc, "div", "ms-cp-form-label", "提示词内容"));
+          const promptIn = createHtmlEl(doc, "textarea", "ms-cp-field");
+          promptIn.placeholder = "输入发送给 AI 的指令内容…";
+          promptIn.value = promptEditState.prompt || "";
+          form.appendChild(promptIn);
+
+          const fActs = createHtmlEl(doc, "div", "ms-cp-form-actions");
+          const cancelBtn = createHtmlEl(doc, "button", "ms-cp-btn-ghost", "取消");
+          cancelBtn.type = "button";
+          cancelBtn.addEventListener("click", () => {
+            promptEditState = null;
+            renderPromptsDrawer();
+          });
+          const saveBtn = createHtmlEl(doc, "button", "ms-cp-btn-primary", "保存指令");
+          saveBtn.type = "button";
+          saveBtn.addEventListener("click", () => {
+            const lbl = nameIn.value.trim();
+            const prm = promptIn.value.trim();
+            if (!lbl || !prm) {
+              nameIn.style.borderColor = !lbl ? "#dc2626" : "";
+              promptIn.style.borderColor = !prm ? "#dc2626" : "";
+              return;
+            }
+            const next = copilotMod.upsertCustomPrompt(this.loadCustomPrompts(), {
+              id: promptEditState.id,
+              label: lbl,
+              contextType: ctxSelect.value,
+              prompt: prm,
+              builtin: promptEditState.builtin,
+            });
+            this.saveCustomPrompts(next);
+            promptEditState = null;
+            renderPromptsDrawer();
+          });
+          fActs.appendChild(cancelBtn);
+          fActs.appendChild(saveBtn);
+          form.appendChild(fActs);
+          dBody.appendChild(form);
+        }
+
+        const list = this.loadCustomPrompts();
+        list.forEach((qp, idx) => {
+          const itemCard = createHtmlEl(doc, "div", "ms-cp-item-card");
+          const iHead = createHtmlEl(doc, "div", "ms-cp-item-head");
+          const tWrap = createHtmlEl(doc, "div", "ms-cp-item-title-wrap");
+          tWrap.appendChild(createHtmlEl(doc, "span", "ms-cp-item-title", qp.label));
+          const tagCls = qp.contextType === "page_image" ? "ms-cp-ctx-tag is-vision" : "ms-cp-ctx-tag";
+          tWrap.appendChild(createHtmlEl(doc, "span", tagCls, ctxLabelMap.get(qp.contextType) || "全文"));
+          iHead.appendChild(tWrap);
+
+          const btns = createHtmlEl(doc, "div", "ms-cp-item-btns");
+          const upBtn = createHtmlEl(doc, "button", "ms-cp-mini-btn", "↑");
+          upBtn.type = "button";
+          upBtn.title = "上移";
+          upBtn.disabled = idx === 0;
+          upBtn.addEventListener("click", () => {
+            this.saveCustomPrompts(copilotMod.moveCustomPrompt(this.loadCustomPrompts(), qp.id, "up"));
+            renderPromptsDrawer();
+          });
+          const dnBtn = createHtmlEl(doc, "button", "ms-cp-mini-btn", "↓");
+          dnBtn.type = "button";
+          dnBtn.title = "下移";
+          dnBtn.disabled = idx === list.length - 1;
+          dnBtn.addEventListener("click", () => {
+            this.saveCustomPrompts(copilotMod.moveCustomPrompt(this.loadCustomPrompts(), qp.id, "down"));
+            renderPromptsDrawer();
+          });
+          const edBtn = createHtmlEl(doc, "button", "ms-cp-mini-btn", "编辑");
+          edBtn.type = "button";
+          edBtn.addEventListener("click", () => {
+            promptEditState = { ...qp };
+            renderPromptsDrawer();
+          });
+          const delBtn = createHtmlEl(doc, "button", "ms-cp-mini-btn is-danger", "删");
+          delBtn.type = "button";
+          delBtn.disabled = list.length <= 1;
+          delBtn.addEventListener("click", () => {
+            this.saveCustomPrompts(copilotMod.deleteCustomPrompt(this.loadCustomPrompts(), qp.id));
+            renderPromptsDrawer();
+          });
+          btns.appendChild(upBtn);
+          btns.appendChild(dnBtn);
+          btns.appendChild(edBtn);
+          btns.appendChild(delBtn);
+          iHead.appendChild(btns);
+          itemCard.appendChild(iHead);
+          itemCard.appendChild(createHtmlEl(doc, "div", "ms-cp-item-preview", qp.prompt));
+          dBody.appendChild(itemCard);
+        });
+
+        drawerEl.appendChild(dBody);
+
+        const foot = createHtmlEl(doc, "div", "ms-cp-drawer-foot");
+        const resetBtn = createHtmlEl(doc, "button", "ms-cp-btn-ghost", "恢复默认");
+        resetBtn.type = "button";
+        resetBtn.addEventListener("click", () => {
+          this.resetCustomPrompts();
+          promptEditState = null;
+          renderPromptsDrawer();
+        });
+        const doneBtn = createHtmlEl(doc, "button", "ms-cp-btn-primary", "完成");
+        doneBtn.type = "button";
+        doneBtn.addEventListener("click", closeDrawer);
+        foot.appendChild(resetBtn);
+        foot.appendChild(doneBtn);
+        drawerEl.appendChild(foot);
+      };
+
+      const renderTemplatesDrawer = () => {
+        while (drawerEl.firstChild) drawerEl.removeChild(drawerEl.firstChild);
+        drawerEl.className = "ms-cp-drawer is-open";
+
+        const templates = this.loadNoteTemplates();
+        if (!templates.some((t) => t.id === session.selectedTemplateId) && templates.length) {
+          session.selectedTemplateId = templates[0].id;
+        }
+
+        const head = createHtmlEl(doc, "div", "ms-cp-drawer-head");
+        head.appendChild(createHtmlEl(doc, "div", "ms-cp-drawer-title", "AI 模板填充精读笔记"));
+        const headRight = createHtmlEl(doc, "div", "ms-cp-drawer-head-right");
+        const newTplBtn = createHtmlEl(doc, "button", "ms-cp-btn-ghost", "+ 新建模板");
+        newTplBtn.type = "button";
+        newTplBtn.addEventListener("click", () => {
+          templateEditState = {
+            id: "",
+            name: "",
+            desc: "",
+            template: "## 1. 核心问题\n- \n\n## 2. 核心方法与结论\n- \n\n## 3. 个人评价与启发\n- ",
+            builtin: false,
+          };
+          renderTemplatesDrawer();
+        });
+        const xBtn = createHtmlEl(doc, "button", "ms-cp-icon-btn", "×");
+        xBtn.type = "button";
+        xBtn.title = "关闭";
+        xBtn.style.fontSize = "17px";
+        xBtn.addEventListener("click", closeDrawer);
+        headRight.appendChild(newTplBtn);
+        headRight.appendChild(xBtn);
+        head.appendChild(headRight);
+        drawerEl.appendChild(head);
+
+        const dBody = createHtmlEl(doc, "div", "ms-cp-drawer-body");
+
+        if (templateEditState) {
+          const form = createHtmlEl(doc, "div", "ms-cp-form-box");
+          form.appendChild(createHtmlEl(doc, "div", "ms-cp-form-label", templateEditState.id ? "编辑笔记模板" : "新建笔记模板"));
+
+          const nameIn = createHtmlEl(doc, "input", "ms-cp-field");
+          nameIn.type = "text";
+          nameIn.maxLength = 32;
+          nameIn.placeholder = "模板名称（如：组会汇报笔记）";
+          nameIn.value = templateEditState.name || "";
+          form.appendChild(nameIn);
+
+          const descIn = createHtmlEl(doc, "input", "ms-cp-field");
+          descIn.type = "text";
+          descIn.maxLength = 60;
+          descIn.placeholder = "简短说明（选填）";
+          descIn.value = templateEditState.desc || "";
+          form.appendChild(descIn);
+
+          form.appendChild(createHtmlEl(doc, "div", "ms-cp-form-label", "Markdown 结构模板"));
+          const bodyIn = createHtmlEl(doc, "textarea", "ms-cp-field");
+          bodyIn.style.minHeight = "110px";
+          bodyIn.placeholder = "使用 ## 小节标题与 - 要点定义 AI 填充结构…";
+          bodyIn.value = templateEditState.template || "";
+          form.appendChild(bodyIn);
+
+          const fActs = createHtmlEl(doc, "div", "ms-cp-form-actions");
+          const cancelBtn = createHtmlEl(doc, "button", "ms-cp-btn-ghost", "取消");
+          cancelBtn.type = "button";
+          cancelBtn.addEventListener("click", () => {
+            templateEditState = null;
+            renderTemplatesDrawer();
+          });
+          const saveBtn = createHtmlEl(doc, "button", "ms-cp-btn-primary", "保存模板");
+          saveBtn.type = "button";
+          saveBtn.addEventListener("click", () => {
+            const nm = nameIn.value.trim();
+            const bd = bodyIn.value.trim();
+            if (!nm || !bd) {
+              nameIn.style.borderColor = !nm ? "#dc2626" : "";
+              bodyIn.style.borderColor = !bd ? "#dc2626" : "";
+              return;
+            }
+            const next = copilotMod.upsertNoteTemplate(this.loadNoteTemplates(), {
+              id: templateEditState.id,
+              name: nm,
+              desc: descIn.value.trim(),
+              template: bd,
+              builtin: templateEditState.builtin,
+            });
+            this.saveNoteTemplates(next);
+            const savedItem = next.find((t) => t.name === nm);
+            if (savedItem) session.selectedTemplateId = savedItem.id;
+            templateEditState = null;
+            renderTemplatesDrawer();
+          });
+          fActs.appendChild(cancelBtn);
+          fActs.appendChild(saveBtn);
+          form.appendChild(fActs);
+          dBody.appendChild(form);
+        }
+
+        for (const tpl of templates) {
+          const isSel = tpl.id === session.selectedTemplateId;
+          const cardEl = createHtmlEl(
+            doc,
+            "div",
+            isSel ? "ms-cp-item-card is-clickable is-selected" : "ms-cp-item-card is-clickable"
+          );
+          cardEl.addEventListener("click", () => {
+            session.selectedTemplateId = tpl.id;
+            renderTemplatesDrawer();
+          });
+          const iHead = createHtmlEl(doc, "div", "ms-cp-item-head");
+          const tWrap = createHtmlEl(doc, "div", "ms-cp-item-title-wrap");
+          tWrap.appendChild(createHtmlEl(doc, "span", "ms-cp-item-title", `${isSel ? "● " : "○ "}${tpl.name}`));
+          iHead.appendChild(tWrap);
+
+          const btns = createHtmlEl(doc, "div", "ms-cp-item-btns");
+          const edBtn = createHtmlEl(doc, "button", "ms-cp-mini-btn", "编辑");
+          edBtn.type = "button";
+          edBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            templateEditState = { ...tpl };
+            renderTemplatesDrawer();
+          });
+          const delBtn = createHtmlEl(doc, "button", "ms-cp-mini-btn is-danger", "删");
+          delBtn.type = "button";
+          delBtn.disabled = templates.length <= 1;
+          delBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            this.saveNoteTemplates(copilotMod.deleteNoteTemplate(this.loadNoteTemplates(), tpl.id));
+            renderTemplatesDrawer();
+          });
+          btns.appendChild(edBtn);
+          btns.appendChild(delBtn);
+          iHead.appendChild(btns);
+          cardEl.appendChild(iHead);
+          cardEl.appendChild(createHtmlEl(doc, "div", "ms-cp-item-preview", tpl.desc || tpl.template.replace(/\n+/g, " · ")));
+          dBody.appendChild(cardEl);
+        }
+
+        // Extra focus + auto-save checkbox
+        const extraIn = createHtmlEl(doc, "input", "ms-cp-field");
+        extraIn.type = "text";
+        extraIn.maxLength = 200;
+        extraIn.placeholder = "额外关注点（可选，如：重点关注消融实验与数学证明）";
+        extraIn.value = templateExtraText;
+        extraIn.addEventListener("input", () => {
+          templateExtraText = extraIn.value;
+        });
+        dBody.appendChild(extraIn);
+
+        const autoRow = createHtmlEl(doc, "label", "ms-cp-check-row");
+        const autoChk = createHtmlEl(doc, "input");
+        autoChk.type = "checkbox";
+        autoChk.checked = this._getAutoSaveTemplateNotePref();
+        autoChk.addEventListener("change", () => {
+          this._setAutoSaveTemplateNotePref(autoChk.checked);
+        });
+        autoRow.appendChild(autoChk);
+        autoRow.appendChild(createHtmlEl(doc, "span", "", "生成完成后自动写入 Zotero 子笔记（支持原生公式渲染）"));
+        dBody.appendChild(autoRow);
+
+        drawerEl.appendChild(dBody);
+
+        const foot = createHtmlEl(doc, "div", "ms-cp-drawer-foot");
+        const resetBtn = createHtmlEl(doc, "button", "ms-cp-btn-ghost", "恢复默认");
+        resetBtn.type = "button";
+        resetBtn.addEventListener("click", () => {
+          this.resetNoteTemplates();
+          templateEditState = null;
+          renderTemplatesDrawer();
+        });
+        const runBtn = createHtmlEl(doc, "button", "ms-cp-btn-primary", "一键生成精读笔记");
+        runBtn.type = "button";
+        runBtn.disabled = session.streaming || !templates.length;
+        runBtn.addEventListener("click", () => {
+          const activeTpl = this.loadNoteTemplates().find((t) => t.id === session.selectedTemplateId) || templates[0];
+          if (!activeTpl) return;
+          const extra = templateExtraText.trim();
+          const autoSave = this._getAutoSaveTemplateNotePref();
+          const prompt = copilotMod.buildTemplateFillPrompt(activeTpl, { extraInstruction: extra });
+          const dispQ = `模板填充精读笔记：【${activeTpl.name}】${extra ? `（关注：${extra}）` : ""}`;
+          templateExtraText = "";
+          closeDrawer();
+          void sendQuestion(prompt, {
+            displayQuestion: dispQ,
+            overrideScopeMode: "full",
+            templateMeta: { name: activeTpl.name, autoSave },
+          });
+        });
+        foot.appendChild(resetBtn);
+        foot.appendChild(runBtn);
+        drawerEl.appendChild(foot);
+      };
+
+      const openDrawer = (kind) => {
+        if (session.streaming) return;
+        if (session.activeDrawer === kind) {
+          closeDrawer();
+          return;
+        }
+        session.activeDrawer = kind;
+        promptEditState = null;
+        templateEditState = null;
+        if (kind === "prompts") renderPromptsDrawer();
+        else if (kind === "templates") renderTemplatesDrawer();
+      };
+
+      root.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && session.activeDrawer) {
+          ev.stopPropagation();
+          closeDrawer();
+        }
+      });
+
       const resetConversation = () => {
         if (session.streaming) return;
         session.turns = [];
+        session.attachedImage = null;
         session.errorMessage = "";
         session.errorStatus = 0;
         this._notifyPanesForCanonicalKey(canonicalKey);
       };
 
+      templateBtn.addEventListener("click", () => openDrawer("templates"));
       newChatBtn.addEventListener("click", resetConversation);
       clearBtn.addEventListener("click", resetConversation);
       prefsBtn.addEventListener("click", () => this.openPreferences(hostWin));
@@ -4580,8 +5972,16 @@
 
       const triggerSendFromInput = () => {
         if (session.streaming) return;
-        const q = inputEl.value;
-        if (!q.trim()) return;
+        let q = inputEl.value;
+        if (!q.trim()) {
+          if (session.attachedImage) {
+            q = session.attachedImage.pageNumber > 0
+              ? "请仔细查看这篇论文当前页的截图，重点解读页面中的图表、表格关键数值或数学公式，提炼核心趋势与结论。"
+              : "请仔细查看我附上的这张图片/截图，重点解读其中的图表、表格关键数值或数学公式，并结合论文提炼核心结论。";
+          } else {
+            return;
+          }
+        }
         inputEl.value = "";
         autoResizeInput();
         updateSendBtnState();

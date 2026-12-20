@@ -1529,6 +1529,323 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
+  const PROMPT_CONTEXT_TYPES = [
+    { id: "full", label: "全文", desc: "使用整篇论文（已精译优先走双语精读）" },
+    { id: "page", label: "本页", desc: "仅提取 PDF 阅读器当前所在页文字" },
+    { id: "range", label: "页段", desc: "使用当前设定的起止页码区间文字" },
+    { id: "first_two_pages", label: "前两页", desc: "快速读取论文前两页（标题/摘要/引言）" },
+    { id: "selection", label: "选区", desc: "聚焦当前划选或已叠加的多段选文" },
+    { id: "page_image", label: "本页截图", desc: "截取当前 PDF 页面图片给多模态模型解读图表与公式" },
+  ];
+
+  const VALID_PROMPT_CONTEXT_IDS = new Set(PROMPT_CONTEXT_TYPES.map((t) => t.id));
+
+  const DEFAULT_CUSTOM_PROMPTS = [
+    {
+      id: "summary",
+      label: "总结全文",
+      contextType: "full",
+      prompt: "请用 3 句话概括这篇论文的研究问题、核心方法与最主要结论。",
+      builtin: true,
+    },
+    {
+      id: "method",
+      label: "拆解方法",
+      contextType: "full",
+      prompt: "请分步骤拆解这篇论文的核心方法、关键技术设计或数学直觉，并指出相对前人的创新点。",
+      builtin: true,
+    },
+    {
+      id: "experiments",
+      label: "实验与局限",
+      contextType: "full",
+      prompt: "请总结这篇论文的关键实验结果、对比基线，以及作者提到或隐含的局限性。",
+      builtin: true,
+    },
+    {
+      id: "page_figure",
+      label: "解读本页图表",
+      contextType: "page_image",
+      prompt: "请仔细查看这篇论文当前页的截图，重点解读页面中的图表、表格关键数值、流程图或数学公式，提炼核心趋势与结论。",
+      builtin: true,
+    },
+    {
+      id: "explain_selection",
+      label: "解释选区",
+      contextType: "selection",
+      requiresSelection: true,
+      prompt: "请结合论文上下文，通俗准确地解释我当前划选的文字或公式；如有多段选文，请对比分析它们的联系与差异，并说明在全文中的作用。",
+      builtin: true,
+    },
+  ];
+
+  const DEFAULT_NOTE_TEMPLATES = [
+    {
+      id: "bmrc_card",
+      name: "论文精读卡（BMRC）",
+      desc: "背景 / 方法 / 实验结果 / 结论局限 / 关键术语",
+      builtin: true,
+      template: [
+        "## 一句话核心贡献",
+        "- （用 1-2 句话概括本文解决的问题、核心做法与关键突破）",
+        "",
+        "## 1. 研究背景与痛点",
+        "- 现有方法存在哪些核心瓶颈？",
+        "- 本文的研究动机与目标是什么？",
+        "",
+        "## 2. 核心方法与创新点",
+        "- 整体框架与关键步骤（如有核心公式请用标准 LaTeX 写出并解释符号）",
+        "- 相对前人工作的 2-3 个主要创新点",
+        "",
+        "## 3. 实验设置与主要结果",
+        "- 数据集 / 算例、评价指标与主要对比基线",
+        "- 核心量化提升与消融实验结论",
+        "",
+        "## 4. 局限性与个人启发",
+        "- 作者提及或隐含的局限 / 适用边界",
+        "- 可借鉴或延伸的研究思路",
+      ].join("\n"),
+    },
+    {
+      id: "method_math",
+      name: "方法与公式拆解",
+      desc: "问题建模 / 符号定义 / 算法流程 / 复杂度与细节",
+      builtin: true,
+      template: [
+        "## 1. 问题定义与假设",
+        "- 输入、输出、优化目标与核心约束条件",
+        "",
+        "## 2. 核心符号与数学模型",
+        "- 列出关键变量/参数含义，并用标准 LaTeX 给出核心目标函数或更新方程",
+        "",
+        "## 3. 算法流程与关键算子",
+        "- 按步骤拆解编码、搜索/推理、更新或解码流程",
+        "",
+        "## 4. 复杂度与实现要点",
+        "- 时间/空间复杂度、关键超参数设置与工程实现注意事项",
+      ].join("\n"),
+    },
+    {
+      id: "reviewer_critique",
+      name: "审稿人视角评价",
+      desc: "主要优点 / 薄弱假设 / 实验缺口 / 改进建议",
+      builtin: true,
+      template: [
+        "## 总体评价",
+        "- 论文定位、新颖度与可读性简要判断",
+        "",
+        "## 主要优点（Strengths）",
+        "- 列出 2-4 条最有说服力的贡献",
+        "",
+        "## 潜在局限与质疑（Weaknesses）",
+        "- 理论假设、对比基线、统计显著性或泛化边界上的薄弱点",
+        "",
+        "## 可延伸改进方向",
+        "- 如果作为后续工作，可从哪 2-3 个方向继续深化",
+      ].join("\n"),
+    },
+    {
+      id: "survey_extract",
+      name: "文献综述速记表",
+      desc: "高密度结构化摘录，适合写 Related Work 与横向对比",
+      builtin: true,
+      template: [
+        "## 核心信息速览",
+        "- **研究对象 / 场景**：",
+        "- **核心方法 / 模型**：",
+        "- **关键数据集 / 基线**：",
+        "- **核心量化结果**：",
+        "- **主要局限**：",
+        "",
+        "## 一段可直接引用进综述（Related Work）的中文概括",
+        "- （控制在 120-180 字，客观学术口吻）",
+      ].join("\n"),
+    },
+  ];
+
+  function parseCustomPrompts(rawJson) {
+    const defaults = DEFAULT_CUSTOM_PROMPTS.map((p) => ({ ...p }));
+    if (rawJson == null || String(rawJson).trim() === "") {
+      return defaults;
+    }
+    let parsed = null;
+    try {
+      parsed = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
+    } catch {
+      return defaults;
+    }
+    if (!Array.isArray(parsed) || !parsed.length) {
+      return defaults;
+    }
+    const out = [];
+    const seen = new Set();
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") continue;
+      const label = String(item.label || "").trim().slice(0, 24);
+      const prompt = String(item.prompt || "").trim().slice(0, 2000);
+      if (!label || !prompt) continue;
+      const contextType = VALID_PROMPT_CONTEXT_IDS.has(item.contextType) ? item.contextType : "full";
+      let id = String(item.id || "").trim() || `custom-${out.length + 1}`;
+      if (seen.has(id)) id = `${id}-${out.length + 1}`;
+      seen.add(id);
+      out.push({
+        id,
+        label,
+        contextType,
+        requiresSelection: contextType === "selection",
+        prompt,
+        builtin: Boolean(item.builtin),
+      });
+      if (out.length >= 24) break;
+    }
+    return out.length ? out : defaults;
+  }
+
+  function upsertCustomPrompt(list, entry) {
+    const cur = parseCustomPrompts(list);
+    if (!entry || typeof entry !== "object") return cur;
+    const label = String(entry.label || "").trim().slice(0, 24);
+    const prompt = String(entry.prompt || "").trim().slice(0, 2000);
+    if (!label || !prompt) return cur;
+    const contextType = VALID_PROMPT_CONTEXT_IDS.has(entry.contextType) ? entry.contextType : "full";
+    const cleanId = String(entry.id || "").trim() || `cp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const nextItem = {
+      id: cleanId,
+      label,
+      contextType,
+      requiresSelection: contextType === "selection",
+      prompt,
+      builtin: Boolean(entry.builtin),
+    };
+    const idx = cur.findIndex((p) => p.id === cleanId);
+    if (idx >= 0) {
+      cur[idx] = nextItem;
+      return cur;
+    }
+    return [...cur, nextItem].slice(0, 24);
+  }
+
+  function deleteCustomPrompt(list, id) {
+    const cur = parseCustomPrompts(list);
+    const next = cur.filter((p) => p.id !== String(id || ""));
+    return next.length ? next : cur;
+  }
+
+  function moveCustomPrompt(list, id, direction) {
+    const cur = parseCustomPrompts(list);
+    const idx = cur.findIndex((p) => p.id === String(id || ""));
+    if (idx < 0) return cur;
+    const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= cur.length) return cur;
+    const copy = [...cur];
+    const tmp = copy[idx];
+    copy[idx] = copy[targetIdx];
+    copy[targetIdx] = tmp;
+    return copy;
+  }
+
+  function parseNoteTemplates(rawJson) {
+    const defaults = DEFAULT_NOTE_TEMPLATES.map((t) => ({ ...t }));
+    if (rawJson == null || String(rawJson).trim() === "") {
+      return defaults;
+    }
+    let parsed = null;
+    try {
+      parsed = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
+    } catch {
+      return defaults;
+    }
+    if (!Array.isArray(parsed) || !parsed.length) {
+      return defaults;
+    }
+    const out = [];
+    const seen = new Set();
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") continue;
+      const name = String(item.name || "").trim().slice(0, 32);
+      const template = String(item.template || "").trim().slice(0, 2400);
+      if (!name || !template) continue;
+      let id = String(item.id || "").trim() || `tpl-${out.length + 1}`;
+      if (seen.has(id)) id = `${id}-${out.length + 1}`;
+      seen.add(id);
+      out.push({
+        id,
+        name,
+        desc: String(item.desc || "").trim().slice(0, 60),
+        template,
+        builtin: Boolean(item.builtin),
+      });
+      if (out.length >= 16) break;
+    }
+    return out.length ? out : defaults;
+  }
+
+  function upsertNoteTemplate(list, entry) {
+    const cur = parseNoteTemplates(list);
+    if (!entry || typeof entry !== "object") return cur;
+    const name = String(entry.name || "").trim().slice(0, 32);
+    const template = String(entry.template || "").trim().slice(0, 2400);
+    if (!name || !template) return cur;
+    const cleanId = String(entry.id || "").trim() || `tpl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const nextItem = {
+      id: cleanId,
+      name,
+      desc: String(entry.desc || "").trim().slice(0, 60),
+      template,
+      builtin: Boolean(entry.builtin),
+    };
+    const idx = cur.findIndex((t) => t.id === cleanId);
+    if (idx >= 0) {
+      cur[idx] = nextItem;
+      return cur;
+    }
+    return [...cur, nextItem].slice(0, 16);
+  }
+
+  function deleteNoteTemplate(list, id) {
+    const cur = parseNoteTemplates(list);
+    const next = cur.filter((t) => t.id !== String(id || ""));
+    return next.length ? next : cur;
+  }
+
+  function buildTemplateFillPrompt(templateObj, { extraInstruction = "" } = {}) {
+    const tplName = String((templateObj && templateObj.name) || "学术精读笔记").trim();
+    const tplBody = String((templateObj && templateObj.template) || "").trim().slice(0, 2400);
+    const extra = String(extraInstruction || "").trim().slice(0, 300);
+    const lines = [
+      `请严格基于本篇论文内容，按照下方【${tplName}】模板结构逐项填充生成一份完整、精炼、可直接归档的中文 Markdown 精读笔记。`,
+      "写作要求：",
+      "1. 保留模板中的各小节标题，忠实于论文原文数据与结论，原文未提及处直接写「原文未提及」；",
+      "2. 引用具体结论、表格或公式时尽量标注页码（如 [第3页]），公式使用标准 LaTeX（$...$ / $$...$$）；",
+      "3. 直接输出填充后的笔记正文，不要输出寒暄或多余前后缀。",
+      "",
+      "【笔记模板】",
+      tplBody,
+    ];
+    if (extra) {
+      lines.push("", `【额外关注点】${extra}`);
+    }
+    return lines.join("\n").slice(0, 3900);
+  }
+
+  function buildTemplateNoteHtml({
+    title = "",
+    templateName = "论文精读卡",
+    modeLabel = "本地全文",
+    markdown = "",
+    createdAt = Date.now(),
+  }) {
+    const cleanTitle = String(title || "未命名文献").trim();
+    const cleanTpl = String(templateName || "精读笔记").trim();
+    const parts = [
+      `<h2>${escapeHtml(cleanTpl)} · ${escapeHtml(cleanTitle)}</h2>`,
+      `<p><em>生成时间：${escapeHtml(formatTimestamp(createdAt))} ｜ 来源：明识 AI（${escapeHtml(modeLabel || "本地全文")}）</em></p>`,
+      `<hr/>`,
+      `<div>${renderMarkdownToHtml(markdown)}</div>`,
+    ];
+    return `<div class="mingseek-ai-note mingseek-template-note">\n${parts.join("\n")}\n</div>`;
+  }
+
   function buildZoteroNoteHtml({
     title = "",
     modeLabel = "本地全文",
@@ -1566,6 +1883,9 @@
     MAX_COMPLETED_JOB_ENTRIES,
     DEFAULT_CONTEXT_MAX_CHARS,
     QUICK_PROMPTS,
+    PROMPT_CONTEXT_TYPES,
+    DEFAULT_CUSTOM_PROMPTS,
+    DEFAULT_NOTE_TEMPLATES,
     SELECTION_ACTIONS,
     escapeHtml,
     formatCitationsPlain,
@@ -1589,6 +1909,15 @@
     formatSelectedSnippetsForPrompt,
     buildAnnotationComment,
     parseMarkdownBlocks,
+    parseCustomPrompts,
+    upsertCustomPrompt,
+    deleteCustomPrompt,
+    moveCustomPrompt,
+    parseNoteTemplates,
+    upsertNoteTemplate,
+    deleteNoteTemplate,
+    buildTemplateFillPrompt,
+    buildTemplateNoteHtml,
     renderMarkdownToHtml,
     buildZoteroNoteHtml,
   };
