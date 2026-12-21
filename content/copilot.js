@@ -1032,6 +1032,7 @@
       }
     };
 
+    const paperCiteRe = /^(\[\s*(?:文献|Paper)\s*(\d+)(?:\s*[,，·]?\s*(?:P\.?\s*(\d+)|第\s*(\d+)\s*页))?\s*\])/i;
     const citeRe = /^(\[\s*第\s*\d+(?:\s*[-–—~至]\s*\d+)?\s*页\s*\]|\[\s*(?:pp?\.?|P)\s*\d+(?:\s*[-–—~]\s*\d+)?\s*\])/i;
 
     while (pos < src.length) {
@@ -1096,8 +1097,21 @@
         }
       }
 
-      // 6. Citation badge [第N页] / [p.N]
+      // 6a. Cross-paper citation badge [文献N] / [文献N P#] / [文献N 第#页]
       if (ch === "[") {
+        const pm = src.slice(pos).match(paperCiteRe);
+        if (pm) {
+          const raw = pm[1];
+          const paperIndex = parseInt(pm[2], 10);
+          const pageNum = parseInt(pm[3] || pm[4] || "0", 10) || 0;
+          if (Number.isFinite(paperIndex) && paperIndex > 0) {
+            flushText();
+            tokens.push({ type: "paper_cite", text: raw, paperIndex, page: pageNum });
+            pos += raw.length;
+            continue;
+          }
+        }
+        // 6b. Single-paper citation badge [第N页] / [p.N]
         const cm = src.slice(pos).match(citeRe);
         if (cm) {
           const raw = cm[1];
@@ -1636,6 +1650,7 @@
         if (tok.type === "code") return `<code>${escapeHtml(tok.text)}</code>`;
         if (tok.type === "strong") return `<strong>${renderInlineTokensToHtml(tok.text, { allowMathNodes })}</strong>`;
         if (tok.type === "em") return `<em>${renderInlineTokensToHtml(tok.text, { allowMathNodes })}</em>`;
+        if (tok.type === "paper_cite") return `<strong>${escapeHtml(tok.text)}</strong>`;
         if (tok.type === "cite") return `<strong>${escapeHtml(tok.text)}</strong>`;
         if (tok.type === "math_inline") {
           if (!allowMathNodes) return escapeHtml(latexToUnicodePlain(tok.latex));
@@ -2149,26 +2164,31 @@
     if (!rawJson) return empty;
     try {
       const parsed = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
-      if (!parsed || typeof parsed !== "object" || !parsed.papers || typeof parsed.papers !== "object") {
+      if (!parsed || typeof parsed !== "object") {
         return empty;
       }
       const cleanPapers = {};
-      for (const [key, entry] of Object.entries(parsed.papers)) {
-        if (!key || !entry || typeof entry !== "object") continue;
-        const turns = Array.isArray(entry.turns)
-          ? entry.turns.map(sanitizeTurnForStorage).filter(Boolean).slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER)
-          : [];
-        const outline = sanitizeOutlineForStorage(entry.outline);
-        if (!turns.length && !outline) continue;
-        const rec = {
-          title: String(entry.title || "").slice(0, 240),
-          updatedAt: Number(entry.updatedAt) || 0,
-          turns,
-        };
-        if (outline) rec.outline = outline;
-        cleanPapers[key] = rec;
+      if (parsed.papers && typeof parsed.papers === "object") {
+        for (const [key, entry] of Object.entries(parsed.papers)) {
+          if (!key || !entry || typeof entry !== "object") continue;
+          const turns = Array.isArray(entry.turns)
+            ? entry.turns.map(sanitizeTurnForStorage).filter(Boolean).slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER)
+            : [];
+          const outline = sanitizeOutlineForStorage(entry.outline);
+          if (!turns.length && !outline) continue;
+          const rec = {
+            title: String(entry.title || "").slice(0, 240),
+            updatedAt: Number(entry.updatedAt) || 0,
+            turns,
+          };
+          if (outline) rec.outline = outline;
+          cleanPapers[key] = rec;
+        }
       }
-      return { version: COPILOT_HISTORY_SCHEMA_VERSION, papers: cleanPapers };
+      const multiSessions = sanitizeMultiSessionsMap(parsed.multiSessions);
+      const out = { version: COPILOT_HISTORY_SCHEMA_VERSION, papers: cleanPapers };
+      if (Object.keys(multiSessions).length) out.multiSessions = multiSessions;
+      return out;
     } catch {
       return empty;
     }
@@ -2831,6 +2851,285 @@ ${parts.join("\n")}
     return out.join("\n").trim();
   }
 
+
+  const MULTI_PAPER_MAX_ITEMS = 15;
+  const MULTI_PAPER_MAX_SESSIONS = 20;
+  const MULTI_PAPER_CONTEXT_BUDGET = 30800; // Strictly under backend 32,000 max_length
+
+  const MULTI_PAPER_PRESETS = [
+    {
+      id: "compare_table",
+      label: "生成对比综述表",
+      prompt: "请基于纳入的全部文献，生成一份结构化的 Markdown 横向对比表，列包含：`文献`、`研究问题`、`核心方法/模型`、`数据集与关键指标`、`主要结论`、`局限性`。表格下方再分 3 点总结这些文献的共同脉络与核心差异。所有结论必须标注 `[文献编号]` 或 `[文献编号 P页码]`（例如 `[文献1 P4]`），数学符号使用 `$...$`。",
+    },
+    {
+      id: "related_work",
+      label: "撰写 Related Work",
+      prompt: "请以顶刊论文「相关工作（Related Work）」的学术风格，按技术路线或研究主题对这批文献进行分组综述，梳理演进脉络、逐一对比代表工作优缺点，并在末尾用单独一小节提炼当前尚未解决的研究空白（Research Gap）。行文中严格用 `[文献编号]` 准确引用每篇文献。",
+    },
+    {
+      id: "methods_math",
+      label: "方法与公式对比",
+      prompt: "请深度横向拆解各篇文献的核心方法架构、关键假设、数学建模/目标函数（使用 `$...$` 行内公式）、计算复杂度与适用场景，最后给出一张简明的方法选型对比表。每条依据请标注 `[文献编号]` 或 `[文献编号 P页码]`。",
+    },
+    {
+      id: "gaps_conflicts",
+      label: "共识、分歧与空白",
+      prompt: "请对比这批文献的实验设置与结论：1）哪些发现达成了跨文献共识；2）哪些方法假设或实验结果存在冲突/张力及可能原因；3）基于这些局限，提炼 2-3 个具体可落地的新研究切入点。所有论据请附 `[文献编号]` 溯源。",
+    },
+  ];
+
+  function sanitizeMultiPaperRef(p, idx = 0) {
+    if (!p || typeof p !== "object") return null;
+    const canonicalKey = String(p.canonicalKey || p.key || "").trim().slice(0, 80);
+    const title = String(p.title || "").replace(/\s+/g, " ").trim().slice(0, 220);
+    if (!canonicalKey && !title) return null;
+    return {
+      canonicalKey: canonicalKey || `paper-${idx + 1}`,
+      itemKey: String(p.itemKey || "").trim().slice(0, 40),
+      libraryID: Number(p.libraryID) || 1,
+      itemID: Number(p.itemID) || 0,
+      title: title || `文献 ${idx + 1}`,
+      shortLabel: String(p.shortLabel || title || `文献 ${idx + 1}`).trim().slice(0, 48),
+      authors: String(p.authors || "").trim().slice(0, 120),
+      year: String(p.year || "").trim().slice(0, 16),
+      venue: String(p.venue || "").trim().slice(0, 100),
+      modeLabel: String(p.modeLabel || "题录").trim().slice(0, 24),
+    };
+  }
+
+  function sanitizeMultiSessionsMap(rawMap) {
+    const out = {};
+    if (!rawMap || typeof rawMap !== "object") return out;
+    const entries = Object.entries(rawMap).slice(0, MULTI_PAPER_MAX_SESSIONS * 2);
+    for (const [id, rec] of entries) {
+      if (!id || !rec || typeof rec !== "object") continue;
+      const papers = Array.isArray(rec.papers)
+        ? rec.papers.map((p, i) => sanitizeMultiPaperRef(p, i)).filter(Boolean).slice(0, MULTI_PAPER_MAX_ITEMS)
+        : [];
+      const turns = Array.isArray(rec.turns)
+        ? rec.turns.map(sanitizeTurnForStorage).filter(Boolean).slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER)
+        : [];
+      if (!papers.length || !turns.length) continue;
+      out[String(id).slice(0, 64)] = {
+        id: String(id).slice(0, 64),
+        title: String(rec.title || `多文献综述（${papers.length} 篇）`).slice(0, 160),
+        updatedAt: Number(rec.updatedAt) || Date.now(),
+        papers,
+        turns,
+      };
+    }
+    const sorted = Object.entries(out).sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0)).slice(0, MULTI_PAPER_MAX_SESSIONS);
+    const trimmed = {};
+    for (const [k, v] of sorted) trimmed[k] = v;
+    return trimmed;
+  }
+
+  function upsertPersistedMultiSession(store, sessionId, { title = "", papers = [], turns = [], now = Date.now() } = {}) {
+    const base = parsePersistedHistoryStore(store);
+    const id = String(sessionId || "").trim().slice(0, 64);
+    if (!id) return base;
+    const cleanPapers = (Array.isArray(papers) ? papers : [])
+      .map((p, i) => sanitizeMultiPaperRef(p, i))
+      .filter(Boolean)
+      .slice(0, MULTI_PAPER_MAX_ITEMS);
+    const cleanTurns = (Array.isArray(turns) ? turns : [])
+      .map(sanitizeTurnForStorage)
+      .filter(Boolean)
+      .slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER);
+    base.multiSessions = base.multiSessions && typeof base.multiSessions === "object" ? base.multiSessions : {};
+    if (!cleanPapers.length || !cleanTurns.length) {
+      delete base.multiSessions[id];
+      if (!Object.keys(base.multiSessions).length) delete base.multiSessions;
+      return base;
+    }
+    base.multiSessions[id] = {
+      id,
+      title: String(title || `多文献综述（${cleanPapers.length} 篇）`).slice(0, 160),
+      updatedAt: Number(now) || Date.now(),
+      papers: cleanPapers,
+      turns: cleanTurns,
+    };
+    base.multiSessions = sanitizeMultiSessionsMap(base.multiSessions);
+    return base;
+  }
+
+  function deletePersistedMultiSession(store, sessionId) {
+    const base = parsePersistedHistoryStore(store);
+    const id = String(sessionId || "").trim();
+    if (id && base.multiSessions && base.multiSessions[id]) {
+      delete base.multiSessions[id];
+      if (!Object.keys(base.multiSessions).length) delete base.multiSessions;
+    }
+    return base;
+  }
+
+  function _formatOutlineForMultiBudget(outline, maxChars) {
+    if (!outline || !Array.isArray(outline.sections) || !outline.sections.length || maxChars < 120) return "";
+    const lines = ["【AI 结构化大纲】"];
+    if (outline.oneLiner) lines.push(`核心贡献：${outline.oneLiner}`);
+    for (const sec of outline.sections) {
+      const pTag = sec.page > 0 ? ` [第${sec.page}页]` : "";
+      lines.push(`- ${sec.title}${pTag}`);
+      const paras = Array.isArray(sec.paragraphs) && sec.paragraphs.length ? sec.paragraphs : [];
+      if (paras.length) {
+        for (const pa of paras.slice(0, 3)) {
+          lines.push(`  · ${pa.text}`);
+        }
+      } else if (sec.summary) {
+        lines.push(`  · ${sec.summary}`);
+      }
+      if (lines.join("\n").length >= maxChars) break;
+    }
+    const joined = lines.join("\n");
+    return joined.length > maxChars ? `${joined.slice(0, maxChars - 1)}…` : joined;
+  }
+
+  function buildMultiPaperContext(rawPapers, { maxChars = MULTI_PAPER_CONTEXT_BUDGET } = {}) {
+    const seen = new Set();
+    const papers = [];
+    for (const p of Array.isArray(rawPapers) ? rawPapers : []) {
+      const ref = sanitizeMultiPaperRef(p, papers.length);
+      if (!ref || seen.has(ref.canonicalKey)) continue;
+      seen.add(ref.canonicalKey);
+      papers.push({
+        ...ref,
+        abstractText: String(p.abstractText || "").trim(),
+        outline: sanitizeOutlineForStorage(p.outline),
+        fulltext: String(p.fulltext || "").trim(),
+      });
+      if (papers.length >= MULTI_PAPER_MAX_ITEMS) break;
+    }
+    if (!papers.length) {
+      return { title: "多文献综述", metadata: "", contextText: "", papers: [], totalChars: 0 };
+    }
+
+    const safeBudget = Math.max(4000, Math.min(31500, Number(maxChars) || MULTI_PAPER_CONTEXT_BUDGET));
+    const headerNote = [
+      `【多文献综合分析模式：共纳入 ${papers.length} 篇学术文献】`,
+      "作答要求：请以横向对比与学术综合视角回答用户问题，明确区分各篇文献的观点与实验数据；每条论据必须用 `[文献编号]` 或 `[文献编号 P页码]`（如 `[文献1]`、`[文献2 P5]`）精确溯源，严禁混淆文献编号或编造数据。",
+      "",
+    ].join("\n");
+
+    const metaLines = [
+      `多文献对比索引（共 ${papers.length} 篇，引用请用 [文献1]~[文献${papers.length}]）：`,
+    ];
+    for (let i = 0; i < papers.length; i += 1) {
+      const p = papers[i];
+      const yr = p.year ? ` (${p.year})` : "";
+      metaLines.push(`[文献${i + 1}] ${p.shortLabel}${yr} — ${p.title.slice(0, 72)}`);
+    }
+    let metadata = metaLines.join("\n");
+    if (metadata.length > 1950) metadata = `${metadata.slice(0, 1945)}…`;
+
+    const titlePreview = papers.slice(0, 2).map((p) => p.shortLabel).join(" / ");
+    const title = `多文献对比综述（${papers.length} 篇）：${titlePreview}${papers.length > 2 ? " 等" : ""}`.slice(0, 290);
+
+    const remainingTotal = Math.max(1500, safeBudget - headerNote.length - papers.length * 48);
+    const perPaperBudget = Math.floor(remainingTotal / papers.length);
+
+    const blocks = [headerNote];
+    for (let i = 0; i < papers.length; i += 1) {
+      const p = papers[i];
+      const headParts = [`========== [文献${i + 1}] ${p.title} ==========`];
+      const infoBits = [];
+      if (p.authors) infoBits.push(`作者：${p.authors}`);
+      if (p.year) infoBits.push(`年份：${p.year}`);
+      if (p.venue) infoBits.push(`期刊/会议：${p.venue}`);
+      if (infoBits.length) headParts.push(infoBits.join(" ｜ "));
+      if (p.abstractText) {
+        const absMax = Math.min(900, Math.floor(perPaperBudget * 0.35));
+        const abs = p.abstractText.length > absMax ? `${p.abstractText.slice(0, absMax - 1)}…` : p.abstractText;
+        headParts.push(`摘要：${abs}`);
+      }
+      const headStr = headParts.join("\n");
+      let leftForBody = Math.max(0, perPaperBudget - headStr.length - 12);
+      const bodyParts = [headStr];
+
+      if (p.outline && leftForBody >= 180) {
+        const olBudget = p.fulltext ? Math.floor(leftForBody * 0.55) : leftForBody;
+        const olText = _formatOutlineForMultiBudget(p.outline, olBudget);
+        if (olText) {
+          bodyParts.push(olText);
+          leftForBody = Math.max(0, leftForBody - olText.length - 4);
+        }
+      }
+      if (p.fulltext && leftForBody >= 200) {
+        const trimmed = trimContextText(p.fulltext, leftForBody);
+        if (trimmed) {
+          bodyParts.push(`【正文节选】\n${trimmed}`);
+        }
+      }
+      let paperBlk = bodyParts.join("\n");
+      if (paperBlk.length > perPaperBudget) {
+        paperBlk = `${paperBlk.slice(0, Math.max(80, perPaperBudget - 1))}…`;
+      }
+      blocks.push(paperBlk);
+    }
+
+    let contextText = blocks.join("\n\n");
+    if (contextText.length > safeBudget) {
+      contextText = contextText.slice(0, safeBudget);
+    }
+
+    return {
+      title,
+      metadata,
+      contextText,
+      papers: papers.map((p, i) => ({ ...sanitizeMultiPaperRef(p, i), index: i + 1 })),
+      totalChars: contextText.length,
+    };
+  }
+
+  function buildMultiPaperReviewNoteHtml({ title = "多文献对比综述", papers = [], turns = [], createdAt = Date.now() } = {}) {
+    const cleanPapers = (Array.isArray(papers) ? papers : []).map((p, i) => sanitizeMultiPaperRef(p, i)).filter(Boolean);
+    const cleanTurns = (Array.isArray(turns) ? turns : []).filter((t) => t && String(t.content || "").trim());
+    if (!cleanTurns.length) return "";
+    const parts = [
+      `<h2>${escapeHtml(title || "明识 AI 多文献对比综述")}</h2>`,
+      `<p><em>生成时间：${escapeHtml(formatTimestamp(createdAt))} ｜ 共纳入 ${cleanPapers.length} 篇文献 ｜ 来源：明识 AI 多文献综述</em></p>`,
+    ];
+    if (cleanPapers.length) {
+      const refItems = cleanPapers.map((p, i) => {
+        const yr = p.year ? ` (${escapeHtml(p.year)})` : "";
+        const link = p.itemKey
+          ? `<a href="zotero://select/library/items/${encodeURIComponent(p.itemKey)}">${escapeHtml(p.title)}</a>`
+          : escapeHtml(p.title);
+        return `<li><strong>[文献${i + 1}]</strong> ${link}${yr}</li>`;
+      });
+      parts.push(`<h3>纳入文献列表</h3><ol>${refItems.join("")}</ol><hr />`);
+    }
+    for (const t of cleanTurns) {
+      if (t.role === "user") {
+        parts.push(`<h3>问：${escapeHtml(t.content)}</h3>`);
+      } else {
+        parts.push(renderMarkdownToHtml(normalizeBareMathInText(t.content)));
+      }
+    }
+    return `<div class="mingseek-ai-note">\n${parts.join("\n")}\n</div>`;
+  }
+
+  function buildMultiPaperPlainMarkdown({ title = "多文献对比综述", papers = [], turns = [] } = {}) {
+    const cleanPapers = (Array.isArray(papers) ? papers : []).map((p, i) => sanitizeMultiPaperRef(p, i)).filter(Boolean);
+    const cleanTurns = (Array.isArray(turns) ? turns : []).filter((t) => t && String(t.content || "").trim());
+    const out = [`# ${title || "明识 AI 多文献对比综述"}`, ""];
+    if (cleanPapers.length) {
+      out.push("## 纳入文献");
+      cleanPapers.forEach((p, i) => {
+        out.push(`- [文献${i + 1}] ${p.title}${p.year ? ` (${p.year})` : ""}`);
+      });
+      out.push("");
+    }
+    for (const t of cleanTurns) {
+      if (t.role === "user") {
+        out.push(`## 问：${t.content}`, "");
+      } else {
+        out.push(formatCitationsPlain(t.content), "");
+      }
+    }
+    return out.join("\n").trim();
+  }
+
   const exportsObj = {
     COMPLETED_JOB_RETENTION_MS,
     COMPLETED_JOB_PRUNE_MS,
@@ -2906,6 +3205,16 @@ ${parts.join("\n")}
     buildOutlineAskPrompt,
     buildOutlineNoteHtml,
     buildOutlinePlainMarkdown,
+    MULTI_PAPER_MAX_ITEMS,
+    MULTI_PAPER_MAX_SESSIONS,
+    MULTI_PAPER_CONTEXT_BUDGET,
+    MULTI_PAPER_PRESETS,
+    sanitizeMultiPaperRef,
+    upsertPersistedMultiSession,
+    deletePersistedMultiSession,
+    buildMultiPaperContext,
+    buildMultiPaperReviewNoteHtml,
+    buildMultiPaperPlainMarkdown,
   };
 
   if (typeof module !== "undefined" && module.exports) {

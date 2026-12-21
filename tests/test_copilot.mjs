@@ -858,3 +858,90 @@ test("v0.4.1 AI Outline repairs unescaped JSON LaTeX backslashes and converts ba
   });
   assert.ok(noteHtml.includes('<span class="math">$C_{\\max} = \\max\\{C_{Oij}\\}$</span>'));
 });
+
+
+test("v0.5.0 buildMultiPaperContext packs up to 15 papers within strict backend 32K/2K/300 limits and prioritizes cached AI Outline", () => {
+  const papers = Array.from({ length: 18 }, (_, i) => ({
+    canonicalKey: i === 1 ? "1:P0" : `1:P${i}`, // duplicate test on i=1
+    itemKey: `KEY${i}`,
+    libraryID: 1,
+    itemID: 100 + i,
+    title: `Paper Number ${i} on Multi-Objective Optimization and Deep Learning Architecture`,
+    shortLabel: `Author${i} 等, ${2020 + (i % 6)}`,
+    authors: `Author${i}, CoAuthor${i}`,
+    year: String(2020 + (i % 6)),
+    venue: "IEEE Trans",
+    abstractText: `Abstract of paper ${i}. `.repeat(30),
+    outline: i === 0 ? {
+      oneLiner: "核心提出离散 Jaya 混合搜索框架。",
+      sections: [{ level: 1, title: "1. 引言", page: 1, paragraphs: [{ text: "介绍多关键路径瓶颈。", page: 1 }] }],
+    } : null,
+    fulltext: `--- [第 1 页] ---\nBody content of paper ${i} `.repeat(350),
+  }));
+
+  const packed = copilot.buildMultiPaperContext(papers);
+  assert.equal(packed.papers.length, 15); // deduplicated + capped at 15
+  assert.ok(packed.title.length <= 300);
+  assert.ok(packed.metadata.length <= 2000);
+  assert.ok(packed.contextText.length <= 32000);
+  assert.ok(packed.contextText.includes("[文献1]"));
+  assert.ok(packed.contextText.includes("[文献15]"));
+  assert.ok(packed.contextText.includes("【AI 结构化大纲】"));
+  assert.ok(packed.contextText.includes("核心提出离散 Jaya 混合搜索框架"));
+});
+
+test("v0.5.0 cross-paper citations [文献N P#], review Note HTML (with zotero://select links), and multiSessions persistence", () => {
+  const toks = copilot.tokenizeInlineMarkdown("相较于 [文献1]，方法 [文献2 P5] 在指标 $R^2$ 上更高 [文献3 第7页]。");
+  const pcites = toks.filter((t) => t.type === "paper_cite");
+  assert.equal(pcites.length, 3);
+  assert.deepEqual({ i: pcites[0].paperIndex, p: pcites[0].page }, { i: 1, p: 0 });
+  assert.deepEqual({ i: pcites[1].paperIndex, p: pcites[1].page }, { i: 2, p: 5 });
+  assert.deepEqual({ i: pcites[2].paperIndex, p: pcites[2].page }, { i: 3, p: 7 });
+
+  const samplePapers = [
+    { canonicalKey: "1:A1", itemKey: "ITEMA1", title: "Paper Alpha", shortLabel: "Fan 等, 2021", year: "2021" },
+    { canonicalKey: "1:B2", itemKey: "ITEMB2", title: "Paper Beta", shortLabel: "Ruland 等, 2022", year: "2022" },
+  ];
+  const sampleTurns = [
+    { role: "user", content: "生成对比综述表" },
+    { role: "assistant", content: "| 文献 | 核心指标 |\n| --- | --- |\n| [文献1] | $C_{\\max}$ |\n| [文献2 P3] | $R^2=0.94$ |" },
+  ];
+
+  const html = copilot.buildMultiPaperReviewNoteHtml({
+    title: "调度与超声综述",
+    papers: samplePapers,
+    turns: sampleTurns,
+  });
+  assert.ok(html.includes('href="zotero://select/library/items/ITEMA1"'));
+  assert.ok(html.includes('href="zotero://select/library/items/ITEMB2"'));
+  assert.ok(html.includes("<table"));
+  assert.ok(html.includes('<span class="math">$C_{\\max}$</span>'));
+
+  const md = copilot.buildMultiPaperPlainMarkdown({
+    title: "调度与超声综述",
+    papers: samplePapers,
+    turns: sampleTurns,
+  });
+  assert.ok(md.includes("- [文献1] Paper Alpha (2021)"));
+  assert.ok(md.includes("| [文献2 P3] | $R^2=0.94$ |"));
+
+  // Persist multiSessions alongside single-paper history without losing papers
+  let store = copilot.upsertPersistedPaperHistory(null, "1:A1", {
+    title: "Paper Alpha",
+    turns: [{ role: "user", content: "q" }, { role: "assistant", content: "a" }],
+  });
+  store = copilot.upsertPersistedMultiSession(store, "ms-1", {
+    title: "调度与超声综述",
+    papers: samplePapers,
+    turns: sampleTurns,
+  });
+  const reloaded = copilot.parsePersistedHistoryStore(copilot.serializePersistedHistoryStore(store));
+  assert.ok(reloaded.papers["1:A1"]);
+  assert.ok(reloaded.multiSessions["ms-1"]);
+  assert.equal(reloaded.multiSessions["ms-1"].papers.length, 2);
+  assert.equal(reloaded.multiSessions["ms-1"].turns.length, 2);
+
+  const afterDel = copilot.deletePersistedMultiSession(reloaded, "ms-1");
+  assert.equal(afterDel.multiSessions?.["ms-1"], undefined);
+  assert.ok(afterDel.papers["1:A1"]);
+});
