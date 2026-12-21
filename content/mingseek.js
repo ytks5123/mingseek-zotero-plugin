@@ -10,7 +10,7 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.3.6-v1";
+  const COPILOT_CSS_VERSION = "0.3.7-v1";
   const IMG_HOVER_POP_ID = "mingseek-img-hover-pop";
   const IMG_LIGHTBOX_ID = "mingseek-img-lightbox";
   const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
@@ -412,6 +412,108 @@
         background: rgba(128, 128, 128, 0.13);
       }
       .ms-cp-root .ms-cp-msg-body pre code { padding: 0; background: transparent; }
+      .ms-cp-root .ms-cp-table-wrap {
+        width: 100%;
+        max-width: 100%;
+        overflow-x: auto;
+        margin: 8px 0;
+        border: 1px solid rgba(128, 128, 128, 0.24);
+        border-radius: 8px;
+        background: var(--material-background, #ffffff);
+      }
+      .ms-cp-root table.ms-cp-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        line-height: 1.5;
+        text-align: left;
+      }
+      .ms-cp-root table.ms-cp-table th,
+      .ms-cp-root table.ms-cp-table td {
+        padding: 6px 8px;
+        border-bottom: 1px solid rgba(128, 128, 128, 0.18);
+        border-right: 1px solid rgba(128, 128, 128, 0.14);
+        vertical-align: top;
+        word-break: break-word;
+      }
+      .ms-cp-root table.ms-cp-table th:last-child,
+      .ms-cp-root table.ms-cp-table td:last-child {
+        border-right: none;
+      }
+      .ms-cp-root table.ms-cp-table tbody tr:last-child td {
+        border-bottom: none;
+      }
+      .ms-cp-root table.ms-cp-table thead th {
+        background: rgba(37, 99, 235, 0.06);
+        font-weight: 600;
+        color: var(--fill-primary, #111827);
+        white-space: nowrap;
+      }
+      .ms-cp-root table.ms-cp-table tbody tr:nth-child(even) td {
+        background: rgba(128, 128, 128, 0.03);
+      }
+      .ms-cp-root .ms-cp-think {
+        margin: 2px 0 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ms-cp-root button.ms-cp-think-head {
+        appearance: none;
+        -moz-appearance: none;
+        align-self: flex-start;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        border: 1px solid rgba(128, 128, 128, 0.22);
+        background: rgba(128, 128, 128, 0.07);
+        color: var(--fill-secondary, #4b5563);
+        font-size: 11.5px;
+        font-weight: 500;
+        line-height: 1.4;
+        cursor: pointer;
+        transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+      }
+      .ms-cp-root button.ms-cp-think-head:hover {
+        background: rgba(37, 99, 235, 0.09);
+        border-color: rgba(37, 99, 235, 0.30);
+        color: #1d4ed8;
+      }
+      .ms-cp-root .ms-cp-think-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: #9ca3af;
+        flex: 0 0 6px;
+      }
+      .ms-cp-root .ms-cp-think-dot.is-live {
+        background: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+      }
+      .ms-cp-root .ms-cp-think-chev {
+        font-size: 10px;
+        opacity: 0.78;
+      }
+      .ms-cp-root .ms-cp-think-body {
+        display: none;
+        margin-left: 4px;
+        padding: 6px 10px;
+        border-left: 2px solid rgba(37, 99, 235, 0.35);
+        background: rgba(128, 128, 128, 0.05);
+        border-radius: 0 6px 6px 0;
+        font-size: 11.5px;
+        line-height: 1.55;
+        color: var(--fill-secondary, #6b7280);
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 220px;
+        overflow-y: auto;
+      }
+      .ms-cp-root .ms-cp-think.is-open .ms-cp-think-body {
+        display: block;
+      }
       .ms-cp-root .ms-cp-cite {
         display: inline-block;
         padding: 0 5px !important;
@@ -1353,6 +1455,27 @@
         .ms-cp-root .ms-cp-msg-body pre {
           background: rgba(0, 0, 0, 0.32);
         }
+        .ms-cp-root .ms-cp-table-wrap {
+          background: #171c26;
+          border-color: rgba(255, 255, 255, 0.14);
+        }
+        .ms-cp-root table.ms-cp-table thead th {
+          background: rgba(59, 130, 246, 0.16);
+          color: #f3f4f6;
+        }
+        .ms-cp-root table.ms-cp-table tbody tr:nth-child(even) td {
+          background: rgba(255, 255, 255, 0.03);
+        }
+        .ms-cp-root button.ms-cp-think-head {
+          background: rgba(255, 255, 255, 0.07);
+          border-color: rgba(255, 255, 255, 0.14);
+          color: #cbd5e1;
+        }
+        .ms-cp-root .ms-cp-think-body {
+          background: rgba(255, 255, 255, 0.04);
+          border-left-color: rgba(96, 165, 250, 0.45);
+          color: #9ca3af;
+        }
         .ms-cp-root .ms-cp-img-title,
         .ms-cp-root .ms-cp-user-img-tag,
         .ms-cp-root .ms-cp-ctx-tag {
@@ -1717,6 +1840,34 @@
           list.appendChild(li);
         }
         container.appendChild(list);
+      } else if (blk.type === "table") {
+        const wrap = createHtmlEl(doc, "div", "ms-cp-table-wrap");
+        const tbl = createHtmlEl(doc, "table", "ms-cp-table");
+        const aligns = Array.isArray(blk.alignments) ? blk.alignments : [];
+        const thead = createHtmlEl(doc, "thead");
+        const headTr = createHtmlEl(doc, "tr");
+        for (let ci = 0; ci < (blk.headers || []).length; ci += 1) {
+          const th = createHtmlEl(doc, "th");
+          if (aligns[ci] && aligns[ci] !== "left") th.style.textAlign = aligns[ci];
+          appendInlineMarkdownNodes(doc, th, blk.headers[ci] || "", copilotMod, onCiteClick);
+          headTr.appendChild(th);
+        }
+        thead.appendChild(headTr);
+        tbl.appendChild(thead);
+        const tbody = createHtmlEl(doc, "tbody");
+        for (const row of blk.rows || []) {
+          const tr = createHtmlEl(doc, "tr");
+          for (let ci = 0; ci < row.length; ci += 1) {
+            const td = createHtmlEl(doc, "td");
+            if (aligns[ci] && aligns[ci] !== "left") td.style.textAlign = aligns[ci];
+            appendInlineMarkdownNodes(doc, td, row[ci] || "", copilotMod, onCiteClick);
+            tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+        }
+        tbl.appendChild(tbody);
+        wrap.appendChild(tbl);
+        container.appendChild(wrap);
       } else {
         const p = createHtmlEl(doc, "p");
         appendInlineMarkdownNodes(doc, p, blk.text, copilotMod, onCiteClick);
@@ -5108,13 +5259,44 @@
           }
           aEl.appendChild(head);
 
-          const bodyEl = createHtmlEl(doc, "div", "ms-cp-msg-body");
-          renderMarkdownToElement(doc, bodyEl, turn.content || (turn.pending ? "思考中…" : ""), copilotMod, {
-            onCiteClick: (pageNum) => {
-              void this.navigateToPaperPage(canonicalItem, pageNum, hostWin);
-            },
-          });
-          aEl.appendChild(bodyEl);
+          if (turn.reasoning) {
+            const isThinkingLive = Boolean(turn.pending && !turn.content);
+            const isOpen = Boolean(turn.reasoningOpen);
+            const thinkBox = createHtmlEl(doc, "div", isOpen ? "ms-cp-think is-open" : "ms-cp-think");
+            const thinkHead = createHtmlEl(doc, "button", "ms-cp-think-head");
+            thinkHead.type = "button";
+            thinkHead.appendChild(createHtmlEl(doc, "span", isThinkingLive ? "ms-cp-think-dot is-live" : "ms-cp-think-dot"));
+            const secVal = turn.reasoningDurationMs > 0 ? Math.max(0.1, turn.reasoningDurationMs / 1000).toFixed(1) : "";
+            const headLabel = isThinkingLive
+              ? (secVal ? `深度思考中… ${secVal}s` : "深度思考中…")
+              : (secVal ? `已深度思考 ${secVal}s` : "已深度思考");
+            thinkHead.appendChild(createHtmlEl(doc, "span", "", headLabel));
+            const chevEl = createHtmlEl(doc, "span", "ms-cp-think-chev", isOpen ? "▾" : "▸");
+            thinkHead.appendChild(chevEl);
+            const thinkBody = createHtmlEl(doc, "div", "ms-cp-think-body", turn.reasoning);
+            thinkHead.addEventListener("click", () => {
+              turn.reasoningOpen = !turn.reasoningOpen;
+              turn.reasoningUserToggled = true;
+              thinkBox.className = turn.reasoningOpen ? "ms-cp-think is-open" : "ms-cp-think";
+              chevEl.textContent = turn.reasoningOpen ? "▾" : "▸";
+            });
+            thinkBox.appendChild(thinkHead);
+            thinkBox.appendChild(thinkBody);
+            aEl.appendChild(thinkBox);
+            if (isThinkingLive && isOpen) {
+              try { thinkBody.scrollTop = thinkBody.scrollHeight; } catch {}
+            }
+          }
+
+          if (turn.content || !turn.reasoning) {
+            const bodyEl = createHtmlEl(doc, "div", "ms-cp-msg-body");
+            renderMarkdownToElement(doc, bodyEl, turn.content || (turn.pending ? "思考中…" : ""), copilotMod, {
+              onCiteClick: (pageNum) => {
+                void this.navigateToPaperPage(canonicalItem, pageNum, hostWin);
+              },
+            });
+            aEl.appendChild(bodyEl);
+          }
 
           if (!turn.pending && turn.content) {
             const actions = createHtmlEl(doc, "div", "ms-cp-msg-actions");
@@ -5722,6 +5904,11 @@
         const assistantTurn = {
           role: "assistant",
           content: "",
+          reasoning: "",
+          reasoningStartedAt: 0,
+          reasoningDurationMs: 0,
+          reasoningOpen: true,
+          reasoningUserToggled: false,
           pending: true,
           selectedText: usedSelection,
           anchorSnippet,
@@ -5767,10 +5954,27 @@
                 this._notifyPanesForCanonicalKey(canonicalKey);
               }
             },
+            onReasoning: (_piece, fullReasoning) => {
+              const now = Date.now();
+              if (!assistantTurn.reasoningStartedAt) assistantTurn.reasoningStartedAt = now;
+              assistantTurn.reasoning = fullReasoning;
+              assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
+              if (now - lastRenderAt >= 80) {
+                lastRenderAt = now;
+                this._notifyPanesForCanonicalKey(canonicalKey, { messagesOnly: true });
+              }
+            },
             onDelta: (_piece, fullText) => {
+              const firstAnswerChunk = !assistantTurn.content;
               assistantTurn.content = fullText;
               const now = Date.now();
-              if (now - lastRenderAt >= 65) {
+              if (firstAnswerChunk && assistantTurn.reasoningStartedAt) {
+                assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
+                if (!assistantTurn.reasoningUserToggled) {
+                  assistantTurn.reasoningOpen = false;
+                }
+              }
+              if (firstAnswerChunk || now - lastRenderAt >= 65) {
                 lastRenderAt = now;
                 this._notifyPanesForCanonicalKey(canonicalKey, { messagesOnly: true });
               }
@@ -5778,6 +5982,12 @@
           });
 
           assistantTurn.content = result.text || assistantTurn.content || "（模型未返回内容）";
+          if (result.reasoning && !assistantTurn.reasoning) {
+            assistantTurn.reasoning = result.reasoning;
+          }
+          if (assistantTurn.reasoning && !assistantTurn.reasoningUserToggled) {
+            assistantTurn.reasoningOpen = false;
+          }
           assistantTurn.pending = false;
           assistantTurn.channel = result.channel || assistantTurn.channel;
           if (result.doneEvent) {

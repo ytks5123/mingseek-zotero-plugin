@@ -559,3 +559,52 @@ test("buildActivePageHint and appendActivePageHintToQuestion attach non-intrusiv
   const hugeQ = "x".repeat(3960);
   assert.equal(copilot.appendActivePageHintToQuestion(hugeQ, { pageNumber: 4, pagesCount: 14 }), hugeQ);
 });
+
+test("GFM Markdown tables parse accurately with citations, math pipes, and render cleanly to Zotero Note HTML", () => {
+  const md = [
+    "### 六、相对前人的创新点",
+    "| 维度 | 前人工作 | 本文创新 |",
+    "|---|:---:|---:|",
+    "| **MCP 问题** | 未讨论多条关键路径 [P2|n000012] [P3|n000025] | 提出**三种处理方法** [P2|n000018] |",
+    "| **概率公式** | 使用 `a|b` 条件与 $P(A|B) = |x|$ | 改进变异概率 $P_m$ 与转义 \\| 符号 |",
+  ].join("\n");
+
+  const blocks = copilot.parseMarkdownBlocks(md);
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[0].type, "heading");
+  assert.equal(blocks[1].type, "table");
+  assert.deepEqual(blocks[1].headers, ["维度", "前人工作", "本文创新"]);
+  assert.deepEqual(blocks[1].alignments, ["left", "center", "right"]);
+  assert.equal(blocks[1].rows.length, 2);
+  assert.equal(blocks[1].rows[0][0], "**MCP 问题**");
+  assert.match(blocks[1].rows[0][1], /\[P2\|n000012\]/);
+  assert.equal(blocks[1].rows[0][2], "提出**三种处理方法** [P2|n000018]");
+  assert.equal(blocks[1].rows[1][1], "使用 `a|b` 条件与 $P(A|B) = |x|$");
+  assert.equal(blocks[1].rows[1][2], "改进变异概率 $P_m$ 与转义 | 符号");
+
+  const html = copilot.renderMarkdownToHtml(md);
+  assert.match(html, /<table /);
+  assert.match(html, /<th [^>]*text-align:center[^>]*>前人工作<\/th>/);
+  assert.match(html, /<td [^>]*text-align:right[^>]*>.*\[第2页\].*<\/td>/);
+  assert.match(html, /<span class="math">\$P\(A\|B\) = \|x\|\$<\/span>/);
+});
+
+test("parseSseStream separates reasoning events from final answer delta cleanly", async () => {
+  const payload = [
+    'data: {"type":"reasoning","text":"先核对第2页表格数据"}',
+    'data: {"type":"reasoning","text":"，确认提升比例。"}',
+    'data: {"type":"delta","text":"| 方法 | 提升 |\\n|---|---|\\n| 本文 | 18% |"}',
+    'data: {"type":"done","model":"deepseek-flash","reasoning_tokens":32}',
+  ].join("\n\n") + "\n\n";
+
+  const chunks = [];
+  const fakeResp = { text: async () => payload };
+  const res = await copilot.parseSseStream(fakeResp, {
+    onReasoning: (piece) => chunks.push(piece),
+  });
+  assert.equal(chunks.join(""), "先核对第2页表格数据，确认提升比例。");
+  assert.equal(res.reasoning, "先核对第2页表格数据，确认提升比例。");
+  assert.ok(res.text.startsWith("| 方法 | 提升 |"));
+  assert.ok(!res.text.includes("先核对第2页"));
+  assert.equal(res.doneEvent.reasoning_tokens, 32);
+});

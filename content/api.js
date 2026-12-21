@@ -367,7 +367,7 @@
       return this.requestJson("/v1/copilot/quota");
     }
 
-    async _postSse(path, payload, { signal = undefined, onDelta = null, onDone = null, onError = null } = {}) {
+    async _postSse(path, payload, { signal = undefined, onDelta = null, onReasoning = null, onDone = null, onError = null } = {}) {
       const copilotHelper = this._resolveCopilotHelper();
       const resp = await this.fetchImpl(`${this.serverUrl}${path}`, {
         method: "POST",
@@ -395,6 +395,7 @@
       }
       return copilotHelper.parseSseStream(resp, {
         onDelta,
+        onReasoning,
         onDone,
         onError,
         TextDecoderCtor: this.TextDecoderCtor,
@@ -403,7 +404,7 @@
 
     async streamJobCopilotChat(
       jobId,
-      { question, selectedText = "", imageDataUrl = "", blockId = null, history = [], signal = undefined, onDelta = null, onDone = null } = {}
+      { question, selectedText = "", imageDataUrl = "", blockId = null, history = [], signal = undefined, onDelta = null, onReasoning = null, onDone = null } = {}
     ) {
       const body = {
         question: String(question || "").trim(),
@@ -414,7 +415,7 @@
       if (cleanSel) body.selected_text = cleanSel.slice(0, 4000);
       const cleanImg = String(imageDataUrl || "").trim();
       if (cleanImg) body.image_data_url = cleanImg;
-      return this._postSse(`/v1/jobs/${jobId}/copilot/chat`, body, { signal, onDelta, onDone });
+      return this._postSse(`/v1/jobs/${jobId}/copilot/chat`, body, { signal, onDelta, onReasoning, onDone });
     }
 
     async streamTextCopilotChat({
@@ -428,6 +429,7 @@
       sourceApp = "zotero",
       signal = undefined,
       onDelta = null,
+      onReasoning = null,
       onDone = null,
     } = {}) {
       const body = {
@@ -441,7 +443,7 @@
       };
       const cleanImg = String(imageDataUrl || "").trim();
       if (cleanImg) body.image_data_url = cleanImg;
-      return this._postSse("/v1/copilot/text-chat", body, { signal, onDelta, onDone });
+      return this._postSse("/v1/copilot/text-chat", body, { signal, onDelta, onReasoning, onDone });
     }
 
     async streamDualChannelCopilotChat({
@@ -455,6 +457,7 @@
       history = [],
       signal = undefined,
       onDelta = null,
+      onReasoning = null,
       onDone = null,
       onFallbackToText = null,
     } = {}) {
@@ -468,6 +471,10 @@
             imageDataUrl,
             history,
             signal,
+            onReasoning: (piece, full) => {
+              emittedDelta = true;
+              if (typeof onReasoning === "function") onReasoning(piece, full);
+            },
             onDelta: (piece, full) => {
               emittedDelta = true;
               if (typeof onDelta === "function") onDelta(piece, full);
@@ -495,6 +502,7 @@
               history,
               signal,
               onDelta,
+              onReasoning,
               onDone,
             });
             return { ...fallbackRes, channel: "text", fellBackFromJob: true };
@@ -512,6 +520,7 @@
         history,
         signal,
         onDelta,
+        onReasoning,
         onDone,
       });
       return { ...res, channel: "text", fellBackFromJob: false };

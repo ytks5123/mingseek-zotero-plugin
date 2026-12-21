@@ -229,13 +229,22 @@
     }
   }
 
-  async function parseSseStream(response, { onDelta = null, onDone = null, onError = null, TextDecoderCtor = null } = {}) {
+  async function parseSseStream(response, { onDelta = null, onReasoning = null, onDone = null, onError = null, TextDecoderCtor = null } = {}) {
     let fullText = "";
+    let reasoningText = "";
     let doneEvent = null;
     let streamError = null;
 
     const handleEvent = (ev) => {
       if (!ev || typeof ev !== "object") return;
+      if (ev.type === "reasoning") {
+        const piece = typeof ev.text === "string" ? ev.text : "";
+        if (piece) {
+          reasoningText += piece;
+          if (typeof onReasoning === "function") onReasoning(piece, reasoningText);
+        }
+        return;
+      }
       if (ev.type === "delta") {
         const piece = typeof ev.text === "string" ? ev.text : "";
         if (piece) {
@@ -313,7 +322,7 @@
     if (streamError) {
       throw streamError;
     }
-    return { text: fullText, doneEvent };
+    return { text: fullText, reasoning: reasoningText, doneEvent };
   }
 
   function parseCitationPage(citeText) {
@@ -1348,6 +1357,109 @@
     return full.length > limit ? `${full.slice(0, limit - 1).trimEnd()}…` : full;
   }
 
+  function splitMarkdownTableRow(line) {
+    let s = String(line == null ? "" : line).trim();
+    if (!s) return [];
+    if (s.startsWith("|")) s = s.slice(1);
+    if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+
+    const cells = [];
+    let cur = "";
+    let inCode = false;
+    let inDollarMath = false;
+    let inParenMath = false;
+
+    for (let i = 0; i < s.length; i += 1) {
+      const ch = s[i];
+      // Escaped pipe \|
+      if (ch === "\\" && i + 1 < s.length && s[i + 1] === "|") {
+        cur += "|";
+        i += 1;
+        continue;
+      }
+      // Protect citation brackets like [P2|n000042] from splitting on internal pipe
+      if (!inCode && !inDollarMath && !inParenMath && ch === "[") {
+        const citeMatch = s.slice(i).match(/^\[P\d+\|[A-Za-z0-9_-]+\]/);
+        if (citeMatch) {
+          cur += citeMatch[0];
+          i += citeMatch[0].length - 1;
+          continue;
+        }
+      }
+      // Inline code span `...`
+      if (!inDollarMath && !inParenMath && ch === "`") {
+        if (!inCode) {
+          if (s.indexOf("`", i + 1) !== -1) inCode = true;
+        } else {
+          inCode = false;
+        }
+        cur += ch;
+        continue;
+      }
+      // Inline math \(...\)
+      if (!inCode && !inDollarMath && ch === "\\" && i + 1 < s.length) {
+        if (!inParenMath && s[i + 1] === "(" && s.indexOf("\\)", i + 2) !== -1) {
+          inParenMath = true;
+          cur += "\\(";
+          i += 1;
+          continue;
+        }
+        if (inParenMath && s[i + 1] === ")") {
+          inParenMath = false;
+          cur += "\\)";
+          i += 1;
+          continue;
+        }
+      }
+      // Inline math $...$ (or $$...$$)
+      if (!inCode && !inParenMath && ch === "$" && (i === 0 || s[i - 1] !== "\\")) {
+        if (!inDollarMath) {
+          if (s.indexOf("$", i + 1) !== -1) inDollarMath = true;
+        } else {
+          inDollarMath = false;
+        }
+        cur += ch;
+        continue;
+      }
+      if (ch === "|" && !inCode && !inDollarMath && !inParenMath) {
+        cells.push(cur.trim());
+        cur = "";
+        continue;
+      }
+      cur += ch;
+    }
+    cells.push(cur.trim());
+    return cells;
+  }
+
+  function parseMarkdownTableSeparator(line) {
+    const trimmed = String(line == null ? "" : line).trim();
+    if (!trimmed || !trimmed.includes("|")) return null;
+    const cells = splitMarkdownTableRow(trimmed);
+    if (!cells.length) return null;
+    if (cells.length === 1 && !(trimmed.startsWith("|") && trimmed.endsWith("|"))) return null;
+    const aligns = [];
+    for (const c of cells) {
+      if (!/^:?-{2,}:?$/.test(c)) return null;
+      if (c.startsWith(":") && c.endsWith(":")) aligns.push("center");
+      else if (c.endsWith(":")) aligns.push("right");
+      else aligns.push("left");
+    }
+    return aligns;
+  }
+
+  function isMarkdownTableStart(lines, idx) {
+    if (idx + 1 >= lines.length) return null;
+    const headLine = String(lines[idx] || "").trim();
+    if (!headLine || !headLine.includes("|")) return null;
+    const aligns = parseMarkdownTableSeparator(lines[idx + 1]);
+    if (!aligns) return null;
+    const headers = splitMarkdownTableRow(headLine);
+    if (!headers.length) return null;
+    if (headers.length === 1 && !(headLine.startsWith("|") || headLine.endsWith("|"))) return null;
+    return { headers, aligns };
+  }
+
   function parseMarkdownBlocks(markdown) {
     const lines = String(markdown == null ? "" : markdown).replace(/\r\n?/g, "\n").split("\n");
     const blocks = [];
@@ -1453,6 +1565,47 @@
         continue;
       }
 
+      // GFM Markdown table
+      const tblStart = isMarkdownTableStart(lines, i);
+      if (tblStart) {
+        const colCount = Math.max(tblStart.headers.length, tblStart.aligns.length);
+        const headers = [];
+        const alignments = [];
+        for (let c = 0; c < colCount; c += 1) {
+          headers.push(tblStart.headers[c] || "");
+          alignments.push(tblStart.aligns[c] || "left");
+        }
+        i += 2;
+        const rows = [];
+        while (i < lines.length) {
+          const rTrim = lines[i].trim();
+          if (
+            !rTrim ||
+            !rTrim.includes("|") ||
+            /^```/.test(rTrim) ||
+            rTrim.startsWith("$$") ||
+            rTrim.startsWith("\\[") ||
+            /^#{1,4}\s+/.test(rTrim) ||
+            /^([-*_])\1{2,}$/.test(rTrim)
+          ) {
+            break;
+          }
+          const rawCells = splitMarkdownTableRow(rTrim);
+          const normRow = [];
+          for (let c = 0; c < colCount; c += 1) {
+            if (c === colCount - 1 && rawCells.length > colCount) {
+              normRow.push(rawCells.slice(c).join(" | "));
+            } else {
+              normRow.push(rawCells[c] || "");
+            }
+          }
+          rows.push(normRow);
+          i += 1;
+        }
+        blocks.push({ type: "table", headers, alignments, rows });
+        continue;
+      }
+
       // Paragraph
       const pLines = [];
       while (
@@ -1465,7 +1618,8 @@
         !/^#{1,4}\s+/.test(lines[i].trim()) &&
         !/^>\s?/.test(lines[i].trim()) &&
         !/^[-*•]\s+/.test(lines[i].trim()) &&
-        !/^\d+[.)]\s+/.test(lines[i].trim())
+        !/^\d+[.)]\s+/.test(lines[i].trim()) &&
+        !isMarkdownTableStart(lines, i)
       ) {
         pLines.push(lines[i]);
         i += 1;
@@ -1517,6 +1671,27 @@
         }
         if (blk.type === "ol") {
           return `<ol>${blk.items.map((it) => `<li>${renderInlineTokensToHtml(it)}</li>`).join("")}</ol>`;
+        }
+        if (blk.type === "table") {
+          const aligns = Array.isArray(blk.alignments) ? blk.alignments : [];
+          const thCells = (blk.headers || [])
+            .map((h, idx) => {
+              const al = aligns[idx] || "left";
+              return `<th style="border:1px solid #d1d5db;padding:6px 8px;background:#f3f4f6;text-align:${al};font-weight:600;">${renderInlineTokensToHtml(h)}</th>`;
+            })
+            .join("");
+          const bodyRows = (blk.rows || [])
+            .map((row) => {
+              const tds = row
+                .map((cell, idx) => {
+                  const al = aligns[idx] || "left";
+                  return `<td style="border:1px solid #d1d5db;padding:6px 8px;text-align:${al};vertical-align:top;">${renderInlineTokensToHtml(cell)}</td>`;
+                })
+                .join("");
+              return `<tr>${tds}</tr>`;
+            })
+            .join("");
+          return `<table style="border-collapse:collapse;width:100%;margin:8px 0;font-size:13px;"><thead><tr>${thCells}</tr></thead><tbody>${bodyRows}</tbody></table>`;
         }
         return `<p>${renderInlineTokensToHtml(blk.text)}</p>`;
       })
@@ -1957,6 +2132,8 @@
     projectPdfRectToPercent,
     formatSelectedSnippetsForPrompt,
     buildAnnotationComment,
+    splitMarkdownTableRow,
+    parseMarkdownTableSeparator,
     parseMarkdownBlocks,
     parseCustomPrompts,
     upsertCustomPrompt,
