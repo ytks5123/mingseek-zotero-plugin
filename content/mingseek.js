@@ -10,7 +10,7 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.3.5-v1";
+  const COPILOT_CSS_VERSION = "0.3.6-v1";
   const IMG_HOVER_POP_ID = "mingseek-img-hover-pop";
   const IMG_LIGHTBOX_ID = "mingseek-img-lightbox";
   const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
@@ -1183,36 +1183,7 @@
       .ms-cp-root button.ms-cp-quote-x:hover {
         color: #dc2626;
       }
-      /* Auto-annotate toggle pill + saved action state */
-      .ms-cp-root button.ms-cp-toggle-pill {
-        appearance: none;
-        -moz-appearance: none;
-        border: 1px solid rgba(128, 128, 128, 0.16);
-        background: rgba(128, 128, 128, 0.08);
-        color: var(--fill-secondary, #4b5563);
-        border-radius: 7px;
-        padding: 3px 7px;
-        font-size: 11px;
-        font-weight: 500;
-        line-height: 1.35;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        white-space: nowrap;
-        flex: 0 0 auto;
-        transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-      }
-      .ms-cp-root button.ms-cp-toggle-pill:hover {
-        border-color: rgba(37, 99, 235, 0.30);
-        color: #1d4ed8;
-      }
-      .ms-cp-root button.ms-cp-toggle-pill.is-on {
-        background: rgba(37, 99, 235, 0.14);
-        border-color: rgba(37, 99, 235, 0.42);
-        color: #1d4ed8;
-        font-weight: 600;
-      }
+      /* Minimal icon-only composer tool buttons (attach image / auto-annotate) */
       .ms-cp-root button.ms-cp-attach-btn {
         appearance: none;
         -moz-appearance: none;
@@ -1228,7 +1199,7 @@
         align-items: center;
         justify-content: center;
         flex: 0 0 28px;
-        transition: background 120ms ease, color 120ms ease;
+        transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
       }
       .ms-cp-root button.ms-cp-attach-btn:hover:not(:disabled) {
         background: rgba(128, 128, 128, 0.14);
@@ -1237,6 +1208,7 @@
       .ms-cp-root button.ms-cp-attach-btn.is-on {
         background: rgba(37, 99, 235, 0.13);
         color: #1d4ed8;
+        box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.28);
       }
       .ms-cp-root button.ms-cp-attach-btn:disabled {
         opacity: 0.40;
@@ -1366,10 +1338,10 @@
           background: rgba(59, 130, 246, 0.18);
           color: #93c5fd;
         }
-        .ms-cp-root button.ms-cp-toggle-pill.is-on,
         .ms-cp-root button.ms-cp-attach-btn.is-on {
           background: rgba(59, 130, 246, 0.22);
           color: #93c5fd;
+          box-shadow: inset 0 0 0 1px rgba(147, 197, 253, 0.34);
         }
         .ms-cp-root button.ms-cp-act-btn.is-done {
           color: #6ee7b7;
@@ -4950,14 +4922,14 @@
         { d: "M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6" },
       ], 12));
       translateBtn.appendChild(createHtmlEl(doc, "span", "", "精翻"));
-      const autoAnnotateBtn = createHtmlEl(doc, "button", "ms-cp-toggle-pill");
+      const autoAnnotateBtn = createHtmlEl(doc, "button", "ms-cp-attach-btn");
       autoAnnotateBtn.type = "button";
-      autoAnnotateBtn.title = "开启后，划词 AI 回答完成后自动高亮并写入 PDF 原文批注";
+      autoAnnotateBtn.title = "自动留痕（未开启）：点击开启后，划词 AI 回答自动高亮并写入 PDF 批注";
+      autoAnnotateBtn.setAttribute("aria-label", "自动留痕");
+      autoAnnotateBtn.setAttribute("aria-pressed", "false");
       autoAnnotateBtn.appendChild(createSvgIcon(doc, [
         { d: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" },
-      ], 11));
-      const autoAnnotateLbl = createHtmlEl(doc, "span", "", "自动留痕");
-      autoAnnotateBtn.appendChild(autoAnnotateLbl);
+      ], 16, { strokeWidth: 1.9 }));
       autoAnnotateBtn.addEventListener("click", () => {
         const next = !this._getAutoAnnotatePref();
         this._setAutoAnnotatePref(next);
@@ -5310,10 +5282,14 @@
         }
         renderBanner();
 
-        // Sync auto-annotate toggle & capture page button + image preview bar
+        // Sync icon-only auto-annotate toggle & attach image button + thumbnail tray
         const autoOn = this._getAutoAnnotatePref();
-        autoAnnotateBtn.className = autoOn ? "ms-cp-toggle-pill is-on" : "ms-cp-toggle-pill";
-        autoAnnotateLbl.textContent = autoOn ? "自动留痕 ✓" : "自动留痕";
+        autoAnnotateBtn.className = autoOn ? "ms-cp-attach-btn is-on" : "ms-cp-attach-btn";
+        autoAnnotateBtn.title = autoOn
+          ? "自动留痕（已开启）：划词 AI 回答完成后自动高亮并写入 PDF 批注，点击关闭"
+          : "自动留痕（未开启）：点击开启后，划词 AI 回答自动高亮并写入 PDF 批注";
+        autoAnnotateBtn.setAttribute("aria-label", autoOn ? "自动留痕（已开启）" : "自动留痕（未开启）");
+        autoAnnotateBtn.setAttribute("aria-pressed", autoOn ? "true" : "false");
 
         const imgAtt = session.attachedImage;
         uploadImgBtn.disabled = session.streaming;
