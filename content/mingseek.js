@@ -10,9 +10,9 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.4.0-v1";
+  const COPILOT_CSS_VERSION = "0.4.1-v1";
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
-  const LEFT_OUTLINE_CSS_VERSION = "0.4.0-lo-v1";
+  const LEFT_OUTLINE_CSS_VERSION = "0.4.1-lo-v1";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
   const IMG_HOVER_POP_ID = "mingseek-img-hover-pop";
   const IMG_LIGHTBOX_ID = "mingseek-img-lightbox";
@@ -537,6 +537,20 @@
         padding: 0 3px;
         border-radius: 3px;
         background: rgba(128, 128, 128, 0.12);
+      }
+      #mingseek-lo-pane .ms-cp-math-inline {
+        display: inline;
+        vertical-align: baseline;
+      }
+      #mingseek-lo-pane .ms-cp-math-inline math {
+        font-size: 1.03em;
+      }
+      #mingseek-lo-pane .ms-cp-math-block {
+        display: block;
+        overflow-x: auto;
+        margin: 4px 0;
+        padding: 4px 6px;
+        text-align: center;
       }
 
       #mingseek-lo-pane .ms-lo-empty {
@@ -6202,9 +6216,9 @@
           }
           if (!(ctxInfo && ctxInfo.jobId) && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages.length && copilotMod && typeof copilotMod.slicePagesText === "function") {
             const sliced = copilotMod.slicePagesText(ctxInfo.pages, {
-              scope: "range",
-              startPage: cleanRange.start,
-              endPage: cleanRange.end,
+              scopeMode: "range",
+              rangeStart: cleanRange.start,
+              rangeEnd: cleanRange.end,
             });
             if (sliced && sliced.text) effectiveContextText = sliced.text;
           }
@@ -6907,7 +6921,8 @@
           nEl.appendChild(hRow);
           const pWrap = createHtmlEl(rDoc, "div", "ms-lo-paras");
           const pDiv = createHtmlEl(rDoc, "div", "ms-lo-para");
-          appendInlineMarkdownNodes(rDoc, pDiv, outline.oneLiner, copilotMod, (pNum) => jumpToPage(pNum, oneId));
+          const normOne = copilotMod && typeof copilotMod.normalizeBareMathInText === "function" ? copilotMod.normalizeBareMathInText(outline.oneLiner) : outline.oneLiner;
+          appendInlineMarkdownNodes(rDoc, pDiv, normOne, copilotMod, (pNum) => jumpToPage(pNum, oneId));
           pWrap.appendChild(pDiv);
           nEl.appendChild(pWrap);
           tree.appendChild(nEl);
@@ -6950,7 +6965,9 @@
           }
           headEl.appendChild(chevBtn);
 
-          const titleBtn = createHtmlEl(rDoc, "button", isAct ? "ms-lo-title is-active" : "ms-lo-title", sec.title);
+          const titleBtn = createHtmlEl(rDoc, "button", isAct ? "ms-lo-title is-active" : "ms-lo-title");
+          const normTitle = copilotMod && typeof copilotMod.normalizeBareMathInText === "function" ? copilotMod.normalizeBareMathInText(sec.title) : sec.title;
+          appendInlineMarkdownNodes(rDoc, titleBtn, normTitle, copilotMod, null);
           titleBtn.type = "button";
           titleBtn.title = sec.page > 0 ? `点击跳转到第 ${sec.page} 页` : sec.title;
           titleBtn.addEventListener("click", () => {
@@ -6993,7 +7010,8 @@
               if (targetPage > 0) {
                 pDiv.title = `点击跳至第 ${targetPage} 页`;
               }
-              appendInlineMarkdownNodes(rDoc, pDiv, para.text, copilotMod, (pNum) => jumpToPage(pNum, sec.id));
+              const normPara = copilotMod && typeof copilotMod.normalizeBareMathInText === "function" ? copilotMod.normalizeBareMathInText(para.text) : para.text;
+              appendInlineMarkdownNodes(rDoc, pDiv, normPara, copilotMod, (pNum) => jumpToPage(pNum, sec.id));
               pDiv.addEventListener("click", (ev) => {
                 if (ev.target && ev.target.closest && ev.target.closest("button")) return;
                 if (targetPage > 0) jumpToPage(targetPage, sec.id);
@@ -8047,7 +8065,8 @@
                 for (const para of paras) {
                   const sDiv = createHtmlEl(doc, "div");
                   sDiv.style.marginBottom = "4px";
-                  appendInlineMarkdownNodes(doc, sDiv, para.text, copilotMod, (pNum) => {
+                  const normPara = copilotMod && typeof copilotMod.normalizeBareMathInText === "function" ? copilotMod.normalizeBareMathInText(para.text) : para.text;
+                  appendInlineMarkdownNodes(doc, sDiv, normPara, copilotMod, (pNum) => {
                     void this.navigateToPaperPage(canonicalItem, pNum, hostWin);
                   });
                   bEl.appendChild(sDiv);

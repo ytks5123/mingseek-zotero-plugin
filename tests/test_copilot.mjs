@@ -810,3 +810,51 @@ test("v0.4.0 AI Outline settings normalization, paragraph-level JSON parsing, de
   assert.ok(noteHtml.includes("介绍了标准化定量超声成像"));
   assert.ok(noteHtml.includes('<span class="math">$R^2=0.96$</span>'));
 });
+
+
+test("v0.4.1 AI Outline repairs unescaped JSON LaTeX backslashes and converts bare formulas cleanly without false positives", () => {
+  // 1) Raw LLM JSON with unescaped \max, \{, \}, \frac, \text, \beta
+  const rawJson = '```json\n{"oneLiner":"最小化 $C_{\\max} = \\max\\{C_{O_{ij}}\\}$","sections":[{"level":1,"title":"1. 模型","page":1,"paragraphs":[{"text":"目标函数为 $\\frac{\\beta}{\\text{total}} + \\rho_i$","page":1}]}]}\n```';
+  // Simulate LLM writing SINGLE backslashes inside JSON (would fail standard JSON.parse or corrupt \f/\t/\b/\r!)
+  const singleSlashRaw = '```json\n{"oneLiner":"最小化 $C_{\\max} = \\max\\{C_{O_{ij}}\\}$","sections":[{"level":1,"title":"1. 模型","page":1,"paragraphs":[{"text":"目标函数为 $\\frac{\\beta}{\\text{total}} + \\rho_i$","page":1}]}]}\n```'.replace(/\\\\/g, "\\");
+  const parsed = copilot.parseAiOutlineResponse(singleSlashRaw);
+  assert.ok(parsed && parsed.sections.length === 1);
+  assert.ok(parsed.oneLiner.includes("\\max"));
+  assert.ok(parsed.sections[0].paragraphs[0].text.includes("\\frac"));
+  assert.ok(parsed.sections[0].paragraphs[0].text.includes("\\text{total}"));
+  assert.ok(parsed.sections[0].paragraphs[0].text.includes("\\beta"));
+  assert.ok(parsed.sections[0].paragraphs[0].text.includes("\\rho_i"));
+  assert.ok(!parsed.sections[0].paragraphs[0].text.includes("\f"));
+  assert.ok(!parsed.sections[0].paragraphs[0].text.includes("\t"));
+
+  // 2) Exact user-reported bare formula from cached outline
+  const userCase = "目标：最小化最大完工时间Cmax = max{C_Oij}";
+  const norm = copilot.normalizeBareMathInText(userCase);
+  assert.ok(norm.includes("$C_{\\max} = \\max\\{C_{Oij}\\}$"), `Got: ${norm}`);
+  const toks = copilot.tokenizeInlineMarkdown(norm);
+  const mathTok = toks.find((t) => t.type === "math_inline");
+  assert.ok(mathTok, "Expected math_inline token");
+  const ast = copilot.parseLatexToMathAst(mathTok.latex);
+  assert.equal(ast.tag, "math");
+  assert.ok(JSON.stringify(ast).includes('"tag":"msub"'));
+
+  // 3) Standalone bare math terms
+  assert.ok(copilot.normalizeBareMathInText("复杂度 O(N^2) 与指标 R^2 = 0.94 和工序 O_{ij} 与 T_k").includes("$O(N^2)$"));
+  assert.ok(copilot.normalizeBareMathInText("指标 R^2 = 0.94").includes("$R^2 = 0.94$"));
+  assert.ok(copilot.normalizeBareMathInText("工序 O_ij 的完工时间").includes("$O_{ij}$"));
+
+  // 4) Zero false positives on snake_case identifiers, URLs, code, normal prose, existing $...$
+  const safe1 = "配置 api_token 与 snake_case_var 访问 https://example.com/a_b?x=1 （版本 v0.4.1）";
+  assert.equal(copilot.normalizeBareMathInText(safe1), safe1);
+  const safe2 = "FJSP因工序可选机器而比经典JSP更贴近现代制造，提出混合Jaya+TS算法。";
+  assert.equal(copilot.normalizeBareMathInText(safe2), safe2);
+  const safe3 = "已有公式 $C_{\\max}$ 与代码 `C_Oij` 不重复包裹";
+  assert.equal(copilot.normalizeBareMathInText(safe3), safe3);
+
+  // 5) Note HTML builder also converts bare formulas into native Zotero math tags
+  const noteHtml = copilot.buildOutlineNoteHtml({
+    title: "FJSP",
+    outline: { sections: [{ level: 1, title: "1. 引言", page: 1, paragraphs: [{ text: userCase, page: 1 }] }] },
+  });
+  assert.ok(noteHtml.includes('<span class="math">$C_{\\max} = \\max\\{C_{Oij}\\}$</span>'));
+});

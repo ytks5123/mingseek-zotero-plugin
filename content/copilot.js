@@ -2338,7 +2338,7 @@
     {
       id: "default",
       name: "默认",
-      prompt: "请按章节逐段提炼核心内容，每段总结高度凝练（40-90字），提炼主要观点、关键方法、核心指标或局限性，可采用“介绍了……”“讨论了……”“提出了……”“证实了……”等清晰学术句式，使用【中文】输出。",
+      prompt: "请按章节逐段提炼核心内容，每段总结高度凝练（40-90字），提炼主要观点、关键方法、核心指标或局限性，可采用“介绍了……”“讨论了……”“提出了……”“证实了……”等清晰学术句式；所有数学公式、变量上下标统一用标准 LaTeX 行内公式 $...$ 包裹，使用【中文】输出。",
     },
     {
       id: "deep",
@@ -2498,9 +2498,10 @@
       `3. 层级与范围：${depthRule}${rangeRule}`,
       `4. 标题规范：${titleLangRule}`,
       "5. 逐段提炼：每个章节的 paragraphs 数组包含 1-5 条按原文顺序排列的段落级摘要（信息量大且各段不重复），每条尽量标注精准 1-based 整数 page 页码" + (totalPages > 0 ? `（全文共 ${totalPages} 页）` : "") + "。",
+      "6. 公式规范：所有数学符号、变量上下标与等式必须使用标准 LaTeX 行内公式 $...$ 包裹（如 $C_{\\max} = \\max\\{C_{O_{ij}}\\}$、$R^2 = 0.94$），JSON 字符串中的反斜杠请写成双反斜杠 \\\\。",
     ];
     if (cleanTitle) {
-      lines.push(`6. 当前论文标题：《${cleanTitle}》。`);
+      lines.push(`7. 当前论文标题：《${cleanTitle}》。`);
     }
     const anchors = Array.isArray(nativeOutline)
       ? nativeOutline
@@ -2543,6 +2544,140 @@
       .trim();
   }
 
+  const LATEX_CTRL_PREFIX_RE = /^(?:frac|forall|flat|frown|text|textrm|textbf|textit|texttt|times|theta|Theta|tau|to|top|tilde|triangle|tan|tanh|beta|bar|bm|bf|begin|binom|bmod|big|Big|bigg|Bigg|bot|bullet|nu|nabla|neq|ne|notin|not|ni|nleq|ngeq|natural|rho|right|rightarrow|Rightarrow|rangle|rceil|rfloor|rm|mathrm|mathbb|mathcal|mathbf|mathit|mathsf|mathtt)(?![A-Za-z])/;
+
+  function repairJsonLatexEscapes(rawJson) {
+    const src = String(rawJson || "");
+    if (!src) return src;
+    let out = "";
+    let inStr = false;
+    let i = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      if (!inStr) {
+        if (ch === '"') inStr = true;
+        out += ch;
+        i += 1;
+        continue;
+      }
+      if (ch === '"') {
+        inStr = false;
+        out += ch;
+        i += 1;
+        continue;
+      }
+      if (ch === "\\") {
+        const next = src[i + 1];
+        if (next === undefined) {
+          out += "\\\\";
+          i += 1;
+          continue;
+        }
+        // Already escaped backslash or quote or slash or unicode escape
+        if (next === "\\" || next === '"' || next === "/") {
+          out += ch + next;
+          i += 2;
+          continue;
+        }
+        if (next === "u" && /^[0-9a-fA-F]{4}/.test(src.slice(i + 2, i + 6))) {
+          out += src.slice(i, i + 6);
+          i += 6;
+          continue;
+        }
+        // Protect LaTeX commands starting with f/t/b/n/r (e.g. \frac, \text, \beta, \neq, \rho) from becoming JSON control chars
+        if ((next === "f" || next === "t" || next === "b" || next === "n" || next === "r") && LATEX_CTRL_PREFIX_RE.test(src.slice(i + 1))) {
+          out += "\\\\" + next;
+          i += 2;
+          continue;
+        }
+        if (next === "b" || next === "f" || next === "n" || next === "r" || next === "t") {
+          out += ch + next;
+          i += 2;
+          continue;
+        }
+        // Any other single backslash escape in JSON string (e.g. \max, \{, \}, \alpha, \sum, \_, \(, \)) -> double-escape it
+        out += "\\\\" + next;
+        i += 2;
+        continue;
+      }
+      out += ch;
+      i += 1;
+    }
+    return out;
+  }
+
+  function _normalizeBareFormulaLatex(expr) {
+    let s = String(expr || "").trim();
+    if (!s) return s;
+    // Common bare optimization variable names & operators
+    s = s.replace(/\bCmax\b/g, "C_{\\max}");
+    s = s.replace(/\bCmin\b/g, "C_{\\min}");
+    s = s.replace(/\b([A-Za-z])_(max|min|avg|opt|tot|sum|all)\b/g, "$1_{\\$2}");
+    // Multi-char bare subscript like C_Oij or O_ij -> C_{Oij}, O_{ij} (avoid already braced _{...})
+    s = s.replace(/\b([A-Za-z])_([A-Za-z0-9]{2,6})\b/g, "$1_{$2}");
+    // Bare max{...} / min{...} / argmax{...} / argmin{...} -> \max\{...\}
+    s = s.replace(/(^|[^\\])\b(max|min|arg\s*max|arg\s*min|sup|inf)\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_m, pre, op, inner) => {
+      const cleanOp = op.replace(/\s+/g, "");
+      const opTex = cleanOp === "argmax" ? "\\operatorname{arg\\,max}" : (cleanOp === "argmin" ? "\\operatorname{arg\\,min}" : `\\${cleanOp}`);
+      return `${pre}${opTex}\\{${inner}\\}`;
+    });
+    // Bare <=, >=, != -> LaTeX relations
+    s = s.replace(/<=/g, "\\le ").replace(/>=/g, "\\ge ").replace(/!=/g, "\\ne ");
+    return s;
+  }
+
+  function _wrapBareMathInPlainSegment(seg) {
+    if (!seg || !/[_^\\=<>≤≥≈∈∑∏±×→{}]/.test(seg)) return seg;
+    // Skip URLs completely
+    const urlParts = seg.split(/(https?:\/\/[^\s)）\]】]+)/g);
+    return urlParts.map((part, idx) => {
+      if (idx % 2 === 1) return part;
+      let s = part;
+      // 1. Bare equations containing genuine math syntax (e.g. "Cmax = max{C_Oij}", "R^2 = 0.94", "C_{max} <= T_0")
+      const eqRe = /([A-Za-zα-ωΑ-Ω](?:[A-Za-z0-9_^{}()\\,.\s+\-*/]*?(?:[_^\\{}]|\\?[A-Za-z]+\s*\{))[A-Za-z0-9_^{}()\\,.\s+\-*/]*?\s*(?:=|<=|>=|!=|≤|≥|≈|<|>)\s*[A-Za-z0-9α-ωΑ-Ω_^{}()\\,.+\-*/\s]+|[A-Za-z][A-Za-z0-9()]*\s*(?:=|<=|>=|!=|≤|≥|≈)\s*[A-Za-z0-9α-ωΑ-Ω_^{}()\\,.+\-*/\s]*?(?:[_^\\{}]|\b(?:max|min)\s*\{)[A-Za-z0-9α-ωΑ-Ω_^{}()\\,.+\-*/\s]*)/g;
+      s = s.replace(eqRe, (m) => {
+        const trimmed = m.trim().replace(/[.,;:!?。，；：！？]+$/, "");
+        const trail = m.slice(m.indexOf(trimmed) + trimmed.length);
+        const lead = m.slice(0, m.indexOf(trimmed));
+        // Must contain clear math structure, not prose or snake_case identifier
+        if (!trimmed || trimmed.length > 96) return m;
+        if (/\b[a-z]{3,}_[a-z]{2,}\b/.test(trimmed)) return m;
+        const latex = _normalizeBareFormulaLatex(trimmed);
+        return `${lead}$${latex}$${trail}`;
+      });
+
+      // Split out already-wrapped $...$ before single-term passes
+      const subParts = s.split(/(\$[^$\n]+\$)/g);
+      return subParts.map((sp, sIdx) => {
+        if (sIdx % 2 === 1) return sp;
+        let t = sp;
+        // 2. Standalone complexity / braced LaTeX sub/sup like O(N^2), 10^{-3}, C_{max}, O_{ij}, x_{i,j}^2
+        t = t.replace(/(?<![A-Za-z0-9_$`\\])([A-Za-z]\([A-Za-z0-9^_{}\s+\-*/\\]+\)|[A-Za-z0-9α-ωΑ-Ω]+(?:_\{[^{}\n]{1,24}\}|\^\{[^{}\n]{1,24}\}|\^[A-Za-z0-9+-]+)+(?:\s*=\s*[0-9.+-]+)?)/g, (m) => {
+          if (m.startsWith("http") || /^\d+(\.\d+)+$/.test(m)) return m;
+          // For O(...) require ^, _, or \ inside parens so plain English acronyms like "(JSP)" are untouched
+          if (/^[A-Za-z]\(/.test(m) && !/[_^\\]/.test(m)) return m;
+          return `$${_normalizeBareFormulaLatex(m)}$`;
+        });
+        // 3. Standalone short single-letter math variable with subscript like C_max, C_Oij, O_ij, x_i, T_k (never snake_case like api_token)
+        const subParts2 = t.split(/(\$[^$\n]+\$)/g);
+        return subParts2.map((sp2, sIdx2) => {
+          if (sIdx2 % 2 === 1) return sp2;
+          return sp2.replace(/(?<![A-Za-z0-9_$`\\])([A-Za-zα-ωΑ-Ω])_([A-Za-z0-9]{1,5})(?![A-Za-z0-9_])/g, (_m, stem, sub) => {
+            return `$${_normalizeBareFormulaLatex(`${stem}_${sub}`)}$`;
+          });
+        }).join("");
+      }).join("");
+    }).join("");
+  }
+
+  function normalizeBareMathInText(text) {
+    const src = String(text == null ? "" : text);
+    if (!src) return src;
+    // Preserve code spans, existing $...$ / $$...$$ / \(...\) / \[...\], and [第N页] citations untouched
+    const protectedRe = /(`[^`\n]+`|\$\$[\s\S]+?\$\$|\$(?!\s)[^$\n]+?(?<!\s)\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]|\[\s*(?:第\s*\d+(?:\s*[-–—~至]\s*\d+)?\s*页|(?:pp?\.?|P)\s*\d+(?:\s*[-–—~]\s*\d+)?)\s*\])/g;
+    return src.split(protectedRe).map((chunk, idx) => (idx % 2 === 1 ? chunk : _wrapBareMathInPlainSegment(chunk))).join("");
+  }
+
   function parseAiOutlineResponse(rawText) {
     const raw = String(rawText || "").trim();
     if (!raw) return null;
@@ -2559,7 +2694,7 @@
 
     for (const cand of candidates) {
       try {
-        const cleaned = cand.replace(/,\s*([}\]])/g, "$1");
+        const cleaned = repairJsonLatexEscapes(cand.replace(/,\s*([}\]])/g, "$1"));
         const obj = JSON.parse(cleaned);
         const sectionsRaw = Array.isArray(obj && obj.sections)
           ? obj.sections
@@ -2653,19 +2788,19 @@
       `<p><em>生成时间：${escapeHtml(formatTimestamp(createdAt))} ｜ 来源：明识 AI 大纲（${escapeHtml(modeLabel || "本地全文")}）</em></p>`,
     ];
     if (clean.oneLiner) {
-      parts.push(`<blockquote><p><strong>核心贡献：</strong>${renderInlineTokensToHtml(clean.oneLiner)}</p></blockquote>`);
+      parts.push(`<blockquote><p><strong>核心贡献：</strong>${renderInlineTokensToHtml(normalizeBareMathInText(clean.oneLiner))}</p></blockquote>`);
     }
     for (const sec of clean.sections) {
       const tag = sec.level === 1 ? "h3" : "h4";
       const pTag = sec.page > 0 ? ` <strong>[第${sec.page}页]</strong>` : "";
-      parts.push(`<${tag}>${escapeHtml(sec.title)}${pTag}</${tag}>`);
+      parts.push(`<${tag}>${renderInlineTokensToHtml(normalizeBareMathInText(sec.title))}${pTag}</${tag}>`);
       const paras = Array.isArray(sec.paragraphs) && sec.paragraphs.length ? sec.paragraphs : [];
       if (paras.length) {
         for (const para of paras) {
-          parts.push(`<p>${renderInlineTokensToHtml(para.text)}</p>`);
+          parts.push(`<p>${renderInlineTokensToHtml(normalizeBareMathInText(para.text))}</p>`);
         }
       } else if (sec.summary) {
-        parts.push(`<p>${renderInlineTokensToHtml(sec.summary)}</p>`);
+        parts.push(`<p>${renderInlineTokensToHtml(normalizeBareMathInText(sec.summary))}</p>`);
       }
     }
     return `<div class="mingseek-ai-note">
@@ -2764,6 +2899,8 @@ ${parts.join("\n")}
     DEFAULT_OUTLINE_SETTINGS,
     normalizeOutlineSettings,
     filterOutlineSectionsByDepth,
+    repairJsonLatexEscapes,
+    normalizeBareMathInText,
     buildAiOutlinePrompt,
     parseAiOutlineResponse,
     buildOutlineAskPrompt,
