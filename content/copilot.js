@@ -2334,6 +2334,81 @@
 
 
   const AI_OUTLINE_MAX_SECTIONS = 45;
+  const DEFAULT_OUTLINE_PRESETS = [
+    {
+      id: "default",
+      name: "默认",
+      prompt: "请按章节逐段提炼核心内容，每段总结高度凝练（40-90字），提炼主要观点、关键方法、核心指标或局限性，可采用“介绍了……”“讨论了……”“提出了……”“证实了……”等清晰学术句式，使用【中文】输出。",
+    },
+    {
+      id: "deep",
+      name: "深度精读",
+      prompt: "请按章节深度拆解研究假设、数学建模/核心公式（使用 LaTeX 行内公式）、算法机制、对比实验数据与消融结论，每节拆出 2-4 条高信息密度段落，使用【中文】输出。",
+    },
+    {
+      id: "brief",
+      name: "极速速览",
+      prompt: "请用极简中文概括每个章节最核心的一条结论或做法（每段不超过 45 字），帮助 30 秒快速筛选论文价值。",
+    },
+  ];
+  const DEFAULT_OUTLINE_SETTINGS = {
+    activePresetId: "default",
+    presets: DEFAULT_OUTLINE_PRESETS,
+    maxDepth: 0, // 0 = all levels, 1 = L1 only, 2 = L1-L2
+    translateTitles: true,
+    autoSaveNote: false,
+    fontSize: 13,
+  };
+
+  function normalizeOutlineSettings(raw) {
+    let parsed = raw;
+    if (typeof raw === "string") {
+      try { parsed = JSON.parse(raw); } catch { parsed = null; }
+    }
+    const obj = parsed && typeof parsed === "object" ? parsed : {};
+    const rawPresets = Array.isArray(obj.presets) && obj.presets.length ? obj.presets : DEFAULT_OUTLINE_PRESETS;
+    const seen = new Set();
+    const presets = [];
+    for (const p of rawPresets) {
+      if (!p || typeof p !== "object") continue;
+      const id = String(p.id || "").trim().slice(0, 40) || `preset-${presets.length + 1}`;
+      const name = String(p.name || "").trim().slice(0, 24);
+      const prompt = String(p.prompt || "").trim().slice(0, 1200);
+      if (!name || !prompt || seen.has(id)) continue;
+      seen.add(id);
+      presets.push({ id, name, prompt });
+      if (presets.length >= 10) break;
+    }
+    const safePresets = presets.length ? presets : DEFAULT_OUTLINE_PRESETS.map((p) => ({ ...p }));
+    const activePresetId = safePresets.some((p) => p.id === obj.activePresetId)
+      ? obj.activePresetId
+      : safePresets[0].id;
+    const rawDepth = Math.floor(Number(obj.maxDepth));
+    const maxDepth = rawDepth === 1 || rawDepth === 2 ? rawDepth : 0;
+    const rawFs = Math.round(Number(obj.fontSize));
+    const fontSize = Number.isFinite(rawFs) ? Math.min(18, Math.max(11, rawFs)) : 13;
+    return {
+      activePresetId,
+      presets: safePresets,
+      maxDepth,
+      translateTitles: obj.translateTitles !== false,
+      autoSaveNote: Boolean(obj.autoSaveNote),
+      fontSize,
+    };
+  }
+
+  function sanitizeOutlineParagraph(p) {
+    if (typeof p === "string") {
+      const text = p.trim().slice(0, 320);
+      return text ? { text, page: _extractPageFromText(text) } : null;
+    }
+    if (!p || typeof p !== "object") return null;
+    const text = String(p.text || p.summary || p.content || "").trim().slice(0, 320);
+    if (!text) return null;
+    const rawPage = Math.floor(Number(p.page) || 0);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : _extractPageFromText(text);
+    return { text, page };
+  }
 
   function sanitizeOutlineSection(sec, idx = 0) {
     if (!sec || typeof sec !== "object") return null;
@@ -2346,17 +2421,26 @@
     const summary = String(sec.summary || sec.abstract || sec.desc || "").trim().slice(0, 500);
     const keyPoints = Array.isArray(sec.keyPoints || sec.key_points || sec.points)
       ? (sec.keyPoints || sec.key_points || sec.points)
-          .map((p) => String(p || "").trim().slice(0, 220))
+          .map((p) => String(p || "").trim().slice(0, 260))
           .filter(Boolean)
-          .slice(0, 4)
+          .slice(0, 6)
       : [];
+    const rawParas = Array.isArray(sec.paragraphs) ? sec.paragraphs : [];
+    const paragraphs = rawParas.map(sanitizeOutlineParagraph).filter(Boolean).slice(0, 8);
+    if (!paragraphs.length) {
+      if (summary) paragraphs.push({ text: summary, page });
+      for (const kp of keyPoints) {
+        if (kp !== summary) paragraphs.push({ text: kp, page: _extractPageFromText(kp) || page });
+      }
+    }
     return {
       id: String(sec.id || `sec-${idx + 1}`).slice(0, 40),
       level,
       title,
       page,
-      summary,
+      summary: summary || (paragraphs[0] ? paragraphs[0].text : ""),
       keyPoints,
+      paragraphs,
     };
   }
 
@@ -2373,31 +2457,63 @@
       generatedAt: Number(outline.generatedAt) || Date.now(),
       model: String(outline.model || "").slice(0, 80),
       modeLabel: String(outline.modeLabel || "").slice(0, 40),
+      presetName: String(outline.presetName || "").slice(0, 40),
+      pageRangeLabel: String(outline.pageRangeLabel || "").slice(0, 40),
     };
   }
 
-  function buildAiOutlinePrompt({ title = "", nativeOutline = [], totalPages = 0 } = {}) {
+  function filterOutlineSectionsByDepth(sections, maxDepth = 0) {
+    const list = Array.isArray(sections) ? sections : [];
+    const depth = Math.floor(Number(maxDepth) || 0);
+    if (depth !== 1 && depth !== 2) return list;
+    return list.filter((s) => (Number(s && s.level) || 1) <= depth);
+  }
+
+  function buildAiOutlinePrompt({ title = "", nativeOutline = [], totalPages = 0, settings = null, pageRange = null } = {}) {
     const cleanTitle = String(title || "").trim().slice(0, 220);
+    const normSettings = normalizeOutlineSettings(settings);
+    const activePreset = normSettings.presets.find((p) => p.id === normSettings.activePresetId) || normSettings.presets[0];
+    const depthRule = normSettings.maxDepth === 1
+      ? "仅列出 level=1 一级章节，将子节核心内容合并进父级章节的 paragraphs 中。"
+      : (normSettings.maxDepth === 2
+        ? "列出 level=1 一级章节与 level=2 二级小节，更深层级内容合并进父节 paragraphs 中。"
+        : "覆盖真实的 level=1 一级章、level=2 二级小节及必要的 level=3 三级小节。");
+    const titleLangRule = normSettings.translateTitles
+      ? "保留章节编号，并将英文标题译为自然准确的中文（如“摘要”“1. 引言”“2.1. 干细胞分离与培养”）。"
+      : "保留论文原始章节编号与原始标题语言（不强行翻译标题）。";
+    const rangeRule = pageRange && Number(pageRange.start) > 0 && Number(pageRange.end) >= Number(pageRange.start)
+      ? `仅聚焦解析第 ${Number(pageRange.start)} 页至第 ${Number(pageRange.end)} 页的内容，不要编造范围外章节。`
+      : "通读全文（参考文献与致谢可简略或省略，总节数控制在 5-28 节）。";
+
     const lines = [
-      "请通读当前论文全文，生成一份高密度的中文结构化「AI 大纲」，帮助研究者快速掌握全文脉络并点击章节直跳对应页码。",
+      "请为当前学术论文生成一份树形逐段「AI 大纲」，供研究者在 PDF 左侧大纲栏对照原文逐节速读并点击直跳对应页码。",
+      "",
+      "【总结风格要求】",
+      activePreset.prompt,
       "",
       "【严格输出要求】",
-      "1. 仅输出一个 ```json ... ``` 代码块，不要在代码块外添加开场白或结束语。",
+      "1. 仅输出一个 ```json ... ``` 代码块，不要在代码块外添加任何开场白或结束语。",
       "2. JSON 字段结构：",
-      '   {"oneLiner":"一句话概括本文研究问题、核心方法与最主要突破（40-75字）","sections":[{"level":1,"title":"1. 引言与研究动机","page":1,"summary":"直击本节核心观点、方法设计或关键数据结论（35-85字，禁止写\"本节介绍了/总结了\"等空话）","keyPoints":["可选1-2条最关键公式/数据/发现"]}]}',
-      "3. 章节要求：覆盖真实的一级章（level=1）与重要二级小节（level=2），保留章节编号并将英文标题译为自然准确的中文；参考文献/致谢可简略或省略，总数控制在 5-24 节。",
-      "4. 页码要求：page 必须是论文中真实准确的 1-based 整数页码（依据原文 [P页码|...] 或 [第N页] 标记" + (totalPages > 0 ? `，全文共 ${totalPages} 页` : "") + "）。",
+      '   {"oneLiner":"一句话核心贡献（40-75字）","sections":[{"level":1,"title":"1. 引言","page":1,"paragraphs":[{"text":"该节第1段精炼总结（40-90字）","page":1},{"text":"该节第2段精炼总结（40-90字）","page":2}]}]}',
+      `3. 层级与范围：${depthRule}${rangeRule}`,
+      `4. 标题规范：${titleLangRule}`,
+      "5. 逐段提炼：每个章节的 paragraphs 数组包含 1-5 条按原文顺序排列的段落级摘要（信息量大且各段不重复），每条尽量标注精准 1-based 整数 page 页码" + (totalPages > 0 ? `（全文共 ${totalPages} 页）` : "") + "。",
     ];
     if (cleanTitle) {
-      lines.push(`5. 当前论文标题：《${cleanTitle}》。`);
+      lines.push(`6. 当前论文标题：《${cleanTitle}》。`);
     }
     const anchors = Array.isArray(nativeOutline)
       ? nativeOutline
           .filter((a) => a && String(a.title || "").trim())
+          .filter((a) => {
+            if (!pageRange || !Number(pageRange.start) || !Number(pageRange.end)) return true;
+            const p = Number(a.page) || 0;
+            return p === 0 || (p >= Number(pageRange.start) && p <= Number(pageRange.end));
+          })
           .slice(0, 36)
       : [];
     if (anchors.length) {
-      lines.push("", "【PDF 原生书签目录锚点（请尽量保留这些真实章节层级与精确页码，并将英文标题译为中文）】");
+      lines.push("", "【PDF 原生书签目录锚点（请尽量保留这些真实章节层级与精确页码）】");
       for (const a of anchors) {
         const indent = "  ".repeat(Math.max(0, Math.min(2, (Number(a.level) || 1) - 1)));
         const pTag = Number(a.page) > 0 ? ` (第 ${Number(a.page)} 页)` : "";
@@ -2543,16 +2659,41 @@
       const tag = sec.level === 1 ? "h3" : "h4";
       const pTag = sec.page > 0 ? ` <strong>[第${sec.page}页]</strong>` : "";
       parts.push(`<${tag}>${escapeHtml(sec.title)}${pTag}</${tag}>`);
-      if (sec.summary) {
+      const paras = Array.isArray(sec.paragraphs) && sec.paragraphs.length ? sec.paragraphs : [];
+      if (paras.length) {
+        for (const para of paras) {
+          parts.push(`<p>${renderInlineTokensToHtml(para.text)}</p>`);
+        }
+      } else if (sec.summary) {
         parts.push(`<p>${renderInlineTokensToHtml(sec.summary)}</p>`);
-      }
-      if (sec.keyPoints && sec.keyPoints.length) {
-        parts.push(`<ul>${sec.keyPoints.map((kp) => `<li>${renderInlineTokensToHtml(kp)}</li>`).join("")}</ul>`);
       }
     }
     return `<div class="mingseek-ai-note">
 ${parts.join("\n")}
 </div>`;
+  }
+
+  function buildOutlinePlainMarkdown({ title = "", outline = null } = {}) {
+    const clean = sanitizeOutlineForStorage(outline);
+    if (!clean) return "";
+    const out = [];
+    if (title) out.push(`# AI 大纲：${title}`, "");
+    if (clean.oneLiner) out.push(`> **核心贡献**：${formatCitationsPlain(clean.oneLiner)}`, "");
+    for (const sec of clean.sections) {
+      const hashes = "#".repeat(Math.min(4, Math.max(2, (sec.level || 1) + 1)));
+      const pStr = sec.page > 0 ? ` [第${sec.page}页]` : "";
+      out.push(`${hashes} ${sec.title}${pStr}`);
+      const paras = Array.isArray(sec.paragraphs) && sec.paragraphs.length ? sec.paragraphs : [];
+      if (paras.length) {
+        for (const para of paras) {
+          out.push(`- ${formatCitationsPlain(para.text)}`);
+        }
+      } else if (sec.summary) {
+        out.push(`- ${formatCitationsPlain(sec.summary)}`);
+      }
+      out.push("");
+    }
+    return out.join("\n").trim();
   }
 
   const exportsObj = {
@@ -2619,10 +2760,15 @@ ${parts.join("\n")}
     AI_OUTLINE_MAX_SECTIONS,
     sanitizeOutlineSection,
     sanitizeOutlineForStorage,
+    DEFAULT_OUTLINE_PRESETS,
+    DEFAULT_OUTLINE_SETTINGS,
+    normalizeOutlineSettings,
+    filterOutlineSectionsByDepth,
     buildAiOutlinePrompt,
     parseAiOutlineResponse,
     buildOutlineAskPrompt,
     buildOutlineNoteHtml,
+    buildOutlinePlainMarkdown,
   };
 
   if (typeof module !== "undefined" && module.exports) {

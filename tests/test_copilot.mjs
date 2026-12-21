@@ -732,3 +732,81 @@ test("AI Outline builds anchored prompt, parses JSON & Markdown fallback, persis
   assert.match(noteHtml, /\[第4页\]/);
   assert.match(noteHtml, /<span class="math">\$P_m\$<\/span>/);
 });
+
+
+test("v0.4.0 AI Outline settings normalization, paragraph-level JSON parsing, depth filtering, and Markdown export", () => {
+  const norm = copilot.normalizeOutlineSettings({
+    activePresetId: "missing-id",
+    presets: [{ id: "custom1", name: "精炼", prompt: "每段不超过50字" }],
+    maxDepth: 2,
+    translateTitles: false,
+    autoSaveNote: true,
+    fontSize: 22,
+  });
+  assert.equal(norm.activePresetId, "custom1");
+  assert.equal(norm.maxDepth, 2);
+  assert.equal(norm.translateTitles, false);
+  assert.equal(norm.autoSaveNote, true);
+  assert.equal(norm.fontSize, 18);
+
+  const prompt = copilot.buildAiOutlinePrompt({
+    title: "Ultrasound Imaging",
+    nativeOutline: [
+      { level: 1, title: "1. Introduction", page: 1 },
+      { level: 1, title: "4. Discussion", page: 12 },
+    ],
+    totalPages: 18,
+    settings: norm,
+    pageRange: { start: 1, end: 5 },
+  });
+  assert.ok(prompt.includes("每段不超过50字"));
+  assert.ok(prompt.includes("第 1 页至第 5 页"));
+  assert.ok(prompt.includes("1. Introduction"));
+  assert.ok(!prompt.includes("4. Discussion"));
+  assert.ok(prompt.includes("不强行翻译标题"));
+
+  const parsed = copilot.parseAiOutlineResponse(
+    "```json\n" +
+    JSON.stringify({
+      oneLiner: "提出定量超声成像方法。",
+      sections: [
+        {
+          level: 1,
+          title: "摘要",
+          page: 1,
+          paragraphs: [
+            { text: "介绍了标准化定量超声成像（SQUI）方法。", page: 1 },
+            { text: "证实了其在软骨再生无损分析中的潜力 $R^2=0.96$。", page: 1 },
+          ],
+        },
+        {
+          level: 2,
+          title: "2.1. 干细胞分离",
+          page: 4,
+          paragraphs: [{ text: "详细描述了 hADSCs 的分离与培养流程。", page: 4 }],
+        },
+        {
+          level: 3,
+          title: "2.1.1 试剂清单",
+          page: 5,
+          paragraphs: [{ text: "列出试剂来源。", page: 5 }],
+        },
+      ],
+    }) +
+    "\n```"
+  );
+  assert.equal(parsed.sections.length, 3);
+  assert.equal(parsed.sections[0].paragraphs.length, 2);
+  assert.equal(parsed.sections[0].paragraphs[1].page, 1);
+
+  const l2Only = copilot.filterOutlineSectionsByDepth(parsed.sections, 2);
+  assert.equal(l2Only.length, 2);
+
+  const md = copilot.buildOutlinePlainMarkdown({ title: "SQUI", outline: parsed });
+  assert.ok(md.includes("## 摘要 [第1页]"));
+  assert.ok(md.includes("- 介绍了标准化定量超声成像（SQUI）方法。"));
+
+  const noteHtml = copilot.buildOutlineNoteHtml({ title: "SQUI", outline: parsed });
+  assert.ok(noteHtml.includes("介绍了标准化定量超声成像"));
+  assert.ok(noteHtml.includes('<span class="math">$R^2=0.96$</span>'));
+});

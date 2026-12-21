@@ -10,7 +10,10 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.3.9-v1";
+  const COPILOT_CSS_VERSION = "0.4.0-v1";
+  const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
+  const LEFT_OUTLINE_CSS_VERSION = "0.4.0-lo-v1";
+  const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
   const IMG_HOVER_POP_ID = "mingseek-img-hover-pop";
   const IMG_LIGHTBOX_ID = "mingseek-img-lightbox";
   const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
@@ -106,6 +109,517 @@
     }
     svg.appendChild(g);
     return svg;
+  }
+
+  function ensureLeftOutlineStyles(doc) {
+    if (!doc) return;
+    let style = doc.getElementById(LEFT_OUTLINE_STYLE_ID);
+    if (style && style.dataset && style.dataset.cssVersion === LEFT_OUTLINE_CSS_VERSION) {
+      return;
+    }
+    if (!style) {
+      style = createHtmlEl(doc, "style");
+      style.id = LEFT_OUTLINE_STYLE_ID;
+      const parent = doc.head || doc.documentElement;
+      if (parent) parent.appendChild(style);
+    }
+    style.dataset.cssVersion = LEFT_OUTLINE_CSS_VERSION;
+    style.textContent = `
+      .viewWrapper[data-ms-outline-mode="ai"] > #outlineView {
+        display: none !important;
+      }
+      .viewWrapper:not([data-ms-outline-mode="ai"]) > #mingseek-lo-pane {
+        display: none !important;
+      }
+
+      #mingseek-lo-switcher {
+        position: sticky;
+        top: 0;
+        z-index: 6;
+        padding: 6px 8px;
+        background: var(--material-sidepane, #f6f6f7);
+        box-sizing: border-box;
+      }
+      #mingseek-lo-switcher .ms-lo-seg {
+        display: flex;
+        align-items: center;
+        padding: 2px;
+        border-radius: 7px;
+        background: var(--fill-quinary, rgba(128, 128, 128, 0.13));
+        gap: 2px;
+      }
+      #mingseek-lo-switcher button.ms-lo-seg-btn {
+        appearance: none;
+        -moz-appearance: none;
+        flex: 1 1 0;
+        border: none;
+        background: transparent;
+        color: var(--fill-secondary, #525866);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1;
+        padding: 6px 8px;
+        border-radius: 5.5px;
+        cursor: pointer;
+        transition: background 0.12s, color 0.12s, box-shadow 0.12s;
+        white-space: nowrap;
+      }
+      #mingseek-lo-switcher button.ms-lo-seg-btn:hover {
+        color: var(--fill-primary, #1f2328);
+      }
+      #mingseek-lo-switcher button.ms-lo-seg-btn.is-active {
+        background: var(--material-background, #ffffff);
+        color: var(--fill-primary, #111827);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.10), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+      }
+
+      #mingseek-lo-pane {
+        display: flex;
+        flex-direction: column;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        color: var(--fill-primary, #1f2328);
+        font-size: var(--ms-lo-fs, 13px);
+        box-sizing: border-box;
+      }
+      #mingseek-lo-pane * {
+        box-sizing: border-box;
+      }
+
+      #mingseek-lo-pane .ms-lo-bar-wrap {
+        position: sticky;
+        top: 38px;
+        z-index: 5;
+        padding: 0 8px 6px;
+        background: var(--material-sidepane, #f6f6f7);
+      }
+      #mingseek-lo-pane .ms-lo-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-around;
+        height: 28px;
+        padding: 0 4px;
+        border-radius: 6px;
+        background: var(--fill-quinary, rgba(128, 128, 128, 0.09));
+      }
+      #mingseek-lo-pane button.ms-lo-tool-btn {
+        appearance: none;
+        -moz-appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--fill-secondary, #4b5563);
+        height: 24px;
+        min-width: 28px;
+        padding: 0 6px;
+        border-radius: 5px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        transition: background 0.12s, color 0.12s;
+      }
+      #mingseek-lo-pane button.ms-lo-tool-btn:hover:not(:disabled) {
+        background: rgba(128, 128, 128, 0.14);
+        color: var(--fill-primary, #111827);
+      }
+      #mingseek-lo-pane button.ms-lo-tool-btn.is-active {
+        background: rgba(37, 99, 235, 0.14);
+        color: var(--accent-blue, #2563eb);
+      }
+      #mingseek-lo-pane button.ms-lo-tool-btn:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
+
+      /* Inline GPT Pro-style settings panel */
+      #mingseek-lo-pane .ms-lo-settings {
+        margin: 0 8px 8px;
+        padding: 10px 10px 9px;
+        border-radius: 8px;
+        background: var(--material-background, #ffffff);
+        border: 1px solid var(--fill-quinary, rgba(0, 0, 0, 0.10));
+        box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08);
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        font-size: 12px;
+      }
+      #mingseek-lo-pane .ms-lo-set-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--fill-primary, #111827);
+      }
+      #mingseek-lo-pane .ms-lo-set-lbl {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--fill-primary, #374151);
+        margin-bottom: 3px;
+      }
+      #mingseek-lo-pane .ms-lo-set-sub {
+        font-size: 10.5px;
+        color: var(--fill-secondary, #6b7280);
+        line-height: 1.4;
+      }
+      #mingseek-lo-pane .ms-lo-preset-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        align-items: center;
+        margin-bottom: 5px;
+      }
+      #mingseek-lo-pane button.ms-lo-preset-chip {
+        appearance: none;
+        -moz-appearance: none;
+        border: 1px solid var(--fill-quinary, rgba(0, 0, 0, 0.12));
+        background: transparent;
+        color: var(--fill-primary, #374151);
+        border-radius: 5px;
+        padding: 3px 8px;
+        font-size: 11.5px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      #mingseek-lo-pane button.ms-lo-preset-chip.is-active {
+        background: rgba(37, 99, 235, 0.12);
+        border-color: rgba(37, 99, 235, 0.45);
+        color: var(--accent-blue, #1d4ed8);
+        font-weight: 600;
+      }
+      #mingseek-lo-pane textarea.ms-lo-textarea {
+        width: 100%;
+        min-height: 64px;
+        resize: vertical;
+        padding: 6px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--fill-quinary, rgba(0, 0, 0, 0.14));
+        background: var(--material-sidepane, #f9fafb);
+        color: var(--fill-primary, #1f2328);
+        font-family: inherit;
+        font-size: 11.5px;
+        line-height: 1.45;
+      }
+      #mingseek-lo-pane .ms-lo-row-inline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      #mingseek-lo-pane select.ms-lo-select,
+      #mingseek-lo-pane input.ms-lo-num {
+        padding: 3px 6px;
+        border-radius: 5px;
+        border: 1px solid var(--fill-quinary, rgba(0, 0, 0, 0.16));
+        background: var(--material-sidepane, #f9fafb);
+        color: var(--fill-primary, #1f2328);
+        font-size: 11.5px;
+      }
+      #mingseek-lo-pane input.ms-lo-num {
+        width: 52px;
+        text-align: center;
+      }
+      #mingseek-lo-pane label.ms-lo-chk {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        user-select: none;
+        color: var(--fill-primary, #1f2328);
+        font-size: 11.5px;
+      }
+      #mingseek-lo-pane .ms-lo-range-seg {
+        display: inline-flex;
+        padding: 2px;
+        border-radius: 5px;
+        background: var(--fill-quinary, rgba(128, 128, 128, 0.12));
+        gap: 2px;
+      }
+      #mingseek-lo-pane button.ms-lo-range-btn {
+        appearance: none;
+        -moz-appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--fill-secondary, #4b5563);
+        padding: 3px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      #mingseek-lo-pane button.ms-lo-range-btn.is-active {
+        background: var(--material-background, #ffffff);
+        color: var(--fill-primary, #111827);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      }
+      #mingseek-lo-pane .ms-lo-set-foot {
+        display: flex;
+        justify-content: flex-end;
+        gap: 6px;
+        padding-top: 4px;
+        border-top: 1px solid var(--fill-quinary, rgba(0, 0, 0, 0.07));
+      }
+      #mingseek-lo-pane button.ms-lo-btn {
+        appearance: none;
+        -moz-appearance: none;
+        border: 1px solid var(--fill-quinary, rgba(0, 0, 0, 0.14));
+        background: var(--material-sidepane, #f3f4f6);
+        color: var(--fill-primary, #1f2328);
+        border-radius: 6px;
+        padding: 4px 10px;
+        font-size: 11.5px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      #mingseek-lo-pane button.ms-lo-btn-primary {
+        border: none;
+        background: var(--accent-blue, #2563eb);
+        color: #ffffff;
+        font-weight: 600;
+      }
+      #mingseek-lo-pane button.ms-lo-btn-primary:hover {
+        filter: brightness(0.95);
+      }
+
+      /* Borderless native-tree outline matching Zotero + GPT Pro */
+      #mingseek-lo-pane .ms-lo-tree {
+        padding: 2px 8px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      #mingseek-lo-pane .ms-lo-node {
+        display: flex;
+        flex-direction: column;
+      }
+      #mingseek-lo-pane .ms-lo-node.is-l2 { padding-left: 14px; }
+      #mingseek-lo-pane .ms-lo-node.is-l3 { padding-left: 26px; }
+      #mingseek-lo-pane .ms-lo-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 2px;
+        padding: 2px 2px;
+        border-radius: 5px;
+      }
+      #mingseek-lo-pane .ms-lo-head:hover {
+        background: rgba(128, 128, 128, 0.07);
+      }
+      #mingseek-lo-pane button.ms-lo-chev {
+        appearance: none;
+        -moz-appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--fill-secondary, #6b7280);
+        width: 16px;
+        height: 20px;
+        padding: 0;
+        margin-top: 1px;
+        flex: 0 0 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: transform 0.12s;
+      }
+      #mingseek-lo-pane .ms-lo-node.is-collapsed > .ms-lo-head > button.ms-lo-chev svg {
+        transform: rotate(-90deg);
+      }
+      #mingseek-lo-pane .ms-lo-node.is-collapsed > .ms-lo-paras {
+        display: none;
+      }
+      #mingseek-lo-pane .ms-lo-title-wrap {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      #mingseek-lo-pane button.ms-lo-title {
+        appearance: none;
+        -moz-appearance: none;
+        display: inline-block;
+        max-width: 100%;
+        border: none;
+        background: transparent;
+        color: var(--fill-primary, #1f2328);
+        text-align: left;
+        font-family: inherit;
+        font-size: var(--ms-lo-fs, 13px);
+        font-weight: 600;
+        line-height: 1.42;
+        padding: 2px 6px;
+        border-radius: 5px;
+        cursor: pointer;
+        word-break: break-word;
+      }
+      #mingseek-lo-pane .ms-lo-node.is-l2 button.ms-lo-title,
+      #mingseek-lo-pane .ms-lo-node.is-l3 button.ms-lo-title {
+        font-weight: 500;
+      }
+      #mingseek-lo-pane button.ms-lo-title.is-active {
+        outline: 2.5px solid var(--accent-blue50, rgba(0, 122, 255, 0.45));
+        outline-offset: -1px;
+        background: rgba(0, 122, 255, 0.06);
+      }
+      #mingseek-lo-pane .ms-lo-row-acts {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        flex: 0 0 auto;
+        margin-top: 2px;
+        opacity: 0.48;
+        transition: opacity 0.12s;
+      }
+      #mingseek-lo-pane .ms-lo-head:hover .ms-lo-row-acts,
+      #mingseek-lo-pane .ms-lo-head.is-active-row .ms-lo-row-acts {
+        opacity: 1;
+      }
+      #mingseek-lo-pane button.ms-lo-mini {
+        appearance: none;
+        -moz-appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--fill-secondary, #6b7280);
+        font-size: 10.5px;
+        padding: 1px 4px;
+        border-radius: 4px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 1.3;
+      }
+      #mingseek-lo-pane button.ms-lo-mini:hover {
+        background: rgba(37, 99, 235, 0.12);
+        color: var(--accent-blue, #2563eb);
+      }
+
+      #mingseek-lo-pane .ms-lo-paras {
+        padding-left: 20px;
+        margin: 2px 0 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      #mingseek-lo-pane .ms-lo-para {
+        padding: 3px 5px;
+        border-radius: 4px;
+        font-size: var(--ms-lo-fs, 13px);
+        line-height: 1.56;
+        color: var(--fill-primary, #24292f);
+        cursor: pointer;
+        word-break: break-word;
+        transition: background 0.1s;
+      }
+      #mingseek-lo-pane .ms-lo-para:hover {
+        background: rgba(128, 128, 128, 0.08);
+      }
+      #mingseek-lo-pane .ms-lo-para .ms-cp-cite {
+        border: none;
+        background: rgba(37, 99, 235, 0.11);
+        color: var(--accent-blue, #2563eb);
+        border-radius: 4px;
+        padding: 0 4px;
+        font-size: 0.86em;
+        font-weight: 500;
+        cursor: pointer;
+        margin: 0 1px;
+      }
+      #mingseek-lo-pane .ms-lo-para .ms-cp-cite:hover {
+        background: rgba(37, 99, 235, 0.22);
+      }
+      #mingseek-lo-pane .ms-lo-para code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.9em;
+        padding: 0 3px;
+        border-radius: 3px;
+        background: rgba(128, 128, 128, 0.12);
+      }
+
+      #mingseek-lo-pane .ms-lo-empty {
+        padding: 28px 14px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 10px;
+      }
+      #mingseek-lo-pane .ms-lo-empty-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--fill-primary, #1f2328);
+        margin: 0;
+      }
+      #mingseek-lo-pane .ms-lo-empty-sub {
+        font-size: 12px;
+        line-height: 1.55;
+        color: var(--fill-secondary, #6b7280);
+        margin: 0;
+      }
+      #mingseek-lo-pane .ms-lo-err {
+        margin: 4px 8px 6px;
+        padding: 7px 9px;
+        border-radius: 6px;
+        background: rgba(220, 38, 38, 0.10);
+        color: #b91c1c;
+        font-size: 11.5px;
+        line-height: 1.45;
+      }
+      #mingseek-lo-pane .ms-lo-think {
+        margin: 4px 8px 6px;
+        border-radius: 7px;
+        border: 1px solid var(--fill-quinary, rgba(0, 0, 0, 0.10));
+        background: var(--material-background, #ffffff);
+        overflow: hidden;
+      }
+      #mingseek-lo-pane button.ms-lo-think-head {
+        appearance: none;
+        -moz-appearance: none;
+        width: 100%;
+        border: none;
+        background: transparent;
+        color: var(--fill-secondary, #4b5563);
+        padding: 6px 8px;
+        font-size: 11.5px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        text-align: left;
+      }
+      #mingseek-lo-pane .ms-lo-think-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--accent-blue, #2563eb);
+        flex: 0 0 6px;
+      }
+      #mingseek-lo-pane .ms-lo-think-body {
+        display: none;
+        padding: 0 9px 8px;
+        font-size: 11.5px;
+        line-height: 1.48;
+        color: var(--fill-secondary, #6b7280);
+        white-space: pre-wrap;
+        max-height: 140px;
+        overflow-y: auto;
+      }
+      #mingseek-lo-pane .ms-lo-think.is-open .ms-lo-think-body {
+        display: block;
+      }
+      #mingseek-lo-pane .ms-lo-foot {
+        padding: 6px 10px 10px;
+        font-size: 11px;
+        color: var(--fill-secondary, #6b7280);
+        display: flex;
+        justify-content: space-between;
+        border-top: 1px solid var(--fill-quinary, rgba(0, 0, 0, 0.06));
+        margin-top: 6px;
+      }
+    `;
   }
 
   function ensureCopilotStyles(doc) {
@@ -2547,6 +3061,8 @@
       this._copilotSessions = new Map();
       this._fulltextCache = new Map();
       this._paneBindings = new Set();
+      this._leftOutlineBindings = new Set();
+      this._leftOutlineObservers = new Map();
       this._pdfHighlightHooks = new Map();
       this._annotationNotifierID = null;
       this._quotaCache = { data: null, fetchedAt: 0 };
@@ -4952,6 +5468,17 @@
           binding.syncUi();
         }
       }
+      if (!messagesOnly && this._leftOutlineBindings) {
+        for (const lo of [...this._leftOutlineBindings]) {
+          if (!lo || !lo.pane || !lo.pane.isConnected) {
+            this._leftOutlineBindings.delete(lo);
+            continue;
+          }
+          if (lo.canonicalKey === canonicalKey && typeof lo.render === "function") {
+            lo.render();
+          }
+        }
+      }
     }
 
     async saveTurnsAsNote(canonicalItem, { title, modeLabel, selectedText = "", turns = [] }) {
@@ -5176,6 +5703,12 @@
       if (!selected.length) return;
       const target = this._resolveCanonicalTarget(selected[0]);
       if (target && view === "outline") {
+        const openedLeft = await this.openLeftOutlineForItem(selected[0], {
+          hostWin,
+          autoGenerate: autoGenerateOutline,
+          openReaderIfClosed: true,
+        });
+        if (openedLeft) return;
         const sess = this._getCopilotSession(target.canonicalKey);
         sess.activeView = "outline";
         if (autoGenerateOutline && !sess.outline && !sess.outlineStreaming) {
@@ -5551,6 +6084,9 @@
           if (rDoc && rDoc.querySelector(".toolbar .start")) {
             this._injectReaderToolbarButton(reader, rDoc, null, { forceReplace: true });
           }
+          if (rDoc) {
+            this._setupReaderLeftOutline(reader, rDoc);
+          }
         }
       } catch (err) {
         log(`_patchExistingReaders skipped: ${err}`);
@@ -5568,6 +6104,7 @@
         try {
           const { reader, doc, append } = event || {};
           this._injectReaderToolbarButton(reader, doc, append);
+          this._setupReaderLeftOutline(reader, doc);
         } catch (err) {
           log(`renderToolbar handler error: ${err}`);
         }
@@ -5578,6 +6115,918 @@
       } catch (err) {
         log(`registerEventListener(renderToolbar) failed: ${err}`);
       }
+    }
+
+    loadOutlineSettings() {
+      const copilotMod = this._copilotModule;
+      const raw = getPref(PREF_OUTLINE_SETTINGS, "");
+      if (copilotMod && typeof copilotMod.normalizeOutlineSettings === "function") {
+        return copilotMod.normalizeOutlineSettings(raw);
+      }
+      return {
+        activePresetId: "default",
+        presets: [{ id: "default", name: "默认", prompt: "请按章节逐段总结核心内容，使用中文输出。" }],
+        maxDepth: 0,
+        translateTitles: true,
+        autoSaveNote: false,
+        fontSize: 13,
+      };
+    }
+
+    saveOutlineSettings(next) {
+      const copilotMod = this._copilotModule;
+      const clean = copilotMod && typeof copilotMod.normalizeOutlineSettings === "function"
+        ? copilotMod.normalizeOutlineSettings(next)
+        : next;
+      setPref(PREF_OUTLINE_SETTINGS, JSON.stringify(clean));
+      if (this._leftOutlineBindings) {
+        for (const lo of [...this._leftOutlineBindings]) {
+          if (lo && lo.pane && lo.pane.isConnected && typeof lo.render === "function") {
+            lo.render();
+          }
+        }
+      }
+      return clean;
+    }
+
+    async generateAiOutlineForPaper(item, { hostWin = null, reader = null, pageRange = null, settingsOverride = null } = {}) {
+      const target = this._resolveCanonicalTarget(item);
+      if (!target) return null;
+      const { canonicalItem, canonicalKey } = target;
+      const session = this._getCopilotSession(canonicalKey);
+      const copilotMod = this._copilotModule;
+      if (session.outlineStreaming) return session.outline || null;
+
+      const cfg = this.getConfig();
+      if (!cfg.apiToken) {
+        this.openPreferences(hostWin || getHostWindow());
+        return null;
+      }
+
+      const settings = settingsOverride ? this.saveOutlineSettings(settingsOverride) : this.loadOutlineSettings();
+      session.outlineError = "";
+      session.outlineStreaming = true;
+      session.outlineReasoning = "";
+      session.outlineReasoningStartedAt = 0;
+      session.outlineReasoningDurationMs = 0;
+      session.outlineReasoningOpen = true;
+      session.outlineReasoningUserToggled = false;
+      const win = hostWin || (reader && reader._window) || getHostWindow();
+      const ACCtor = getWinGlobal("AbortController", win);
+      const abortController = ACCtor ? new ACCtor() : null;
+      session.outlineAbortController = abortController;
+      this._notifyPanesForCanonicalKey(canonicalKey);
+
+      try {
+        if (!session.contextInfo) {
+          session.contextInfo = await this._resolveCopilotContext(canonicalItem);
+        }
+        const ctxInfo = session.contextInfo;
+        const activeReader = reader || this._findReaderForCanonicalTarget(canonicalItem, win);
+        const pageInfo = activeReader ? this._getReaderPageInfo(canonicalItem, win) : null;
+        const nativeOutline = activeReader
+          ? await this._extractNativeOutlineFromReader(activeReader)
+          : [];
+        const totalPages = (pageInfo && pageInfo.pagesCount) || (ctxInfo && ctxInfo.totalPages) || 0;
+
+        let effectiveContextText = (ctxInfo && ctxInfo.contextText) || "";
+        let cleanRange = null;
+        if (pageRange && Number(pageRange.start) > 0 && Number(pageRange.end) >= Number(pageRange.start)) {
+          cleanRange = {
+            start: Math.max(1, Math.floor(Number(pageRange.start))),
+            end: Math.max(1, Math.floor(Number(pageRange.end))),
+          };
+          if (totalPages > 0) {
+            cleanRange.start = Math.min(cleanRange.start, totalPages);
+            cleanRange.end = Math.min(Math.max(cleanRange.start, cleanRange.end), totalPages);
+          }
+          if (!(ctxInfo && ctxInfo.jobId) && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages.length && copilotMod && typeof copilotMod.slicePagesText === "function") {
+            const sliced = copilotMod.slicePagesText(ctxInfo.pages, {
+              scope: "range",
+              startPage: cleanRange.start,
+              endPage: cleanRange.end,
+            });
+            if (sliced && sliced.text) effectiveContextText = sliced.text;
+          }
+        }
+
+        const prompt = copilotMod.buildAiOutlinePrompt({
+          title: (ctxInfo && ctxInfo.title) || "",
+          nativeOutline,
+          totalPages,
+          settings,
+          pageRange: cleanRange,
+        });
+        let effectiveMeta = (ctxInfo && ctxInfo.metadata) || "";
+        if (!(ctxInfo && ctxInfo.jobId) && effectiveContextText && effectiveContextText.includes("--- [第 ")) {
+          effectiveMeta = `${effectiveMeta ? `${effectiveMeta}\n` : ""}分页提示：下文已标有 [第N页] 页码标记，请准确填报每个章节与段落的 page 页码。`;
+        }
+
+        let lastRenderAt = 0;
+        const client = this.createClient(cfg, win);
+        const result = await client.streamDualChannelCopilotChat({
+          jobId: (ctxInfo && ctxInfo.jobId) || "",
+          question: prompt,
+          title: (ctxInfo && ctxInfo.title) || "",
+          metadata: effectiveMeta,
+          contextText: effectiveContextText,
+          history: [],
+          signal: abortController ? abortController.signal : undefined,
+          onFallbackToText: () => {
+            if (ctxInfo && ctxInfo.jobId) {
+              this.removeCompletedJobMapping(ctxInfo.jobId);
+              ctxInfo.jobId = "";
+              ctxInfo.mode = ctxInfo.hasFulltext ? "text" : "meta";
+              ctxInfo.modeLabel = ctxInfo.hasFulltext ? "本地全文" : "题录摘要";
+            }
+          },
+          onReasoning: (_piece, fullReasoning) => {
+            const now = Date.now();
+            if (!session.outlineReasoningStartedAt) session.outlineReasoningStartedAt = now;
+            session.outlineReasoning = fullReasoning;
+            session.outlineReasoningDurationMs = Math.max(100, now - session.outlineReasoningStartedAt);
+            if (now - lastRenderAt >= 90) {
+              lastRenderAt = now;
+              this._notifyPanesForCanonicalKey(canonicalKey);
+            }
+          },
+          onDelta: () => {
+            const now = Date.now();
+            if (session.outlineReasoningStartedAt && !session.outlineReasoningUserToggled && session.outlineReasoningOpen) {
+              session.outlineReasoningDurationMs = Math.max(100, now - session.outlineReasoningStartedAt);
+              session.outlineReasoningOpen = false;
+              this._notifyPanesForCanonicalKey(canonicalKey);
+            }
+          },
+        });
+
+        const parsed = copilotMod.parseAiOutlineResponse(result.text || "");
+        if (!parsed || !parsed.sections.length) {
+          throw new Error("未能从模型输出中解析出有效章节大纲，请点右上角「✨」重试。");
+        }
+        if (settings.maxDepth > 0 && typeof copilotMod.filterOutlineSectionsByDepth === "function") {
+          const filteredSecs = copilotMod.filterOutlineSectionsByDepth(parsed.sections, settings.maxDepth);
+          if (filteredSecs.length) parsed.sections = filteredSecs;
+        }
+        const activePreset = settings.presets.find((p) => p.id === settings.activePresetId) || settings.presets[0];
+        parsed.model = (result.doneEvent && result.doneEvent.model) || "deepseek-flash";
+        parsed.modeLabel = (ctxInfo && ctxInfo.modeLabel) || "本地全文";
+        parsed.presetName = activePreset ? activePreset.name : "默认";
+        parsed.pageRangeLabel = cleanRange ? `P${cleanRange.start}-P${cleanRange.end}` : "全文";
+        parsed.generatedAt = Date.now();
+        session.outline = parsed;
+        session.outlineCollapsedIds = new Set();
+        this._persistPaperHistory(canonicalKey, session);
+
+        if (settings.autoSaveNote) {
+          try {
+            await this.saveOutlineAsNote(canonicalItem, {
+              title: (ctxInfo && ctxInfo.title) || "",
+              modeLabel: parsed.modeLabel,
+              outline: parsed,
+            });
+          } catch (noteErr) {
+            log(`autoSaveNote after outline failed: ${noteErr}`);
+          }
+        }
+        return parsed;
+      } catch (err) {
+        const aborted = err && (err.name === "AbortError" || (abortController && abortController.signal.aborted));
+        if (!aborted) {
+          session.outlineError = (err && err.message) || String(err);
+          session.errorStatus = (err && typeof err.status === "number") ? err.status : 0;
+        }
+        return null;
+      } finally {
+        session.outlineStreaming = false;
+        session.outlineAbortController = null;
+        this._notifyPanesForCanonicalKey(canonicalKey);
+      }
+    }
+
+    async askSectionInRightCopilot(canonicalItem, section, hostWin = null, reader = null) {
+      const target = this._resolveCanonicalTarget(canonicalItem);
+      if (!target || !this._copilotModule) return;
+      const win = hostWin || (reader && reader._window) || getHostWindow();
+      const q = this._copilotModule.buildOutlineAskPrompt(section);
+      const displayQuestion = `【深入本节】${section.title}${section.page > 0 ? `（第 ${section.page} 页）` : ""}`;
+      const session = this._getCopilotSession(target.canonicalKey);
+      session.activeView = "chat";
+      session.pendingQuestion = { prompt: q, displayQuestion };
+
+      await this._revealCopilotSectionInWindow(win, { preferContextPane: Boolean(reader) });
+      const setTo = getWinGlobal("setTimeout", win);
+      if (setTo) {
+        await new Promise((r) => (win ? setTo.bind(win) : setTo)(r, 140));
+      }
+      for (const binding of [...this._paneBindings]) {
+        if (binding && binding.body && binding.body.isConnected && binding.canonicalKey === target.canonicalKey) {
+          if (typeof binding.askQuestion === "function" && session.pendingQuestion) {
+            const pq = session.pendingQuestion;
+            session.pendingQuestion = null;
+            binding.askQuestion(pq.prompt, pq.displayQuestion);
+            return;
+          }
+        }
+      }
+    }
+
+    async openLeftOutlineForItem(item, { hostWin = null, autoGenerate = false, openReaderIfClosed = true } = {}) {
+      const target = this._resolveCanonicalTarget(item);
+      if (!target) return false;
+      const win = hostWin || getHostWindow();
+      let reader = this._findReaderForCanonicalTarget(target.canonicalItem, win);
+      if (!reader && openReaderIfClosed) {
+        try {
+          const resolved = await resolveSourcePdfForItem(target.canonicalItem);
+          if (resolved && resolved.attachment && Zotero.Reader && typeof Zotero.Reader.open === "function") {
+            await Zotero.Reader.open(resolved.attachment.id, {}, { window: win });
+            const setTo = getWinGlobal("setTimeout", win);
+            for (let i = 0; i < 12; i += 1) {
+              reader = this._findReaderForCanonicalTarget(target.canonicalItem, win);
+              const rDoc = reader && reader._iframeWindow && reader._iframeWindow.document;
+              if (reader && rDoc && rDoc.getElementById("outlineView")) break;
+              if (setTo) await new Promise((r) => (win ? setTo.bind(win) : setTo)(r, 150));
+            }
+          }
+        } catch (err) {
+          log(`openLeftOutlineForItem open PDF failed: ${err}`);
+        }
+      }
+      if (!reader) return false;
+
+      try {
+        if (reader.tabID && win && win.Zotero_Tabs && typeof win.Zotero_Tabs.select === "function") {
+          win.Zotero_Tabs.select(reader.tabID);
+        }
+        const ir = reader._internalReader;
+        if (ir) {
+          if (typeof ir.toggleSidebar === "function") ir.toggleSidebar(true);
+          if (typeof ir.setSidebarView === "function") ir.setSidebarView("outline");
+        }
+      } catch (err) {
+        log(`openLeftOutlineForItem switch sidebar failed: ${err}`);
+      }
+
+      const rDoc = reader._iframeWindow && reader._iframeWindow.document;
+      if (!rDoc) return false;
+      this._setupReaderLeftOutline(reader, rDoc);
+
+      for (const lo of [...this._leftOutlineBindings]) {
+        if (lo && lo.reader === reader && lo.pane && lo.pane.isConnected) {
+          lo.setMode("ai");
+          if (autoGenerate) {
+            const sess = this._getCopilotSession(target.canonicalKey);
+            if (!sess.outline && !sess.outlineStreaming) {
+              void this.generateAiOutlineForPaper(target.canonicalItem, { hostWin: win, reader });
+            }
+          }
+          return true;
+        }
+      }
+      return false;
+    }
+
+    _setupReaderLeftOutline(reader, rDoc) {
+      if (!reader || !rDoc) return;
+      try {
+        ensureLeftOutlineStyles(rDoc);
+        const mounted = this._mountLeftOutlineInDoc(reader, rDoc);
+        if (!mounted && !this._leftOutlineObservers.has(rDoc)) {
+          const MO = (rDoc.defaultView && rDoc.defaultView.MutationObserver) || getWinGlobal("MutationObserver");
+          if (MO && rDoc.body) {
+            const obs = new MO(() => {
+              if (this._mountLeftOutlineInDoc(reader, rDoc)) {
+                try { obs.disconnect(); } catch {}
+                this._leftOutlineObservers.delete(rDoc);
+              }
+            });
+            obs.observe(rDoc.body, { childList: true, subtree: true });
+            this._leftOutlineObservers.set(rDoc, obs);
+          }
+        }
+      } catch (err) {
+        log(`_setupReaderLeftOutline skipped: ${err}`);
+      }
+    }
+
+    _mountLeftOutlineInDoc(reader, rDoc) {
+      if (!reader || !rDoc) return false;
+      const outlineView = rDoc.getElementById("outlineView");
+      const wrapper = outlineView && outlineView.parentElement;
+      if (!outlineView || !wrapper) return false;
+
+      // Resolve canonical paper for this reader
+      const att = reader.itemID ? Zotero.Items.get(reader.itemID) : null;
+      const target = this._resolveCanonicalTarget(att);
+      if (!target) return false;
+      const { canonicalItem, canonicalKey } = target;
+      const hostWin = (reader && reader._window) || getHostWindow();
+
+      // Already mounted cleanly for this exact doc & canonicalKey?
+      const existingSwitcher = rDoc.getElementById("mingseek-lo-switcher");
+      const existingPane = rDoc.getElementById("mingseek-lo-pane");
+      if (existingSwitcher && existingPane && existingPane.dataset.canonicalKey === canonicalKey) {
+        return true;
+      }
+      if (existingSwitcher && existingSwitcher.parentNode) existingSwitcher.parentNode.removeChild(existingSwitcher);
+      if (existingPane && existingPane.parentNode) existingPane.parentNode.removeChild(existingPane);
+
+      for (const old of [...this._leftOutlineBindings]) {
+        if (old.rDoc === rDoc || !old.pane || !old.pane.isConnected) {
+          this._leftOutlineBindings.delete(old);
+        }
+      }
+
+      const session = this._getCopilotSession(canonicalKey);
+      const copilotMod = this._copilotModule;
+      const state = {
+        mode: "native", // "native" | "ai"
+        settingsOpen: false,
+        filterQuery: "",
+        activeSectionId: "",
+        pageScope: "all", // "all" | "range"
+        pageStart: "",
+        pageEnd: "",
+        draftSettings: null,
+        copiedFlashTimer: null,
+      };
+
+      const switcher = createHtmlEl(rDoc, "div");
+      switcher.id = "mingseek-lo-switcher";
+      const seg = createHtmlEl(rDoc, "div", "ms-lo-seg");
+      const nativeTab = createHtmlEl(rDoc, "button", "ms-lo-seg-btn is-active", "原始大纲");
+      nativeTab.type = "button";
+      const aiTab = createHtmlEl(rDoc, "button", "ms-lo-seg-btn", "AI 大纲");
+      aiTab.type = "button";
+      seg.appendChild(nativeTab);
+      seg.appendChild(aiTab);
+      switcher.appendChild(seg);
+
+      const pane = createHtmlEl(rDoc, "div");
+      pane.id = "mingseek-lo-pane";
+      pane.dataset.canonicalKey = canonicalKey;
+
+      wrapper.insertBefore(switcher, outlineView);
+      wrapper.appendChild(pane);
+
+      // Sync with Zotero's native left-sidebar outline search input if present
+      const bindNativeSearchInput = () => {
+        try {
+          const sb = rDoc.getElementById("sidebarContainer");
+          const inp = sb && sb.querySelector(".sidebar-toolbar .end input");
+          if (inp && !inp.dataset.msLoBound) {
+            inp.dataset.msLoBound = "1";
+            inp.addEventListener("input", () => {
+              state.filterQuery = String(inp.value || "");
+              if (state.mode === "ai") render();
+            });
+          }
+        } catch {}
+      };
+      bindNativeSearchInput();
+
+      const setMode = (nextMode) => {
+        state.mode = nextMode === "ai" ? "ai" : "native";
+        wrapper.setAttribute("data-ms-outline-mode", state.mode);
+        nativeTab.className = state.mode === "native" ? "ms-lo-seg-btn is-active" : "ms-lo-seg-btn";
+        aiTab.className = state.mode === "ai" ? "ms-lo-seg-btn is-active" : "ms-lo-seg-btn";
+        bindNativeSearchInput();
+        if (state.mode === "ai") render();
+      };
+      nativeTab.addEventListener("click", () => setMode("native"));
+      aiTab.addEventListener("click", () => setMode("ai"));
+      wrapper.setAttribute("data-ms-outline-mode", "native");
+
+      const jumpToPage = (pageNum, secId = "") => {
+        if (secId) {
+          state.activeSectionId = secId;
+          render();
+        }
+        const p = Math.max(1, Math.floor(Number(pageNum) || 0));
+        if (!p) return;
+        try {
+          if (typeof reader.navigate === "function") {
+            void reader.navigate({ pageIndex: p - 1 });
+            return;
+          }
+          if (reader._internalReader && typeof reader._internalReader.navigate === "function") {
+            void reader._internalReader.navigate({ pageIndex: p - 1 });
+            return;
+          }
+        } catch {}
+        void this.navigateToPaperPage(canonicalItem, p, hostWin);
+      };
+
+      const renderSettingsBox = () => {
+        const draft = state.draftSettings || JSON.parse(JSON.stringify(this.loadOutlineSettings()));
+        state.draftSettings = draft;
+        const box = createHtmlEl(rDoc, "div", "ms-lo-settings");
+
+        const hdr = createHtmlEl(rDoc, "div", "ms-lo-set-hdr");
+        hdr.appendChild(createHtmlEl(rDoc, "span", "", "AI 大纲设置"));
+        const closeX = createHtmlEl(rDoc, "button", "ms-lo-mini", "✕");
+        closeX.type = "button";
+        closeX.addEventListener("click", () => {
+          state.settingsOpen = false;
+          state.draftSettings = null;
+          render();
+        });
+        hdr.appendChild(closeX);
+        box.appendChild(hdr);
+
+        // 1. Prompt presets
+        const pSec = createHtmlEl(rDoc, "div");
+        pSec.appendChild(createHtmlEl(rDoc, "div", "ms-lo-set-lbl", "提示词"));
+        pSec.appendChild(createHtmlEl(rDoc, "div", "ms-lo-set-sub", "定义章节总结的风格、长度与输出语言。"));
+        const pRow = createHtmlEl(rDoc, "div", "ms-lo-preset-row");
+        for (const pr of draft.presets) {
+          const isAct = pr.id === draft.activePresetId;
+          const chip = createHtmlEl(rDoc, "button", isAct ? "ms-lo-preset-chip is-active" : "ms-lo-preset-chip");
+          chip.type = "button";
+          chip.appendChild(createHtmlEl(rDoc, "span", "", isAct ? `✓ ${pr.name}` : pr.name));
+          chip.addEventListener("click", () => {
+            draft.activePresetId = pr.id;
+            render();
+          });
+          pRow.appendChild(chip);
+        }
+        const addBtn = createHtmlEl(rDoc, "button", "ms-lo-preset-chip", "+");
+        addBtn.type = "button";
+        addBtn.title = "新增自定义提示词预设";
+        addBtn.addEventListener("click", () => {
+          const id = `custom-${Date.now().toString(36)}`;
+          draft.presets.push({
+            id,
+            name: `自定义${draft.presets.length - 2 > 0 ? draft.presets.length - 2 : 1}`,
+            prompt: "请按章节逐段提炼研究逻辑、核心公式与实验结论，每段不超过 70 字，使用中文输出。",
+          });
+          draft.activePresetId = id;
+          render();
+        });
+        pRow.appendChild(addBtn);
+        if (draft.presets.length > 1 && !["default", "deep", "brief"].includes(draft.activePresetId)) {
+          const delBtn = createHtmlEl(rDoc, "button", "ms-lo-preset-chip", "删除");
+          delBtn.type = "button";
+          delBtn.addEventListener("click", () => {
+            draft.presets = draft.presets.filter((x) => x.id !== draft.activePresetId);
+            draft.activePresetId = draft.presets[0].id;
+            render();
+          });
+          pRow.appendChild(delBtn);
+        }
+        pSec.appendChild(pRow);
+
+        const activePreset = draft.presets.find((x) => x.id === draft.activePresetId) || draft.presets[0];
+        const ta = createHtmlEl(rDoc, "textarea", "ms-lo-textarea");
+        ta.value = activePreset.prompt;
+        ta.addEventListener("input", () => {
+          activePreset.prompt = ta.value;
+        });
+        pSec.appendChild(ta);
+        box.appendChild(pSec);
+
+        // 2. Depth selector
+        const dRow = createHtmlEl(rDoc, "div", "ms-lo-row-inline");
+        dRow.appendChild(createHtmlEl(rDoc, "span", "ms-lo-set-lbl", "大纲总结深度"));
+        const dSel = createHtmlEl(rDoc, "select", "ms-lo-select");
+        for (const [val, lbl] of [[0, "所有层级"], [1, "仅一级章节"], [2, "一至二级章节"]]) {
+          const opt = createHtmlEl(rDoc, "option", "", lbl);
+          opt.value = String(val);
+          if (draft.maxDepth === val) opt.selected = true;
+          dSel.appendChild(opt);
+        }
+        dSel.addEventListener("change", () => {
+          draft.maxDepth = Number(dSel.value) || 0;
+        });
+        dRow.appendChild(dSel);
+        box.appendChild(dRow);
+
+        // 3. Translate titles toggle
+        const trLbl = createHtmlEl(rDoc, "label", "ms-lo-chk");
+        const trChk = createHtmlEl(rDoc, "input");
+        trChk.type = "checkbox";
+        trChk.checked = draft.translateTitles !== false;
+        trChk.addEventListener("change", () => { draft.translateTitles = trChk.checked; });
+        trLbl.appendChild(trChk);
+        trLbl.appendChild(createHtmlEl(rDoc, "span", "", "翻译章节标题为中文"));
+        box.appendChild(trLbl);
+
+        // 4. Auto save note toggle
+        const snLbl = createHtmlEl(rDoc, "label", "ms-lo-chk");
+        const snChk = createHtmlEl(rDoc, "input");
+        snChk.type = "checkbox";
+        snChk.checked = Boolean(draft.autoSaveNote);
+        snChk.addEventListener("change", () => { draft.autoSaveNote = snChk.checked; });
+        snLbl.appendChild(snChk);
+        snLbl.appendChild(createHtmlEl(rDoc, "span", "", "AI 大纲生成后自动保存为笔记"));
+        box.appendChild(snLbl);
+
+        // 5. Per-PDF page range
+        const pgSec = createHtmlEl(rDoc, "div");
+        const pgRow = createHtmlEl(rDoc, "div", "ms-lo-row-inline");
+        pgRow.appendChild(createHtmlEl(rDoc, "span", "ms-lo-set-lbl", "本 PDF 生成页面"));
+        const rSeg = createHtmlEl(rDoc, "div", "ms-lo-range-seg");
+        const allBtn = createHtmlEl(rDoc, "button", state.pageScope === "all" ? "ms-lo-range-btn is-active" : "ms-lo-range-btn", "全文");
+        allBtn.type = "button";
+        const rngBtn = createHtmlEl(rDoc, "button", state.pageScope === "range" ? "ms-lo-range-btn is-active" : "ms-lo-range-btn", "指定范围");
+        rngBtn.type = "button";
+        allBtn.addEventListener("click", () => { state.pageScope = "all"; render(); });
+        rngBtn.addEventListener("click", () => { state.pageScope = "range"; render(); });
+        rSeg.appendChild(allBtn);
+        rSeg.appendChild(rngBtn);
+        pgRow.appendChild(rSeg);
+        pgSec.appendChild(pgRow);
+
+        if (state.pageScope === "range") {
+          const inpRow = createHtmlEl(rDoc, "div", "ms-lo-row-inline");
+          inpRow.style.marginTop = "6px";
+          inpRow.appendChild(createHtmlEl(rDoc, "span", "ms-lo-set-sub", "页码范围："));
+          const inputs = createHtmlEl(rDoc, "div", "ms-lo-row-inline");
+          const sIn = createHtmlEl(rDoc, "input", "ms-lo-num");
+          sIn.type = "number";
+          sIn.min = "1";
+          sIn.placeholder = "起始";
+          sIn.value = state.pageStart || "1";
+          sIn.addEventListener("input", () => { state.pageStart = sIn.value; });
+          const eIn = createHtmlEl(rDoc, "input", "ms-lo-num");
+          eIn.type = "number";
+          eIn.min = "1";
+          eIn.placeholder = "结束";
+          eIn.value = state.pageEnd || "5";
+          eIn.addEventListener("input", () => { state.pageEnd = eIn.value; });
+          inputs.appendChild(sIn);
+          inputs.appendChild(createHtmlEl(rDoc, "span", "ms-lo-set-sub", "-"));
+          inputs.appendChild(eIn);
+          inpRow.appendChild(inputs);
+          pgSec.appendChild(inpRow);
+        }
+        box.appendChild(pgSec);
+
+        // Footer buttons
+        const foot = createHtmlEl(rDoc, "div", "ms-lo-set-foot");
+        const cancelBtn = createHtmlEl(rDoc, "button", "ms-lo-btn", "取消");
+        cancelBtn.type = "button";
+        cancelBtn.addEventListener("click", () => {
+          state.settingsOpen = false;
+          state.draftSettings = null;
+          render();
+        });
+        const saveBtn = createHtmlEl(rDoc, "button", "ms-lo-btn", "保存");
+        saveBtn.type = "button";
+        saveBtn.addEventListener("click", () => {
+          this.saveOutlineSettings(draft);
+          state.settingsOpen = false;
+          state.draftSettings = null;
+          render();
+        });
+        const genBtn = createHtmlEl(rDoc, "button", "ms-lo-btn ms-lo-btn-primary", "保存并生成");
+        genBtn.type = "button";
+        genBtn.addEventListener("click", () => {
+          const saved = this.saveOutlineSettings(draft);
+          state.settingsOpen = false;
+          state.draftSettings = null;
+          const pRange = state.pageScope === "range"
+            ? { start: Number(state.pageStart) || 1, end: Number(state.pageEnd) || (Number(state.pageStart) || 1) }
+            : null;
+          render();
+          void this.generateAiOutlineForPaper(canonicalItem, {
+            hostWin,
+            reader,
+            pageRange: pRange,
+            settingsOverride: saved,
+          });
+        });
+        foot.appendChild(cancelBtn);
+        foot.appendChild(saveBtn);
+        foot.appendChild(genBtn);
+        box.appendChild(foot);
+        return box;
+      };
+
+      const render = () => {
+        if (!pane.isConnected) return;
+        const settings = this.loadOutlineSettings();
+        pane.style.setProperty("--ms-lo-fs", `${settings.fontSize || 13}px`);
+        while (pane.firstChild) pane.removeChild(pane.firstChild);
+
+        const outline = session.outline;
+        const hasOutline = Boolean(outline && Array.isArray(outline.sections) && outline.sections.length);
+
+        // Compact GPT Pro action toolbar: A- | A+ | Collapse/Expand | Copy | Save Note | Settings/Generate
+        const barWrap = createHtmlEl(rDoc, "div", "ms-lo-bar-wrap");
+        const bar = createHtmlEl(rDoc, "div", "ms-lo-bar");
+
+        const decBtn = createHtmlEl(rDoc, "button", "ms-lo-tool-btn", "A-");
+        decBtn.type = "button";
+        decBtn.title = "缩小大纲字体";
+        decBtn.disabled = (settings.fontSize || 13) <= 11;
+        decBtn.addEventListener("click", () => {
+          this.saveOutlineSettings({ ...settings, fontSize: Math.max(11, (settings.fontSize || 13) - 1) });
+        });
+
+        const incBtn = createHtmlEl(rDoc, "button", "ms-lo-tool-btn", "A+");
+        incBtn.type = "button";
+        incBtn.title = "放大大纲字体";
+        incBtn.disabled = (settings.fontSize || 13) >= 18;
+        incBtn.addEventListener("click", () => {
+          this.saveOutlineSettings({ ...settings, fontSize: Math.min(18, (settings.fontSize || 13) + 1) });
+        });
+
+        const allCollapsed = hasOutline && outline.sections.every((s) => session.outlineCollapsedIds && session.outlineCollapsedIds.has(s.id));
+        const foldBtn = createHtmlEl(rDoc, "button", "ms-lo-tool-btn");
+        foldBtn.type = "button";
+        foldBtn.title = allCollapsed ? "展开全部章节" : "折叠全部章节";
+        foldBtn.disabled = !hasOutline || session.outlineStreaming;
+        foldBtn.appendChild(createSvgIcon(rDoc, allCollapsed
+          ? [{ d: "M7 8l5 5 5-5" }, { d: "M7 14l5 5 5-5" }]
+          : [{ d: "M7 15l5-5 5 5" }, { d: "M7 9l5-5 5 5" }], 14));
+        foldBtn.addEventListener("click", () => {
+          if (!hasOutline) return;
+          if (!session.outlineCollapsedIds) session.outlineCollapsedIds = new Set();
+          if (allCollapsed) {
+            session.outlineCollapsedIds.clear();
+          } else {
+            for (const sec of outline.sections) session.outlineCollapsedIds.add(sec.id);
+          }
+          render();
+        });
+
+        const copyBtn = createHtmlEl(rDoc, "button", "ms-lo-tool-btn");
+        copyBtn.type = "button";
+        copyBtn.title = "复制 AI 大纲（Markdown）";
+        copyBtn.disabled = !hasOutline || session.outlineStreaming;
+        copyBtn.appendChild(createSvgIcon(rDoc, [
+          { tag: "rect", x: 9, y: 9, width: 13, height: 13, rx: 2 },
+          { d: "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" },
+        ], 13));
+        copyBtn.addEventListener("click", () => {
+          if (!hasOutline || !copilotMod) return;
+          const md = copilotMod.buildOutlinePlainMarkdown({
+            title: (session.contextInfo && session.contextInfo.title) || "",
+            outline,
+          });
+          const ok = this._copyTextToClipboard(md, hostWin);
+          copyBtn.textContent = ok ? "✓" : "!";
+          const setTo = getWinGlobal("setTimeout", hostWin);
+          if (setTo) {
+            setTo.call(hostWin, () => render(), 1200);
+          }
+        });
+
+        const noteBtn = createHtmlEl(rDoc, "button", "ms-lo-tool-btn");
+        noteBtn.type = "button";
+        noteBtn.title = "将 AI 大纲保存为 Zotero 子笔记";
+        noteBtn.disabled = !hasOutline || session.outlineStreaming;
+        noteBtn.appendChild(createSvgIcon(rDoc, [
+          { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" },
+          { d: "M14 2v6h6M8 13h8M8 17h5" },
+        ], 13));
+        noteBtn.addEventListener("click", async () => {
+          if (!hasOutline) return;
+          noteBtn.disabled = true;
+          try {
+            await this.saveOutlineAsNote(canonicalItem, {
+              title: (session.contextInfo && session.contextInfo.title) || "",
+              modeLabel: (session.contextInfo && session.contextInfo.modeLabel) || "本地全文",
+              outline,
+            });
+          } catch (err) {
+            session.outlineError = (err && err.message) || "保存大纲笔记失败";
+            render();
+          } finally {
+            noteBtn.disabled = false;
+          }
+        });
+
+        const sparkBtn = createHtmlEl(rDoc, "button", state.settingsOpen ? "ms-lo-tool-btn is-active" : "ms-lo-tool-btn");
+        sparkBtn.type = "button";
+        sparkBtn.title = "AI 大纲设置（提示词、层级深度、页码范围与重新生成）";
+        sparkBtn.appendChild(createSvgIcon(rDoc, [
+          { d: "M11 4l1.6 4.8L17.4 10.4l-4.8 1.6L11 16.8l-1.6-4.8L4.6 10.4l4.8-1.6z" },
+          { d: "M19 3v4M17 5h4" },
+        ], 15, { strokeWidth: 1.7 }));
+        sparkBtn.addEventListener("click", () => {
+          state.settingsOpen = !state.settingsOpen;
+          if (!state.settingsOpen) state.draftSettings = null;
+          render();
+        });
+
+        bar.appendChild(decBtn);
+        bar.appendChild(incBtn);
+        bar.appendChild(foldBtn);
+        bar.appendChild(copyBtn);
+        bar.appendChild(noteBtn);
+        bar.appendChild(sparkBtn);
+        barWrap.appendChild(bar);
+        pane.appendChild(barWrap);
+
+        if (state.settingsOpen) {
+          pane.appendChild(renderSettingsBox());
+        }
+
+        if (session.outlineError) {
+          pane.appendChild(createHtmlEl(rDoc, "div", "ms-lo-err", session.outlineError));
+        }
+
+        if (session.outlineStreaming) {
+          if (session.outlineReasoning) {
+            const isOpen = Boolean(session.outlineReasoningOpen);
+            const tBox = createHtmlEl(rDoc, "div", isOpen ? "ms-lo-think is-open" : "ms-lo-think");
+            const tHead = createHtmlEl(rDoc, "button", "ms-lo-think-head");
+            tHead.type = "button";
+            tHead.appendChild(createHtmlEl(rDoc, "span", "ms-lo-think-dot"));
+            const secVal = session.outlineReasoningDurationMs > 0 ? (session.outlineReasoningDurationMs / 1000).toFixed(1) : "";
+            tHead.appendChild(createHtmlEl(rDoc, "span", "", secVal ? `深度思考中… ${secVal}s` : "深度思考中…"));
+            const tBody = createHtmlEl(rDoc, "div", "ms-lo-think-body", session.outlineReasoning);
+            tHead.addEventListener("click", () => {
+              session.outlineReasoningOpen = !session.outlineReasoningOpen;
+              session.outlineReasoningUserToggled = true;
+              tBox.className = session.outlineReasoningOpen ? "ms-lo-think is-open" : "ms-lo-think";
+            });
+            tBox.appendChild(tHead);
+            tBox.appendChild(tBody);
+            pane.appendChild(tBox);
+            if (isOpen) { try { tBody.scrollTop = tBody.scrollHeight; } catch {} }
+          }
+          const ld = createHtmlEl(rDoc, "div", "ms-lo-empty");
+          ld.appendChild(createMingSeekLogoSvg(rDoc, 30));
+          ld.appendChild(createHtmlEl(rDoc, "p", "ms-lo-empty-sub", "正在按章节提炼逐段摘要与页码…"));
+          const stopBtn = createHtmlEl(rDoc, "button", "ms-lo-btn", "停止生成");
+          stopBtn.type = "button";
+          stopBtn.addEventListener("click", () => {
+            if (session.outlineAbortController) {
+              try { session.outlineAbortController.abort(); } catch {}
+            }
+          });
+          ld.appendChild(stopBtn);
+          pane.appendChild(ld);
+          return;
+        }
+
+        if (!hasOutline) {
+          const empty = createHtmlEl(rDoc, "div", "ms-lo-empty");
+          empty.appendChild(createMingSeekLogoSvg(rDoc, 34));
+          empty.appendChild(createHtmlEl(rDoc, "h4", "ms-lo-empty-title", "AI 章节逐段大纲"));
+          empty.appendChild(createHtmlEl(rDoc, "p", "ms-lo-empty-sub", "左栏看大纲跳原文，右栏同步 AI 问答，点任一章节还可直接向右侧追问。"));
+          const genBtn = createHtmlEl(rDoc, "button", "ms-lo-btn ms-lo-btn-primary", "一键生成 AI 大纲");
+          genBtn.type = "button";
+          genBtn.addEventListener("click", () => {
+            void this.generateAiOutlineForPaper(canonicalItem, { hostWin, reader });
+          });
+          empty.appendChild(genBtn);
+          pane.appendChild(empty);
+          return;
+        }
+
+        const tree = createHtmlEl(rDoc, "div", "ms-lo-tree");
+        const kw = String(state.filterQuery || "").trim().toLowerCase();
+
+        // Optional clean collapsible top node for oneLiner (pure native tree harmony, zero heavy box)
+        if (outline.oneLiner && (!kw || outline.oneLiner.toLowerCase().includes(kw))) {
+          const oneId = "__one_liner__";
+          const isCol = Boolean(session.outlineCollapsedIds && session.outlineCollapsedIds.has(oneId));
+          const nEl = createHtmlEl(rDoc, "div", `ms-lo-node is-l1${isCol ? " is-collapsed" : ""}`);
+          const hRow = createHtmlEl(rDoc, "div", "ms-lo-head");
+          const chev = createHtmlEl(rDoc, "button", "ms-lo-chev");
+          chev.type = "button";
+          chev.appendChild(createSvgIcon(rDoc, [{ d: "M6 9l6 6 6-6" }], 12, { strokeWidth: 2 }));
+          chev.addEventListener("click", () => {
+            if (!session.outlineCollapsedIds) session.outlineCollapsedIds = new Set();
+            if (session.outlineCollapsedIds.has(oneId)) session.outlineCollapsedIds.delete(oneId);
+            else session.outlineCollapsedIds.add(oneId);
+            render();
+          });
+          const tBtn = createHtmlEl(rDoc, "button", state.activeSectionId === oneId ? "ms-lo-title is-active" : "ms-lo-title", "核心速览");
+          tBtn.type = "button";
+          tBtn.addEventListener("click", () => chev.click());
+          hRow.appendChild(chev);
+          const oneWrap = createHtmlEl(rDoc, "div", "ms-lo-title-wrap");
+          oneWrap.appendChild(tBtn);
+          hRow.appendChild(oneWrap);
+          nEl.appendChild(hRow);
+          const pWrap = createHtmlEl(rDoc, "div", "ms-lo-paras");
+          const pDiv = createHtmlEl(rDoc, "div", "ms-lo-para");
+          appendInlineMarkdownNodes(rDoc, pDiv, outline.oneLiner, copilotMod, (pNum) => jumpToPage(pNum, oneId));
+          pWrap.appendChild(pDiv);
+          nEl.appendChild(pWrap);
+          tree.appendChild(nEl);
+        }
+
+        const sections = outline.sections.filter((sec) => {
+          if (!kw) return true;
+          if (String(sec.title || "").toLowerCase().includes(kw)) return true;
+          const paras = Array.isArray(sec.paragraphs) && sec.paragraphs.length ? sec.paragraphs : [];
+          if (paras.some((p) => String(p.text || "").toLowerCase().includes(kw))) return true;
+          return String(sec.summary || "").toLowerCase().includes(kw);
+        });
+
+        if (!sections.length) {
+          const nf = createHtmlEl(rDoc, "div", "ms-lo-empty");
+          nf.appendChild(createHtmlEl(rDoc, "p", "ms-lo-empty-sub", `未找到包含「${state.filterQuery}」的大纲内容`));
+          tree.appendChild(nf);
+        }
+
+        for (const sec of sections) {
+          const paras = Array.isArray(sec.paragraphs) && sec.paragraphs.length
+            ? sec.paragraphs
+            : (sec.summary ? [{ text: sec.summary, page: sec.page }] : []);
+          const isCol = Boolean(session.outlineCollapsedIds && session.outlineCollapsedIds.has(sec.id));
+          const isAct = state.activeSectionId === sec.id;
+          const lvlCls = sec.level === 1 ? "is-l1" : (sec.level === 2 ? "is-l2" : "is-l3");
+          const nodeEl = createHtmlEl(rDoc, "div", `ms-lo-node ${lvlCls}${isCol ? " is-collapsed" : ""}`);
+
+          const headEl = createHtmlEl(rDoc, "div", isAct ? "ms-lo-head is-active-row" : "ms-lo-head");
+          const chevBtn = createHtmlEl(rDoc, "button", "ms-lo-chev");
+          chevBtn.type = "button";
+          if (paras.length) {
+            chevBtn.appendChild(createSvgIcon(rDoc, [{ d: "M6 9l6 6 6-6" }], 12, { strokeWidth: 2 }));
+            chevBtn.addEventListener("click", () => {
+              if (!session.outlineCollapsedIds) session.outlineCollapsedIds = new Set();
+              if (session.outlineCollapsedIds.has(sec.id)) session.outlineCollapsedIds.delete(sec.id);
+              else session.outlineCollapsedIds.add(sec.id);
+              render();
+            });
+          }
+          headEl.appendChild(chevBtn);
+
+          const titleBtn = createHtmlEl(rDoc, "button", isAct ? "ms-lo-title is-active" : "ms-lo-title", sec.title);
+          titleBtn.type = "button";
+          titleBtn.title = sec.page > 0 ? `点击跳转到第 ${sec.page} 页` : sec.title;
+          titleBtn.addEventListener("click", () => {
+            if (sec.page > 0) {
+              jumpToPage(sec.page, sec.id);
+            } else if (paras.length) {
+              chevBtn.click();
+            }
+          });
+          const titleWrap = createHtmlEl(rDoc, "div", "ms-lo-title-wrap");
+          titleWrap.appendChild(titleBtn);
+          headEl.appendChild(titleWrap);
+
+          const acts = createHtmlEl(rDoc, "div", "ms-lo-row-acts");
+          if (sec.page > 0) {
+            const pBtn = createHtmlEl(rDoc, "button", "ms-lo-mini", `P${sec.page}`);
+            pBtn.type = "button";
+            pBtn.title = `跳至第 ${sec.page} 页`;
+            pBtn.addEventListener("click", () => jumpToPage(sec.page, sec.id));
+            acts.appendChild(pBtn);
+          }
+          const askBtn = createHtmlEl(rDoc, "button", "ms-lo-mini");
+          askBtn.type = "button";
+          askBtn.title = "在右侧「明识 AI 研读」深入追问本节";
+          askBtn.appendChild(createSvgIcon(rDoc, [
+            { d: "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" },
+          ], 12));
+          askBtn.addEventListener("click", () => {
+            void this.askSectionInRightCopilot(canonicalItem, sec, hostWin, reader);
+          });
+          acts.appendChild(askBtn);
+          headEl.appendChild(acts);
+          nodeEl.appendChild(headEl);
+
+          if (paras.length) {
+            const pWrap = createHtmlEl(rDoc, "div", "ms-lo-paras");
+            for (const para of paras) {
+              const pDiv = createHtmlEl(rDoc, "div", "ms-lo-para");
+              const targetPage = para.page > 0 ? para.page : sec.page;
+              if (targetPage > 0) {
+                pDiv.title = `点击跳至第 ${targetPage} 页`;
+              }
+              appendInlineMarkdownNodes(rDoc, pDiv, para.text, copilotMod, (pNum) => jumpToPage(pNum, sec.id));
+              pDiv.addEventListener("click", (ev) => {
+                if (ev.target && ev.target.closest && ev.target.closest("button")) return;
+                if (targetPage > 0) jumpToPage(targetPage, sec.id);
+              });
+              pWrap.appendChild(pDiv);
+            }
+            nodeEl.appendChild(pWrap);
+          }
+
+          tree.appendChild(nodeEl);
+        }
+
+        pane.appendChild(tree);
+
+        const foot = createHtmlEl(rDoc, "div", "ms-lo-foot");
+        const rangeInfo = outline.pageRangeLabel && outline.pageRangeLabel !== "全文" ? ` · ${outline.pageRangeLabel}` : "";
+        foot.appendChild(createHtmlEl(rDoc, "span", "", `共 ${outline.sections.length} 节${rangeInfo} · 已缓存`));
+        foot.appendChild(createHtmlEl(rDoc, "span", "", outline.presetName || "默认"));
+        pane.appendChild(foot);
+      };
+
+      const binding = {
+        reader,
+        rDoc,
+        canonicalKey,
+        wrapper,
+        switcher,
+        pane,
+        setMode,
+        render,
+      };
+      this._leftOutlineBindings.add(binding);
+      return true;
     }
 
     _renderCopilotSection(body, item) {
@@ -5610,22 +7059,18 @@
       newChatBtn.title = "新对话";
       newChatBtn.appendChild(createSvgIcon(doc, [{ d: "M12 5v14M5 12h14" }], 16));
 
-      const viewTabs = createHtmlEl(doc, "div", "ms-cp-view-tabs");
-      const chatTabBtn = createHtmlEl(doc, "button", "ms-cp-view-tab", "对话");
-      chatTabBtn.type = "button";
-      chatTabBtn.title = "明识 AI 研读对话";
-      const outlineTabBtn = createHtmlEl(doc, "button", "ms-cp-view-tab", "大纲");
-      outlineTabBtn.type = "button";
-      outlineTabBtn.title = "AI 结构化论文大纲（章节摘要与点击跳原文）";
-      viewTabs.appendChild(chatTabBtn);
-      viewTabs.appendChild(outlineTabBtn);
-
       const modeBadge = createHtmlEl(doc, "span", "ms-cp-mode-pill", "读取中…");
       topLeft.appendChild(newChatBtn);
-      topLeft.appendChild(viewTabs);
       topLeft.appendChild(modeBadge);
 
       const topRight = createHtmlEl(doc, "div", "ms-cp-top-right");
+      const outlineShortcutBtn = createHtmlEl(doc, "button", "ms-cp-icon-btn");
+      outlineShortcutBtn.type = "button";
+      outlineShortcutBtn.title = "AI 大纲（阅读 PDF 时自动在左侧目录打开，与右侧对话并排）";
+      outlineShortcutBtn.appendChild(createSvgIcon(doc, [
+        { d: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" },
+      ], 15));
+
       const templateBtn = createHtmlEl(doc, "button", "ms-cp-icon-btn");
       templateBtn.type = "button";
       templateBtn.title = "AI 模板填充精读笔记（BMRC / 公式拆解 / 审稿评价 / 综述表）";
@@ -5656,6 +7101,7 @@
         { d: "M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" },
       ], 15));
 
+      topRight.appendChild(outlineShortcutBtn);
       topRight.appendChild(templateBtn);
       topRight.appendChild(saveAllBtn);
       topRight.appendChild(prefsBtn);
@@ -6360,8 +7806,7 @@
         newChatBtn.disabled = session.streaming || !session.turns.length;
 
         const isOutlineView = session.activeView === "outline";
-        chatTabBtn.className = isOutlineView ? "ms-cp-view-tab" : "ms-cp-view-tab is-active";
-        outlineTabBtn.className = isOutlineView ? "ms-cp-view-tab is-active" : "ms-cp-view-tab";
+        outlineShortcutBtn.className = isOutlineView ? "ms-cp-icon-btn is-active" : "ms-cp-icon-btn";
         msgList.style.display = isOutlineView ? "none" : "flex";
         dock.style.display = isOutlineView ? "none" : "flex";
         outlineView.className = isOutlineView ? "ms-cp-outline-view is-active" : "ms-cp-outline-view";
@@ -6373,107 +7818,10 @@
       };
 
       const generateAiOutline = async () => {
-        if (session.outlineStreaming) return;
-        const cfg = this.getConfig();
-        if (!cfg.apiToken) {
-          this.openPreferences(hostWin);
-          return;
-        }
-        session.activeView = "outline";
-        session.outlineError = "";
-        session.outlineStreaming = true;
-        session.outlineReasoning = "";
-        session.outlineReasoningStartedAt = 0;
-        session.outlineReasoningDurationMs = 0;
-        session.outlineReasoningOpen = true;
-        session.outlineReasoningUserToggled = false;
-        const ACCtor = getWinGlobal("AbortController", hostWin);
-        const abortController = ACCtor ? new ACCtor() : null;
-        session.outlineAbortController = abortController;
-        this._notifyPanesForCanonicalKey(canonicalKey);
-
-        try {
-          if (!session.contextInfo) {
-            session.contextInfo = await this._resolveCopilotContext(item);
-          }
-          const ctxInfo = session.contextInfo;
-          const pageInfo = this._getReaderPageInfo(canonicalItem, hostWin);
-          const nativeOutline = pageInfo && pageInfo.reader
-            ? await this._extractNativeOutlineFromReader(pageInfo.reader)
-            : [];
-          const totalPages = (pageInfo && pageInfo.pagesCount) || (ctxInfo && ctxInfo.totalPages) || 0;
-          const prompt = copilotMod.buildAiOutlinePrompt({
-            title: (ctxInfo && ctxInfo.title) || "",
-            nativeOutline,
-            totalPages,
-          });
-          let effectiveMeta = (ctxInfo && ctxInfo.metadata) || "";
-          if (!(ctxInfo && ctxInfo.jobId) && ctxInfo && ctxInfo.contextText && ctxInfo.contextText.includes("--- [第 ")) {
-            effectiveMeta = `${effectiveMeta ? `${effectiveMeta}\n` : ""}分页提示：下文已标有 [第N页] 页码标记，请准确填报每个章节的 page 页码。`;
-          }
-
-          let lastRenderAt = 0;
-          const client = this.createClient(cfg, hostWin);
-          const result = await client.streamDualChannelCopilotChat({
-            jobId: (ctxInfo && ctxInfo.jobId) || "",
-            question: prompt,
-            title: (ctxInfo && ctxInfo.title) || "",
-            metadata: effectiveMeta,
-            contextText: (ctxInfo && ctxInfo.contextText) || "",
-            history: [],
-            signal: abortController ? abortController.signal : undefined,
-            onFallbackToText: () => {
-              if (ctxInfo && ctxInfo.jobId) {
-                this.removeCompletedJobMapping(ctxInfo.jobId);
-                ctxInfo.jobId = "";
-                ctxInfo.mode = ctxInfo.hasFulltext ? "text" : "meta";
-                ctxInfo.modeLabel = ctxInfo.hasFulltext ? "本地全文" : "题录摘要";
-              }
-            },
-            onReasoning: (_piece, fullReasoning) => {
-              const now = Date.now();
-              if (!session.outlineReasoningStartedAt) session.outlineReasoningStartedAt = now;
-              session.outlineReasoning = fullReasoning;
-              session.outlineReasoningDurationMs = Math.max(100, now - session.outlineReasoningStartedAt);
-              if (now - lastRenderAt >= 90) {
-                lastRenderAt = now;
-                this._notifyPanesForCanonicalKey(canonicalKey);
-              }
-            },
-            onDelta: () => {
-              const now = Date.now();
-              if (session.outlineReasoningStartedAt && !session.outlineReasoningUserToggled && session.outlineReasoningOpen) {
-                session.outlineReasoningDurationMs = Math.max(100, now - session.outlineReasoningStartedAt);
-                session.outlineReasoningOpen = false;
-                this._notifyPanesForCanonicalKey(canonicalKey);
-              }
-            },
-          });
-
-          const parsed = copilotMod.parseAiOutlineResponse(result.text || "");
-          if (!parsed || !parsed.sections.length) {
-            throw new Error("未能从模型输出中解析出有效章节大纲，请点击「重新生成」重试。");
-          }
-          parsed.model = (result.doneEvent && result.doneEvent.model) || "deepseek-flash";
-          parsed.modeLabel = (ctxInfo && ctxInfo.modeLabel) || "本地全文";
-          parsed.generatedAt = Date.now();
-          session.outline = parsed;
-          session.outlineCollapsedIds = new Set();
-          this._persistPaperHistory(canonicalKey, session);
-        } catch (err) {
-          const aborted = err && (err.name === "AbortError" || (abortController && abortController.signal.aborted));
-          if (!aborted) {
-            session.outlineError = (err && err.message) || String(err);
-            session.errorStatus = (err && typeof err.status === "number") ? err.status : 0;
-          }
-        } finally {
-          session.outlineStreaming = false;
-          session.outlineAbortController = null;
-          this._notifyPanesForCanonicalKey(canonicalKey);
-        }
+        await this.generateAiOutlineForPaper(canonicalItem, { hostWin });
       };
 
-      const renderOutlineView = () => {
+            const renderOutlineView = () => {
         if (!root.isConnected || session.activeView !== "outline") return;
         while (outlineView.firstChild) outlineView.removeChild(outlineView.firstChild);
 
@@ -6694,23 +8042,22 @@
 
             if (hasBody) {
               const bEl = createHtmlEl(doc, "div", "ms-cp-ol-item-body");
-              if (sec.summary) {
+              const paras = Array.isArray(sec.paragraphs) && sec.paragraphs.length ? sec.paragraphs : [];
+              if (paras.length) {
+                for (const para of paras) {
+                  const sDiv = createHtmlEl(doc, "div");
+                  sDiv.style.marginBottom = "4px";
+                  appendInlineMarkdownNodes(doc, sDiv, para.text, copilotMod, (pNum) => {
+                    void this.navigateToPaperPage(canonicalItem, pNum, hostWin);
+                  });
+                  bEl.appendChild(sDiv);
+                }
+              } else if (sec.summary) {
                 const sDiv = createHtmlEl(doc, "div");
                 appendInlineMarkdownNodes(doc, sDiv, sec.summary, copilotMod, (pNum) => {
                   void this.navigateToPaperPage(canonicalItem, pNum, hostWin);
                 });
                 bEl.appendChild(sDiv);
-              }
-              if (sec.keyPoints && sec.keyPoints.length) {
-                const ul = createHtmlEl(doc, "ul", "ms-cp-ol-kps");
-                for (const kp of sec.keyPoints) {
-                  const li = createHtmlEl(doc, "li");
-                  appendInlineMarkdownNodes(doc, li, kp, copilotMod, (pNum) => {
-                    void this.navigateToPaperPage(canonicalItem, pNum, hostWin);
-                  });
-                  ul.appendChild(li);
-                }
-                bEl.appendChild(ul);
               }
               cardEl.appendChild(bEl);
             }
@@ -6729,15 +8076,21 @@
         }
       };
 
-      chatTabBtn.addEventListener("click", () => {
-        if (session.activeView === "chat") return;
-        session.activeView = "chat";
-        syncUi();
-      });
-      outlineTabBtn.addEventListener("click", () => {
-        if (session.activeView === "outline") return;
-        session.activeView = "outline";
-        syncUi();
+      outlineShortcutBtn.addEventListener("click", async () => {
+        if (session.activeView === "outline") {
+          session.activeView = "chat";
+          syncUi();
+          return;
+        }
+        const openedLeft = await this.openLeftOutlineForItem(canonicalItem, {
+          hostWin,
+          autoGenerate: false,
+          openReaderIfClosed: false,
+        });
+        if (!openedLeft) {
+          session.activeView = "outline";
+          syncUi();
+        }
       });
 
       const ctxLabelMap = new Map(
@@ -7769,6 +9122,11 @@
             inputEl.focus();
           } catch {}
         },
+        askQuestion: (prompt, displayQuestion) => {
+          session.activeView = "chat";
+          syncUi();
+          void sendQuestion(prompt, { displayQuestion });
+        },
         runSelectionAction: (actionId, snippet) => {
           session.activeView = "chat";
           syncUi();
@@ -7783,6 +9141,12 @@
           const pending = session.pendingAction;
           session.pendingAction = null;
           void runSelectionAction(pending.actionId, pending.snippet);
+        } else if (session.pendingQuestion) {
+          const pq = session.pendingQuestion;
+          session.pendingQuestion = null;
+          session.activeView = "chat";
+          syncUi();
+          void sendQuestion(pq.prompt, { displayQuestion: pq.displayQuestion });
         } else if (session.pendingGenerateOutline) {
           session.pendingGenerateOutline = false;
           if (!session.outline && !session.outlineStreaming) {
@@ -7868,8 +9232,26 @@
           if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
           const stalePopStyle = rDoc && rDoc.getElementById("mingseek-reader-popup-style");
           if (stalePopStyle && stalePopStyle.parentNode) stalePopStyle.parentNode.removeChild(stalePopStyle);
+          const staleLoSw = rDoc && rDoc.getElementById("mingseek-lo-switcher");
+          if (staleLoSw && staleLoSw.parentNode) {
+            if (staleLoSw.parentElement) staleLoSw.parentElement.removeAttribute("data-ms-outline-mode");
+            staleLoSw.parentNode.removeChild(staleLoSw);
+          }
+          const staleLoPane = rDoc && rDoc.getElementById("mingseek-lo-pane");
+          if (staleLoPane && staleLoPane.parentNode) staleLoPane.parentNode.removeChild(staleLoPane);
+          const staleLoStyle = rDoc && rDoc.getElementById(LEFT_OUTLINE_STYLE_ID);
+          if (staleLoStyle && staleLoStyle.parentNode) staleLoStyle.parentNode.removeChild(staleLoStyle);
         }
       } catch {}
+      if (this._leftOutlineObservers) {
+        for (const obs of this._leftOutlineObservers.values()) {
+          try { obs.disconnect(); } catch {}
+        }
+        this._leftOutlineObservers.clear();
+      }
+      if (this._leftOutlineBindings) {
+        this._leftOutlineBindings.clear();
+      }
       if (this._readerToolbarHandler && Zotero.Reader && typeof Zotero.Reader.unregisterEventListener === "function") {
         try { Zotero.Reader.unregisterEventListener("renderToolbar", this._readerToolbarHandler); } catch {}
         this._readerToolbarHandler = null;
