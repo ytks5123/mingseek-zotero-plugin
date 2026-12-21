@@ -10,7 +10,7 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.3.2-v1";
+  const COPILOT_CSS_VERSION = "0.3.3-v1";
   const IMG_HOVER_POP_ID = "mingseek-img-hover-pop";
   const IMG_LIGHTBOX_ID = "mingseek-img-lightbox";
   const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
@@ -1280,6 +1280,35 @@
         color: #1d4ed8;
         font-weight: 600;
       }
+      .ms-cp-root button.ms-cp-attach-btn {
+        appearance: none;
+        -moz-appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--fill-secondary, #4b5563);
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border-radius: 7px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 28px;
+        transition: background 120ms ease, color 120ms ease;
+      }
+      .ms-cp-root button.ms-cp-attach-btn:hover:not(:disabled) {
+        background: rgba(128, 128, 128, 0.14);
+        color: var(--fill-primary, #111827);
+      }
+      .ms-cp-root button.ms-cp-attach-btn.is-on {
+        background: rgba(37, 99, 235, 0.13);
+        color: #1d4ed8;
+      }
+      .ms-cp-root button.ms-cp-attach-btn:disabled {
+        opacity: 0.40;
+        cursor: default;
+      }
       .ms-cp-root button.ms-cp-act-btn.is-done {
         color: #047857;
         background: rgba(16, 185, 129, 0.12);
@@ -1413,7 +1442,8 @@
           color: #f3f4f6;
           border-color: rgba(147, 197, 253, 0.32);
         }
-        .ms-cp-root button.ms-cp-toggle-pill.is-on {
+        .ms-cp-root button.ms-cp-toggle-pill.is-on,
+        .ms-cp-root button.ms-cp-attach-btn.is-on {
           background: rgba(59, 130, 246, 0.22);
           color: #93c5fd;
         }
@@ -4967,20 +4997,17 @@
       });
       card.appendChild(inputEl);
 
-      // Card footer row (upload image + capture page + translate + auto-annotate + quota on left, circular ↑/■ button on right)
+      // Card footer row (paperclip attach icon + translate + auto-annotate + quota on left, circular ↑/■ button on right)
       const cardFooter = createHtmlEl(doc, "div", "ms-cp-card-footer");
       const cardTools = createHtmlEl(doc, "div", "ms-cp-card-tools");
 
-      const uploadImgBtn = createHtmlEl(doc, "button", "ms-cp-toggle-pill");
+      const uploadImgBtn = createHtmlEl(doc, "button", "ms-cp-attach-btn");
       uploadImgBtn.type = "button";
-      uploadImgBtn.title = "上传本地截图或图片（PNG/JPG/WebP），也支持直接 Ctrl+V 粘贴或拖入输入框";
+      uploadImgBtn.title = "上传图片（PNG/JPG/WebP），也支持直接 Ctrl+V 粘贴或拖入截图";
+      uploadImgBtn.setAttribute("aria-label", "上传图片");
       uploadImgBtn.appendChild(createSvgIcon(doc, [
-        { tag: "rect", x: 3, y: 3, width: 18, height: 18, rx: 2, ry: 2 },
-        { tag: "circle", cx: 8.5, cy: 8.5, r: 1.5 },
-        { d: "M21 15l-5-5L5 21" },
-      ], 12));
-      const uploadImgLbl = createHtmlEl(doc, "span", "", "传图");
-      uploadImgBtn.appendChild(uploadImgLbl);
+        { d: "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" },
+      ], 16, { strokeWidth: 1.9 }));
       uploadImgBtn.addEventListener("click", () => {
         if (session.streaming) return;
         try {
@@ -4989,35 +5016,6 @@
           session.errorMessage = "打开文件选择器失败，可直接 Ctrl+V 粘贴或拖入截图。";
           session.errorStatus = 0;
           syncUi();
-        }
-      });
-
-      const captureBtn = createHtmlEl(doc, "button", "ms-cp-toggle-pill");
-      captureBtn.type = "button";
-      captureBtn.title = "一键截取 PDF 当前页画面发给 DeepSeek 视觉模型，解读图表、表格与公式";
-      captureBtn.appendChild(createSvgIcon(doc, [
-        { d: "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" },
-        { tag: "circle", cx: 12, cy: 13, r: 4 },
-      ], 12));
-      const captureLbl = createHtmlEl(doc, "span", "", "截本页");
-      captureBtn.appendChild(captureLbl);
-      captureBtn.addEventListener("click", async () => {
-        if (session.streaming) return;
-        captureBtn.disabled = true;
-        captureLbl.textContent = "截图中…";
-        try {
-          const captured = await this._captureCurrentReaderPageImage(canonicalItem, hostWin);
-          session.attachedImage = captured;
-          session.errorMessage = "";
-          session.errorStatus = 0;
-          syncUi();
-          try { inputEl.focus(); } catch {}
-        } catch (err) {
-          session.errorMessage = (err && err.message) || "截取当前页失败";
-          session.errorStatus = 0;
-          syncUi();
-        } finally {
-          captureBtn.disabled = false;
         }
       });
 
@@ -5044,7 +5042,6 @@
 
       const quotaEl = createHtmlEl(doc, "span", "ms-cp-quota", "");
       cardTools.appendChild(uploadImgBtn);
-      cardTools.appendChild(captureBtn);
       cardTools.appendChild(translateBtn);
       cardTools.appendChild(autoAnnotateBtn);
       cardTools.appendChild(quotaEl);
@@ -5158,7 +5155,7 @@
               { d: "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" },
               { tag: "circle", cx: 12, cy: 13, r: 4 },
             ],
-            text: "支持「传图」、直接 Ctrl+V 粘贴/拖入截图或「截本页」，DeepSeek 直接看懂图表公式",
+            text: "点击回形针传图、或直接 Ctrl+V 粘贴/拖入截图，DeepSeek 直接看懂图表公式",
           },
           {
             paths: [{ d: "M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z" }],
@@ -5451,21 +5448,13 @@
 
         const imgAtt = session.attachedImage;
         uploadImgBtn.disabled = session.streaming;
-        captureBtn.disabled = session.streaming;
         if (imgAtt && imgAtt.dataUrl) {
-          const isPageImg = imgAtt.source === "page" || (imgAtt.pageNumber > 0 && !imgAtt.source);
-          uploadImgBtn.className = !isPageImg ? "ms-cp-toggle-pill is-on" : "ms-cp-toggle-pill";
-          uploadImgLbl.textContent = !isPageImg ? "已附图" : "传图";
-          captureBtn.className = isPageImg ? "ms-cp-toggle-pill is-on" : "ms-cp-toggle-pill";
-          captureLbl.textContent = isPageImg ? `已截 P${imgAtt.pageNumber || 1}` : "截本页";
+          uploadImgBtn.className = "ms-cp-attach-btn is-on";
           imgTray.className = "ms-cp-img-tray is-open";
           imgThumbEl.src = imgAtt.dataUrl;
-          imgThumbEl.alt = imgAtt.label || (isPageImg ? `第 ${imgAtt.pageNumber || 1} 页截图` : "上传截图");
+          imgThumbEl.alt = imgAtt.label || (imgAtt.pageNumber > 0 ? `第 ${imgAtt.pageNumber} 页截图` : "上传截图");
         } else {
-          uploadImgBtn.className = "ms-cp-toggle-pill";
-          uploadImgLbl.textContent = "传图";
-          captureBtn.className = "ms-cp-toggle-pill";
-          captureLbl.textContent = "截本页";
+          uploadImgBtn.className = "ms-cp-attach-btn";
           imgTray.className = "ms-cp-img-tray";
           imgThumbEl.removeAttribute("src");
         }
