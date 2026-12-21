@@ -10,7 +10,9 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.3.1-v1";
+  const COPILOT_CSS_VERSION = "0.3.2-v1";
+  const IMG_HOVER_POP_ID = "mingseek-img-hover-pop";
+  const IMG_LIGHTBOX_ID = "mingseek-img-lightbox";
   const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
   const TOAST_CSS_VERSION = "0.2.1-toast-v2";
   const FULLTEXT_CACHE_LIMIT = 20;
@@ -552,45 +554,83 @@
       .ms-cp-root button.ms-cp-chip-manage:hover:not(:disabled) {
         border-style: solid;
       }
-      /* P1-A: Page screenshot attachment preview inside composer card + user pill */
-      .ms-cp-root .ms-cp-img-preview {
+      /* P1-A: Compact thumbnail tile inside composer card + user message bubble */
+      .ms-cp-root .ms-cp-img-tray {
         display: none;
         align-items: center;
         gap: 8px;
-        padding: 5px 8px;
-        border-radius: 9px;
-        background: rgba(37, 99, 235, 0.07);
-        border: 1px solid rgba(37, 99, 235, 0.24);
+        padding: 4px 2px 2px;
       }
-      .ms-cp-root .ms-cp-img-preview.is-open {
+      .ms-cp-root .ms-cp-img-tray.is-open {
         display: flex;
+      }
+      .ms-cp-root .ms-cp-img-tile {
+        position: relative;
+        width: 54px;
+        height: 54px;
+        flex: 0 0 54px;
+        border-radius: 9px;
+        cursor: zoom-in;
       }
       .ms-cp-root img.ms-cp-img-thumb {
-        width: 34px;
-        height: 44px;
+        width: 54px;
+        height: 54px;
         object-fit: cover;
-        border-radius: 4px;
-        border: 1px solid rgba(15, 23, 42, 0.16);
+        display: block;
+        border-radius: 9px;
+        border: 1px solid rgba(15, 23, 42, 0.14);
         background: #ffffff;
-        flex: 0 0 auto;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+        transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
       }
-      .ms-cp-root .ms-cp-img-meta {
-        display: flex;
-        flex-direction: column;
-        gap: 1px;
-        min-width: 0;
-        flex: 1 1 auto;
+      .ms-cp-root .ms-cp-img-tile:hover img.ms-cp-img-thumb {
+        border-color: #2563eb;
+        box-shadow: 0 3px 10px rgba(37, 99, 235, 0.18);
       }
-      .ms-cp-root .ms-cp-img-title {
-        font-size: 11.5px;
-        font-weight: 600;
-        color: #1d4ed8;
-        line-height: 1.3;
+      .ms-cp-root button.ms-cp-img-rm {
+        appearance: none;
+        -moz-appearance: none;
+        position: absolute;
+        top: -6px;
+        right: -6px;
+        width: 18px;
+        height: 18px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1.5px solid #ffffff;
+        background: rgba(17, 24, 39, 0.86);
+        color: #ffffff;
+        font-size: 12px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+        transition: background 120ms ease, transform 120ms ease;
       }
-      .ms-cp-root .ms-cp-img-sub {
-        font-size: 10.5px;
-        color: var(--fill-secondary, #6b7280);
-        line-height: 1.3;
+      .ms-cp-root button.ms-cp-img-rm:hover {
+        background: #dc2626;
+        transform: scale(1.08);
+      }
+      .ms-cp-root .ms-cp-user-img-wrap {
+        margin-bottom: 6px;
+        display: inline-block;
+      }
+      .ms-cp-root img.ms-cp-user-img-thumb {
+        width: 52px;
+        height: 52px;
+        object-fit: cover;
+        display: block;
+        border-radius: 8px;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        background: #ffffff;
+        cursor: zoom-in;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.10);
+        transition: border-color 140ms ease, transform 140ms ease;
+      }
+      .ms-cp-root img.ms-cp-user-img-thumb:hover {
+        border-color: #2563eb;
       }
       .ms-cp-root .ms-cp-user-img-tag {
         display: inline-flex;
@@ -603,6 +643,155 @@
         font-weight: 600;
         background: rgba(37, 99, 235, 0.14);
         color: #1d4ed8;
+      }
+      /* Global floating hover preview popover & click-to-zoom lightbox (mounted on documentElement) */
+      #${IMG_HOVER_POP_ID} {
+        position: fixed;
+        z-index: 2147483645;
+        display: none;
+        padding: 6px;
+        border-radius: 12px;
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 42, 0.12);
+        box-shadow: 0 14px 36px rgba(15, 23, 42, 0.24), 0 2px 8px rgba(15, 23, 42, 0.08);
+        max-width: 292px;
+        box-sizing: border-box;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      }
+      #${IMG_HOVER_POP_ID}.is-open {
+        display: block;
+      }
+      #${IMG_HOVER_POP_ID} .ms-img-pop-stage {
+        position: relative;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #f8fafc;
+        line-height: 0;
+      }
+      #${IMG_HOVER_POP_ID} img.ms-img-pop-img {
+        display: block;
+        max-width: 280px;
+        max-height: 340px;
+        min-width: 120px;
+        min-height: 80px;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        cursor: zoom-in;
+        background: #ffffff;
+      }
+      #${IMG_HOVER_POP_ID} .ms-img-pop-top {
+        padding: 2px 2px 6px 4px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        line-height: 1.3;
+      }
+      #${IMG_HOVER_POP_ID} .ms-img-pop-title {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #374151;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      #${IMG_HOVER_POP_ID} button.ms-img-pop-expand {
+        appearance: none;
+        -moz-appearance: none;
+        border: none;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border-radius: 6px;
+        background: rgba(15, 23, 42, 0.08);
+        color: #374151;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex: 0 0 24px;
+        transition: background 120ms ease, color 120ms ease, transform 120ms ease;
+      }
+      #${IMG_HOVER_POP_ID} button.ms-img-pop-expand:hover {
+        background: #2563eb;
+        color: #ffffff;
+        transform: scale(1.06);
+      }
+      #${IMG_LIGHTBOX_ID} {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 28px;
+        background: rgba(15, 23, 42, 0.78);
+        box-sizing: border-box;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      }
+      #${IMG_LIGHTBOX_ID}.is-open {
+        display: flex;
+      }
+      #${IMG_LIGHTBOX_ID} .ms-img-lb-box {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-width: 90vw;
+        max-height: 90vh;
+        padding: 12px;
+        border-radius: 14px;
+        background: #ffffff;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+        box-sizing: border-box;
+      }
+      #${IMG_LIGHTBOX_ID} .ms-img-lb-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      #${IMG_LIGHTBOX_ID} .ms-img-lb-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: #111827;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #${IMG_LIGHTBOX_ID} button.ms-img-lb-close {
+        appearance: none;
+        -moz-appearance: none;
+        border: none;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border-radius: 8px;
+        background: rgba(15, 23, 42, 0.08);
+        color: #374151;
+        font-size: 18px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex: 0 0 28px;
+      }
+      #${IMG_LIGHTBOX_ID} button.ms-img-lb-close:hover {
+        background: rgba(239, 68, 68, 0.14);
+        color: #dc2626;
+      }
+      #${IMG_LIGHTBOX_ID} img.ms-img-lb-img {
+        display: block;
+        max-width: 84vw;
+        max-height: 78vh;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        border-radius: 8px;
+        background: #f8fafc;
+        border: 1px solid rgba(15, 23, 42, 0.08);
       }
       /* P1-B / P1-C: In-sidebar overlay drawer (Prompts Manager & Template Notes) */
       .ms-cp-root .ms-cp-drawer {
@@ -1268,8 +1457,214 @@
           color: #f3f4f6;
           border-color: rgba(255, 255, 255, 0.16);
         }
+        #${IMG_HOVER_POP_ID},
+        #${IMG_LIGHTBOX_ID} .ms-img-lb-box {
+          background: #1e2430;
+          border-color: rgba(255, 255, 255, 0.14);
+        }
+        #${IMG_LIGHTBOX_ID} .ms-img-lb-title,
+        #${IMG_HOVER_POP_ID} .ms-img-pop-title {
+          color: #f3f4f6;
+        }
+        #${IMG_LIGHTBOX_ID} button.ms-img-lb-close,
+        #${IMG_HOVER_POP_ID} button.ms-img-pop-expand {
+          background: rgba(255, 255, 255, 0.10);
+          color: #d1d5db;
+        }
       }
     `;
+  }
+
+  function ensureImageOverlayWidgets(doc, hostWin = null) {
+    if (!doc || !doc.documentElement) return null;
+    if (doc._msImgOverlayApi && doc._msImgOverlayApi.popEl && doc._msImgOverlayApi.popEl.isConnected && doc._msImgOverlayApi.lbEl && doc._msImgOverlayApi.lbEl.isConnected) {
+      return doc._msImgOverlayApi;
+    }
+
+    const win = hostWin || doc.defaultView || getHostWindow();
+    const setTo = getWinGlobal("setTimeout", win);
+    const clearTo = getWinGlobal("clearTimeout", win);
+
+    // 1. Floating hover preview popover (positioned via fixed coords so it is never clipped by sidebar overflow)
+    let popEl = doc.getElementById(IMG_HOVER_POP_ID);
+    if (popEl && popEl.parentNode) popEl.parentNode.removeChild(popEl);
+    popEl = createHtmlEl(doc, "div");
+    popEl.id = IMG_HOVER_POP_ID;
+
+    const popStage = createHtmlEl(doc, "div", "ms-img-pop-stage");
+    const popImg = createHtmlEl(doc, "img", "ms-img-pop-img");
+    popImg.alt = "图片预览";
+    const popTop = createHtmlEl(doc, "div", "ms-img-pop-top");
+    const popTitle = createHtmlEl(doc, "span", "ms-img-pop-title", "");
+    const popExpandBtn = createHtmlEl(doc, "button", "ms-img-pop-expand");
+    popExpandBtn.type = "button";
+    popExpandBtn.title = "点击放大查看原图";
+    popExpandBtn.appendChild(createSvgIcon(doc, [
+      { d: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" },
+    ], 14, { strokeWidth: 2 }));
+    popTop.appendChild(popTitle);
+    popTop.appendChild(popExpandBtn);
+    popEl.appendChild(popTop);
+    popStage.appendChild(popImg);
+    popEl.appendChild(popStage);
+    doc.documentElement.appendChild(popEl);
+
+    // 2. Fullscreen click-to-zoom lightbox modal
+    let lbEl = doc.getElementById(IMG_LIGHTBOX_ID);
+    if (lbEl && lbEl.parentNode) lbEl.parentNode.removeChild(lbEl);
+    lbEl = createHtmlEl(doc, "div");
+    lbEl.id = IMG_LIGHTBOX_ID;
+
+    const lbBox = createHtmlEl(doc, "div", "ms-img-lb-box");
+    const lbHead = createHtmlEl(doc, "div", "ms-img-lb-head");
+    const lbTitle = createHtmlEl(doc, "span", "ms-img-lb-title", "");
+    const lbClose = createHtmlEl(doc, "button", "ms-img-lb-close", "×");
+    lbClose.type = "button";
+    lbClose.title = "关闭预览（Esc）";
+    lbHead.appendChild(lbTitle);
+    lbHead.appendChild(lbClose);
+    const lbImg = createHtmlEl(doc, "img", "ms-img-lb-img");
+    lbImg.alt = "放大预览";
+    lbBox.appendChild(lbHead);
+    lbBox.appendChild(lbImg);
+    lbEl.appendChild(lbBox);
+    doc.documentElement.appendChild(lbEl);
+
+    let hideTimer = null;
+    let activeMeta = null;
+    let activeAnchor = null;
+
+    const cancelHide = () => {
+      if (hideTimer && clearTo) {
+        try { (win ? clearTo.bind(win) : clearTo)(hideTimer); } catch {}
+        hideTimer = null;
+      }
+    };
+
+    const positionHover = () => {
+      if (!activeAnchor || !activeAnchor.isConnected || !popEl.classList.contains("is-open")) return;
+      const r = activeAnchor.getBoundingClientRect();
+      const vw = Number(win && win.innerWidth) || doc.documentElement.clientWidth || 1200;
+      const vh = Number(win && win.innerHeight) || doc.documentElement.clientHeight || 800;
+      const popRect = popEl.getBoundingClientRect();
+      const pw = popRect.width || 240;
+      const ph = popRect.height || 220;
+      const gap = 8;
+
+      let left = r.left - 8;
+      left = Math.max(12, Math.min(vw - pw - 12, left));
+
+      let top = r.top - ph - gap;
+      if (top < 12) {
+        const below = r.bottom + gap;
+        top = below + ph <= vh - 12 ? below : Math.max(12, vh - ph - 12);
+      }
+
+      popEl.style.left = `${Math.round(left)}px`;
+      popEl.style.top = `${Math.round(top)}px`;
+    };
+
+    const hideHover = () => {
+      cancelHide();
+      activeAnchor = null;
+      popEl.classList.remove("is-open");
+    };
+
+    const scheduleHide = (delay = 170) => {
+      cancelHide();
+      if (!setTo) {
+        hideHover();
+        return;
+      }
+      hideTimer = (win ? setTo.bind(win) : setTo)(() => {
+        hideTimer = null;
+        hideHover();
+      }, delay);
+    };
+
+    const closeLightbox = () => {
+      lbEl.classList.remove("is-open");
+    };
+
+    const openLightbox = (meta) => {
+      if (!meta || !meta.dataUrl) return;
+      hideHover();
+      const label = meta.label || "附图预览";
+      lbTitle.textContent = meta.sizeKb ? `${label} · ${meta.sizeKb} KB` : label;
+      lbImg.src = meta.dataUrl;
+      lbEl.classList.add("is-open");
+    };
+
+    const showHover = (anchorEl, meta) => {
+      if (!anchorEl || !meta || !meta.dataUrl) return;
+      if (lbEl.classList.contains("is-open")) return;
+      cancelHide();
+      activeAnchor = anchorEl;
+      activeMeta = meta;
+      popTitle.textContent = meta.label || "附图预览";
+      if (popImg.src !== meta.dataUrl) {
+        popImg.src = meta.dataUrl;
+      }
+      popEl.classList.add("is-open");
+      positionHover();
+    };
+
+    popImg.addEventListener("load", positionHover);
+    popEl.addEventListener("mouseenter", cancelHide);
+    popEl.addEventListener("mouseleave", () => scheduleHide(140));
+    popImg.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (activeMeta) openLightbox(activeMeta);
+    });
+    popExpandBtn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (activeMeta) openLightbox(activeMeta);
+    });
+    lbClose.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeLightbox();
+    });
+    lbEl.addEventListener("click", (ev) => {
+      if (ev.target === lbEl) closeLightbox();
+    });
+    if (win && !doc._msImgEscBound) {
+      doc._msImgEscBound = true;
+      win.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && lbEl.isConnected && lbEl.classList.contains("is-open")) {
+          ev.stopPropagation();
+          closeLightbox();
+        }
+      });
+    }
+
+    const api = { popEl, lbEl, showHover, scheduleHide, hideHover, openLightbox, closeLightbox };
+    doc._msImgOverlayApi = api;
+    return api;
+  }
+
+  function bindInteractiveImageThumb(thumbEl, doc, hostWin, getMetaFn) {
+    if (!thumbEl) return;
+    thumbEl.addEventListener("mouseenter", () => {
+      const meta = typeof getMetaFn === "function" ? getMetaFn() : null;
+      if (!meta || !meta.dataUrl) return;
+      const overlay = ensureImageOverlayWidgets(doc, hostWin);
+      if (overlay) overlay.showHover(thumbEl, meta);
+    });
+    thumbEl.addEventListener("mouseleave", () => {
+      const overlay = ensureImageOverlayWidgets(doc, hostWin);
+      if (overlay) overlay.scheduleHide(170);
+    });
+    thumbEl.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const meta = typeof getMetaFn === "function" ? getMetaFn() : null;
+      if (!meta || !meta.dataUrl) return;
+      const overlay = ensureImageOverlayWidgets(doc, hostWin);
+      if (overlay) overlay.openLightbox(meta);
+    });
   }
 
   function buildMathMlNode(doc, ast) {
@@ -2085,7 +2480,7 @@
 
     detachFromWindow(win) {
       if (!win || !win.document) return;
-      for (const id of ["mingseek-itemmenu", COPILOT_STYLE_ID, TOAST_STACK_ID, TOAST_STYLE_ID]) {
+      for (const id of ["mingseek-itemmenu", COPILOT_STYLE_ID, TOAST_STACK_ID, TOAST_STYLE_ID, IMG_HOVER_POP_ID, IMG_LIGHTBOX_ID]) {
         const el = win.document.getElementById(id);
         if (el && el.parentNode) el.parentNode.removeChild(el);
       }
@@ -4444,26 +4839,39 @@
       const quoteStack = createHtmlEl(doc, "div", "ms-cp-quote-stack");
       card.appendChild(quoteStack);
 
-      // P1-A: Attached image / page screenshot preview bar inside card
-      const imgPreviewBar = createHtmlEl(doc, "div", "ms-cp-img-preview");
+      // P1-A: Compact thumbnail tile inside card (hover for popover preview, click to zoom)
+      const imgTray = createHtmlEl(doc, "div", "ms-cp-img-tray");
+      const imgTile = createHtmlEl(doc, "div", "ms-cp-img-tile");
       const imgThumbEl = createHtmlEl(doc, "img", "ms-cp-img-thumb");
       imgThumbEl.alt = "已附截图";
-      const imgMetaEl = createHtmlEl(doc, "div", "ms-cp-img-meta");
-      const imgTitleEl = createHtmlEl(doc, "span", "ms-cp-img-title", "");
-      const imgSubEl = createHtmlEl(doc, "span", "ms-cp-img-sub", "");
-      imgMetaEl.appendChild(imgTitleEl);
-      imgMetaEl.appendChild(imgSubEl);
-      const imgRemoveBtn = createHtmlEl(doc, "button", "ms-cp-quote-x", "×");
+      const imgRemoveBtn = createHtmlEl(doc, "button", "ms-cp-img-rm", "×");
       imgRemoveBtn.type = "button";
-      imgRemoveBtn.title = "移除已附截图";
-      imgRemoveBtn.addEventListener("click", () => {
+      imgRemoveBtn.title = "移除附图";
+      imgRemoveBtn.addEventListener("mouseenter", () => {
+        const overlay = ensureImageOverlayWidgets(doc, hostWin);
+        if (overlay) overlay.hideHover();
+      });
+      imgRemoveBtn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const overlay = ensureImageOverlayWidgets(doc, hostWin);
+        if (overlay) overlay.hideHover();
         session.attachedImage = null;
         syncUi();
       });
-      imgPreviewBar.appendChild(imgThumbEl);
-      imgPreviewBar.appendChild(imgMetaEl);
-      imgPreviewBar.appendChild(imgRemoveBtn);
-      card.appendChild(imgPreviewBar);
+      bindInteractiveImageThumb(imgThumbEl, doc, hostWin, () => {
+        const cur = session.attachedImage;
+        if (!cur || !cur.dataUrl) return null;
+        return {
+          dataUrl: cur.dataUrl,
+          label: cur.label || (cur.pageNumber > 0 ? `第 ${cur.pageNumber} 页截图` : "上传截图"),
+          sizeKb: cur.sizeKb || 0,
+        };
+      });
+      imgTile.appendChild(imgThumbEl);
+      imgTile.appendChild(imgRemoveBtn);
+      imgTray.appendChild(imgTile);
+      card.appendChild(imgTray);
 
       // Hidden file input for local screenshot upload
       const imgFileInput = createHtmlEl(doc, "input");
@@ -4787,7 +5195,19 @@
           if (turn.role === "user") {
             const uEl = createHtmlEl(doc, "div", "ms-cp-msg-user");
             const imgTagLabel = turn.imageLabel || (turn.imagePage > 0 ? `第 ${turn.imagePage} 页截图` : "");
-            if (imgTagLabel) {
+            if (turn.imageDataUrl) {
+              const imgWrap = createHtmlEl(doc, "div", "ms-cp-user-img-wrap");
+              const uThumb = createHtmlEl(doc, "img", "ms-cp-user-img-thumb");
+              uThumb.src = turn.imageDataUrl;
+              uThumb.alt = imgTagLabel || "附图";
+              bindInteractiveImageThumb(uThumb, doc, hostWin, () => ({
+                dataUrl: turn.imageDataUrl,
+                label: imgTagLabel || "附图预览",
+                sizeKb: turn.imageSizeKb || 0,
+              }));
+              imgWrap.appendChild(uThumb);
+              uEl.appendChild(imgWrap);
+            } else if (imgTagLabel) {
               const imgTag = createHtmlEl(doc, "div", "ms-cp-user-img-tag");
               imgTag.appendChild(createSvgIcon(doc, [
                 { tag: "rect", x: 3, y: 3, width: 18, height: 18, rx: 2, ry: 2 },
@@ -5038,17 +5458,15 @@
           uploadImgLbl.textContent = !isPageImg ? "已附图" : "传图";
           captureBtn.className = isPageImg ? "ms-cp-toggle-pill is-on" : "ms-cp-toggle-pill";
           captureLbl.textContent = isPageImg ? `已截 P${imgAtt.pageNumber || 1}` : "截本页";
-          imgPreviewBar.className = "ms-cp-img-preview is-open";
+          imgTray.className = "ms-cp-img-tray is-open";
           imgThumbEl.src = imgAtt.dataUrl;
-          const displayLabel = imgAtt.label || (isPageImg ? `第 ${imgAtt.pageNumber || 1} 页截图` : "上传截图");
-          imgTitleEl.textContent = `已附：${displayLabel}`;
-          imgSubEl.textContent = `${imgAtt.sizeKb || "?"} KB · 发送将直走 DeepSeek 视觉识图`;
+          imgThumbEl.alt = imgAtt.label || (isPageImg ? `第 ${imgAtt.pageNumber || 1} 页截图` : "上传截图");
         } else {
           uploadImgBtn.className = "ms-cp-toggle-pill";
           uploadImgLbl.textContent = "传图";
           captureBtn.className = "ms-cp-toggle-pill";
           captureLbl.textContent = "截本页";
-          imgPreviewBar.className = "ms-cp-img-preview";
+          imgTray.className = "ms-cp-img-tray";
           imgThumbEl.removeAttribute("src");
         }
 
@@ -5378,6 +5796,8 @@
           content: displayQuestion || question,
           imagePage,
           imageLabel,
+          imageDataUrl,
+          imageSizeKb: effectiveImage && effectiveImage.sizeKb ? effectiveImage.sizeKb : 0,
         };
         const assistantTurn = {
           role: "assistant",
@@ -5394,6 +5814,8 @@
         session.turns.push(userTurn, assistantTurn);
         if (!overrideImage && session.attachedImage) {
           session.attachedImage = null;
+          const overlay = ensureImageOverlayWidgets(doc, hostWin);
+          if (overlay) overlay.hideHover();
         }
         session.streaming = true;
 
