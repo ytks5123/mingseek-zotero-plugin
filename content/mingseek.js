@@ -10,7 +10,7 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.3.4-v1";
+  const COPILOT_CSS_VERSION = "0.3.5-v1";
   const IMG_HOVER_POP_ID = "mingseek-img-hover-pop";
   const IMG_LIGHTBOX_ID = "mingseek-img-lightbox";
   const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
@@ -1085,73 +1085,6 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      /* Segmented scope switcher: 全文 / 本页 / 页段 */
-      .ms-cp-root .ms-cp-scope-seg {
-        display: inline-flex;
-        align-items: center;
-        gap: 2px;
-        padding: 2px;
-        border-radius: 8px;
-        background: rgba(128, 128, 128, 0.10);
-        flex: 0 0 auto;
-      }
-      .ms-cp-root button.ms-cp-scope-btn {
-        appearance: none;
-        -moz-appearance: none;
-        border: none;
-        background: transparent;
-        color: var(--fill-secondary, #4b5563);
-        border-radius: 6px;
-        padding: 2px 7px;
-        font-size: 11px;
-        font-weight: 500;
-        line-height: 1.35;
-        cursor: pointer;
-        white-space: nowrap;
-        transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
-      }
-      .ms-cp-root button.ms-cp-scope-btn:hover:not(.is-active) {
-        color: var(--fill-primary, #111827);
-      }
-      .ms-cp-root button.ms-cp-scope-btn.is-active {
-        background: #ffffff;
-        color: #1d4ed8;
-        font-weight: 600;
-        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.10);
-      }
-      .ms-cp-root .ms-cp-range-row {
-        display: none;
-        align-items: center;
-        gap: 5px;
-        padding: 3px 6px;
-        border-radius: 8px;
-        background: rgba(37, 99, 235, 0.06);
-        font-size: 11.5px;
-        color: var(--fill-secondary, #4b5563);
-      }
-      .ms-cp-root .ms-cp-range-row.is-open {
-        display: flex;
-      }
-      .ms-cp-root input.ms-cp-range-in {
-        width: 44px;
-        height: 22px;
-        padding: 0 4px;
-        border-radius: 5px;
-        border: 1px solid rgba(37, 99, 235, 0.30);
-        background: #ffffff;
-        color: var(--fill-primary, #111827);
-        font-size: 11.5px;
-        text-align: center;
-        outline: none;
-      }
-      .ms-cp-root input.ms-cp-range-in:focus {
-        border-color: #2563eb;
-      }
-      .ms-cp-root .ms-cp-range-hint {
-        margin-left: auto;
-        font-size: 11px;
-        color: var(--fill-secondary, #6b7280);
-      }
       /* Multi-snippet stacked quote container (pinned header + clean scroll list) */
       .ms-cp-root .ms-cp-quote-stack {
         display: none;
@@ -1432,15 +1365,6 @@
         .ms-cp-root .ms-cp-paper-chip {
           background: rgba(59, 130, 246, 0.18);
           color: #93c5fd;
-        }
-        .ms-cp-root button.ms-cp-scope-btn.is-active {
-          background: #2b3446;
-          color: #93c5fd;
-        }
-        .ms-cp-root input.ms-cp-range-in {
-          background: #151a24;
-          color: #f3f4f6;
-          border-color: rgba(147, 197, 253, 0.32);
         }
         .ms-cp-root button.ms-cp-toggle-pill.is-on,
         .ms-cp-root button.ms-cp-attach-btn.is-on {
@@ -2985,7 +2909,6 @@
           selectedText: "",
           selectedSnippets: [],
           attachedImage: null, // { dataUrl, pageNumber, sizeKb }
-          scopeMode: "full", // "full" | "page" | "range"
           rangeStart: 1,
           rangeEnd: 3,
           activeDrawer: null, // null | "prompts" | "templates"
@@ -4852,7 +4775,7 @@
 
       const card = createHtmlEl(doc, "div", "ms-cp-card");
 
-      // Paper context chip + compact scope switcher (全文 / 本页 / 页段)
+      // Clean paper context chip (full-paper by default; silently tracks active PDF page)
       const ctxRow = createHtmlEl(doc, "div", "ms-cp-ctx-row");
       const paperChip = createHtmlEl(doc, "span", "ms-cp-paper-chip");
       const paperChipIcon = createSvgIcon(doc, [
@@ -4863,65 +4786,8 @@
       paperChip.appendChild(paperChipIcon);
       paperChip.appendChild(paperChipText);
 
-      const scopeSeg = createHtmlEl(doc, "div", "ms-cp-scope-seg");
-      const scopeButtons = {};
-      const scopeDefs = [
-        { id: "full", label: "全文", title: "基于整篇论文内容提问（已精译优先使用双语知识库）" },
-        { id: "page", label: "本页", title: "仅基于 PDF 阅读器当前所在页内容精准提问" },
-        { id: "range", label: "页段", title: "基于指定的连续页码区间提问" },
-      ];
-      for (const def of scopeDefs) {
-        const sb = createHtmlEl(doc, "button", "ms-cp-scope-btn", def.label);
-        sb.type = "button";
-        sb.title = def.title;
-        sb.addEventListener("click", () => {
-          if (session.streaming) return;
-          session.scopeMode = def.id;
-          const pInfo = this._getReaderPageInfo(canonicalItem, hostWin);
-          if (def.id === "range" && pInfo) {
-            const cur = pInfo.pageNumber || 1;
-            const maxP = pInfo.pagesCount || (session.contextInfo && session.contextInfo.totalPages) || cur;
-            if (session.rangeStart === 1 && session.rangeEnd === 3 && cur > 1) {
-              session.rangeStart = cur;
-              session.rangeEnd = Math.min(maxP, cur + 2);
-            }
-          }
-          syncUi();
-        });
-        scopeSeg.appendChild(sb);
-        scopeButtons[def.id] = sb;
-      }
-
       ctxRow.appendChild(paperChip);
-      ctxRow.appendChild(scopeSeg);
       card.appendChild(ctxRow);
-
-      // Inline page-range selector (only visible when scopeMode === "range")
-      const rangeRow = createHtmlEl(doc, "div", "ms-cp-range-row");
-      rangeRow.appendChild(createHtmlEl(doc, "span", "", "范围：第"));
-      const rangeStartEl = createHtmlEl(doc, "input", "ms-cp-range-in");
-      rangeStartEl.type = "number";
-      rangeStartEl.min = "1";
-      rangeStartEl.value = String(session.rangeStart || 1);
-      rangeRow.appendChild(rangeStartEl);
-      rangeRow.appendChild(createHtmlEl(doc, "span", "", "–"));
-      const rangeEndEl = createHtmlEl(doc, "input", "ms-cp-range-in");
-      rangeEndEl.type = "number";
-      rangeEndEl.min = "1";
-      rangeEndEl.value = String(session.rangeEnd || 3);
-      rangeRow.appendChild(rangeEndEl);
-      rangeRow.appendChild(createHtmlEl(doc, "span", "", "页"));
-      const rangeHintEl = createHtmlEl(doc, "span", "ms-cp-range-hint", "");
-      rangeRow.appendChild(rangeHintEl);
-      const syncRangeFromInputs = () => {
-        const s = Math.max(1, parseInt(rangeStartEl.value, 10) || 1);
-        const e = Math.max(1, parseInt(rangeEndEl.value, 10) || s);
-        session.rangeStart = s;
-        session.rangeEnd = e;
-      };
-      rangeStartEl.addEventListener("change", syncRangeFromInputs);
-      rangeEndEl.addEventListener("change", syncRangeFromInputs);
-      card.appendChild(rangeRow);
 
       // Multi-snippet quote stack inside card
       const quoteStack = createHtmlEl(doc, "div", "ms-cp-quote-stack");
@@ -5195,7 +5061,7 @@
           },
           {
             paths: [{ d: "M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z" }],
-            text: "支持自定义快捷指令与「全文 / 本页 / 页段」切换，点 [第N页] 直跳原文",
+            text: "默认通读全文并自动感知当前页，支持跨页划词引用与点 [第N页] 直跳原文",
           },
           {
             paths: [
@@ -5444,32 +5310,6 @@
         }
         renderBanner();
 
-        // Sync scope segmented pill + live reader page number
-        const pageInfo = this._getReaderPageInfo(canonicalItem, hostWin);
-        const totalP = (pageInfo && pageInfo.pagesCount) || (ctxInfo && ctxInfo.totalPages) || 0;
-        const curP = pageInfo ? pageInfo.pageNumber : 0;
-        if (scopeButtons.page) {
-          scopeButtons.page.textContent = curP > 0 ? `本页 P${curP}` : "本页";
-        }
-        for (const [id, btn] of Object.entries(scopeButtons)) {
-          btn.className = session.scopeMode === id ? "ms-cp-scope-btn is-active" : "ms-cp-scope-btn";
-          btn.disabled = session.streaming;
-        }
-        if (session.scopeMode === "range") {
-          rangeRow.className = "ms-cp-range-row is-open";
-          if (totalP > 0) {
-            rangeStartEl.max = String(totalP);
-            rangeEndEl.max = String(totalP);
-            rangeHintEl.textContent = `共 ${totalP} 页`;
-          } else {
-            rangeHintEl.textContent = "";
-          }
-          rangeStartEl.value = String(session.rangeStart || 1);
-          rangeEndEl.value = String(session.rangeEnd || 3);
-        } else {
-          rangeRow.className = "ms-cp-range-row";
-        }
-
         // Sync auto-annotate toggle & capture page button + image preview bar
         const autoOn = this._getAutoAnnotatePref();
         autoAnnotateBtn.className = autoOn ? "ms-cp-toggle-pill is-on" : "ms-cp-toggle-pill";
@@ -5637,8 +5477,52 @@
               });
               return;
             }
+            if (qp.contextType === "range") {
+              const pInfo = this._getReaderPageInfo(canonicalItem, hostWin);
+              const maxP = (pInfo && pInfo.pagesCount) || (session.contextInfo && session.contextInfo.totalPages) || 0;
+              const curP = (pInfo && pInfo.pageNumber > 0) ? pInfo.pageNumber : (session.rangeStart || 1);
+              const defStart = curP;
+              const defEnd = maxP > 0 ? Math.min(maxP, curP + 2) : (curP + 2);
+              const defaultVal = `${defStart}-${defEnd}`;
+              const hint = maxP > 0
+                ? `请输入起止页码（共 ${maxP} 页，例如 ${defaultVal}，最多 25 页）：`
+                : `请输入起止页码（例如 ${defaultVal}，最多 25 页）：`;
+              let rawRange = null;
+              try {
+                const Svc = getWinGlobal("Services", hostWin);
+                if (Svc && Svc.prompt && typeof Svc.prompt.prompt === "function") {
+                  const valObj = { value: defaultVal };
+                  const ok = Svc.prompt.prompt(hostWin || null, `明识 AI · ${qp.label}`, hint, valObj, null, {});
+                  rawRange = ok ? valObj.value : null;
+                } else if (hostWin && typeof hostWin.prompt === "function") {
+                  rawRange = hostWin.prompt(hint, defaultVal);
+                } else {
+                  rawRange = defaultVal;
+                }
+              } catch {
+                rawRange = defaultVal;
+              }
+              if (rawRange === null) return;
+              const parsed = copilotMod && typeof copilotMod.parsePageRangeInput === "function"
+                ? copilotMod.parsePageRangeInput(rawRange, { maxPage: maxP, maxSpan: 25 })
+                : null;
+              if (!parsed) {
+                session.errorMessage = "页码格式无效，请输入如 2-5 或单个页码。";
+                session.errorStatus = 0;
+                syncUi();
+                return;
+              }
+              session.rangeStart = parsed.start;
+              session.rangeEnd = parsed.end;
+              void sendQuestion(qp.prompt, {
+                displayQuestion: displayQ,
+                overrideScopeMode: "range",
+                overrideRange: parsed,
+              });
+              return;
+            }
             const overrideScope =
-              qp.contextType === "page" || qp.contextType === "range" || qp.contextType === "first_two_pages" || qp.contextType === "full"
+              qp.contextType === "page" || qp.contextType === "first_two_pages" || qp.contextType === "full"
                 ? qp.contextType
                 : null;
             void sendQuestion(qp.prompt, {
@@ -5669,6 +5553,7 @@
           displayQuestion = null,
           keepSessionSnippets = false,
           overrideScopeMode = null,
+          overrideRange = null,
           overrideImage = null,
           templateMeta = null,
         } = {}
@@ -5696,14 +5581,18 @@
           ? (effectiveImage.label || (imagePage > 0 ? `第 ${imagePage} 页截图` : "上传截图"))
           : "";
 
-        // Resolve effective context text & channel according to scopeMode ("full" | "page" | "range" | "first_two_pages")
-        const scopeMode = overrideScopeMode || session.scopeMode || "full";
+        // Always default to full-paper context; custom quick prompts can still override ("page" | "range" | "first_two_pages")
+        const scopeMode = overrideScopeMode || "full";
         let effectiveJobId = ctxInfo ? ctxInfo.jobId : "";
         let effectiveContextText = ctxInfo ? ctxInfo.contextText : "";
         let effectiveMetadata = ctxInfo ? ctxInfo.metadata : "";
+        let apiQuestion = question;
         let scopeLabel = "";
 
         const pageInfo = this._getReaderPageInfo(canonicalItem, hostWin);
+        const activePageNum = pageInfo && pageInfo.pageNumber > 0 ? pageInfo.pageNumber : 0;
+        const activePagesCount = (pageInfo && pageInfo.pagesCount) || (ctxInfo && ctxInfo.totalPages) || 0;
+
         if (scopeMode === "first_two_pages") {
           effectiveJobId = "";
           let firstTwo = "";
@@ -5721,7 +5610,7 @@
           scopeLabel = "前两页";
         } else if (scopeMode === "page") {
           effectiveJobId = "";
-          const targetPage = imagePage || (pageInfo ? pageInfo.pageNumber : 1);
+          const targetPage = imagePage || activePageNum || 1;
           let pageText = "";
           if (pageInfo && pageInfo.reader) {
             const single = await this._extractSinglePageTextFromReader(pageInfo.reader, targetPage);
@@ -5732,8 +5621,8 @@
           }
           if (!pageText && !imageDataUrl) {
             session.errorMessage = pageInfo
-              ? `第 ${targetPage} 页未提取到可选文字（纯扫描页可点击「截本页」识图，或点击「精翻」/切回「全文」）。`
-              : "请先打开该论文的 PDF 阅读器标签页，再使用「本页」模式。";
+              ? `第 ${targetPage} 页未提取到可选文字（纯扫描页可点「解读本页图表」或回形针传图，也可点「精翻」后全文提问）。`
+              : "请先打开该论文的 PDF 阅读器标签页，再使用「本页」快捷指令。";
             session.errorStatus = 0;
             syncUi();
             return;
@@ -5742,10 +5631,9 @@
           scopeLabel = `第 ${targetPage} 页`;
         } else if (scopeMode === "range") {
           effectiveJobId = "";
-          syncRangeFromInputs();
-          let sPage = Math.max(1, Number(session.rangeStart) || 1);
-          let ePage = Math.max(1, Number(session.rangeEnd) || sPage);
-          const maxP = (pageInfo && pageInfo.pagesCount) || (ctxInfo && ctxInfo.totalPages) || 0;
+          let sPage = Math.max(1, Number((overrideRange && overrideRange.start) || session.rangeStart) || 1);
+          let ePage = Math.max(1, Number((overrideRange && overrideRange.end) || session.rangeEnd) || sPage);
+          const maxP = activePagesCount;
           if (maxP > 0) {
             sPage = Math.min(maxP, sPage);
             ePage = Math.min(maxP, ePage);
@@ -5753,7 +5641,6 @@
           if (sPage > ePage) {
             const tmp = sPage; sPage = ePage; ePage = tmp;
           }
-          // Cap range at 25 pages per request for crisp focus
           if (ePage - sPage + 1 > 25) {
             ePage = sPage + 24;
           }
@@ -5772,7 +5659,7 @@
             rangeText = copilotMod.slicePagesText(ctxInfo.pages, { scopeMode: "range", rangeStart: sPage, rangeEnd: ePage }).text;
           }
           if (!rangeText && !imageDataUrl) {
-            session.errorMessage = "未能提取指定页段文本，请先打开 PDF 阅读器标签页或切回「全文」。";
+            session.errorMessage = "未能提取指定页段文本，请先打开 PDF 阅读器标签页，或直接全文提问。";
             session.errorStatus = 0;
             syncUi();
             return;
@@ -5781,6 +5668,45 @@
           scopeLabel = sPage === ePage ? `第 ${sPage} 页` : `第 ${sPage}-${ePage} 页`;
         } else {
           scopeLabel = effectiveJobId ? "双语精读" : "";
+          // Silently pass the reader's active page number so questions like "这页讲什么" still locate accurately
+          if (activePageNum > 0) {
+            if (effectiveJobId) {
+              if (copilotMod && typeof copilotMod.appendActivePageHintToQuestion === "function") {
+                apiQuestion = copilotMod.appendActivePageHintToQuestion(question, {
+                  pageNumber: activePageNum,
+                  pagesCount: activePagesCount,
+                });
+              }
+            } else {
+              if (copilotMod && typeof copilotMod.buildActivePageHint === "function") {
+                const activeHint = copilotMod.buildActivePageHint({
+                  pageNumber: activePageNum,
+                  pagesCount: activePagesCount,
+                });
+                if (activeHint) {
+                  effectiveMetadata = `${effectiveMetadata ? `${effectiveMetadata}\n` : ""}${activeHint}`;
+                }
+              }
+              // Safeguard for extra-long local PDFs where the active page fell into a truncated middle segment
+              const marker = `--- [第 ${activePageNum} 页] ---`;
+              if (effectiveContextText && !effectiveContextText.includes(marker)) {
+                let curPageText = "";
+                if (pageInfo && pageInfo.reader) {
+                  curPageText = await this._extractSinglePageTextFromReader(pageInfo.reader, activePageNum);
+                }
+                if (!curPageText && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages[activePageNum - 1]) {
+                  curPageText = String(ctxInfo.pages[activePageNum - 1] || "").trim();
+                }
+                if (curPageText) {
+                  const snippet = curPageText.slice(0, 3500);
+                  effectiveContextText = `--- [当前停留页 · 第 ${activePageNum} 页] ---\n${snippet}\n\n${effectiveContextText}`;
+                  if (copilotMod && typeof copilotMod.trimContextText === "function") {
+                    effectiveContextText = copilotMod.trimContextText(effectiveContextText, copilotMod.DEFAULT_CONTEXT_MAX_CHARS);
+                  }
+                }
+              }
+            }
+          }
         }
 
         // Encourage exact [第N页] citations when page markers are present in local context
@@ -5847,7 +5773,7 @@
         try {
           const result = await client.streamDualChannelCopilotChat({
             jobId: effectiveJobId,
-            question,
+            question: apiQuestion,
             title: ctxInfo ? ctxInfo.title : "",
             metadata: effectiveMetadata,
             contextText: effectiveContextText,
@@ -6436,14 +6362,6 @@
           return;
         }
         triggerSendFromInput();
-      });
-
-      inputEl.addEventListener("focus", () => {
-        // Keep "本页 Pxx" badge in sync when user scrolls PDF then clicks composer
-        const pInfo = this._getReaderPageInfo(canonicalItem, hostWin);
-        if (pInfo && scopeButtons.page) {
-          scopeButtons.page.textContent = `本页 P${pInfo.pageNumber}`;
-        }
       });
 
       inputEl.addEventListener("keydown", (ev) => {

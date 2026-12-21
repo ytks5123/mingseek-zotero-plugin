@@ -533,3 +533,29 @@ test("P1 custom prompts CRUD, reorder, validation, and note template filling", (
   assert.match(noteHtml, /<span class="math">\$C_\{\\max\}=10\$<\/span>/);
   assert.match(noteHtml, /\[第4页\]/);
 });
+
+test("parsePageRangeInput parses ranges, single pages, clamps, and caps span", () => {
+  assert.deepEqual(copilot.parsePageRangeInput("2-5", { maxPage: 14 }), { start: 2, end: 5 });
+  assert.deepEqual(copilot.parsePageRangeInput(" 8 ~ 3 ", { maxPage: 14 }), { start: 3, end: 8 });
+  assert.deepEqual(copilot.parsePageRangeInput("第 6 页", { maxPage: 14 }), { start: 6, end: 6 });
+  assert.deepEqual(copilot.parsePageRangeInput("2-99", { maxPage: 14 }), { start: 2, end: 14 });
+  assert.deepEqual(copilot.parsePageRangeInput("1-50", { maxPage: 100, maxSpan: 25 }), { start: 1, end: 25 });
+  assert.equal(copilot.parsePageRangeInput(""), null);
+  assert.equal(copilot.parsePageRangeInput("abc"), null);
+});
+
+test("buildActivePageHint and appendActivePageHintToQuestion attach non-intrusive active page context", () => {
+  assert.equal(copilot.buildActivePageHint({ pageNumber: 0 }), "");
+  const metaHint = copilot.buildActivePageHint({ pageNumber: 4, pagesCount: 14 });
+  assert.match(metaHint, /第 4 页（共 14 页）/);
+  assert.match(metaHint, /本页/);
+
+  assert.equal(copilot.appendActivePageHintToQuestion("总结全文", { pageNumber: 0 }), "总结全文");
+  const qWithHint = copilot.appendActivePageHintToQuestion("这页讲了什么？", { pageNumber: 4, pagesCount: 14 });
+  assert.ok(qWithHint.startsWith("这页讲了什么？"));
+  assert.match(qWithHint, /停留在第 4 页（共 14 页）/);
+
+  // Long question exceeding maxLen is returned unmodified without truncation
+  const hugeQ = "x".repeat(3960);
+  assert.equal(copilot.appendActivePageHintToQuestion(hugeQ, { pageNumber: 4, pagesCount: 14 }), hugeQ);
+});

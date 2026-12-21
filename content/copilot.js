@@ -1532,7 +1532,7 @@
   const PROMPT_CONTEXT_TYPES = [
     { id: "full", label: "全文", desc: "使用整篇论文（已精译优先走双语精读）" },
     { id: "page", label: "本页", desc: "仅提取 PDF 阅读器当前所在页文字" },
-    { id: "range", label: "页段", desc: "使用当前设定的起止页码区间文字" },
+    { id: "range", label: "页段", desc: "点击时输入起止页码（如 2-5），仅读取该页段文字" },
     { id: "first_two_pages", label: "前两页", desc: "快速读取论文前两页（标题/摘要/引言）" },
     { id: "selection", label: "选区", desc: "聚焦当前划选或已叠加的多段选文" },
     { id: "page_image", label: "本页截图", desc: "截取当前 PDF 页面图片给多模态模型解读图表与公式" },
@@ -1877,6 +1877,52 @@
     return `<div class="mingseek-ai-note">\n${parts.join("\n")}\n</div>`;
   }
 
+
+  function parsePageRangeInput(rawInput, { maxPage = 0, maxSpan = 25 } = {}) {
+    const raw = String(rawInput || "").trim();
+    if (!raw) return null;
+    const nums = raw.match(/\d+/g);
+    if (!nums || !nums.length) return null;
+    let start = parseInt(nums[0], 10);
+    let end = nums.length >= 2 ? parseInt(nums[1], 10) : start;
+    if (!Number.isFinite(start) || start < 1) return null;
+    if (!Number.isFinite(end) || end < 1) end = start;
+    const cap = Number(maxPage) > 0 ? Math.floor(Number(maxPage)) : 0;
+    if (cap > 0) {
+      start = Math.min(cap, Math.max(1, start));
+      end = Math.min(cap, Math.max(1, end));
+    }
+    if (start > end) {
+      const tmp = start;
+      start = end;
+      end = tmp;
+    }
+    const spanLimit = Math.max(1, Number(maxSpan) || 25);
+    if (end - start + 1 > spanLimit) {
+      end = start + spanLimit - 1;
+    }
+    return { start, end };
+  }
+
+  function buildActivePageHint({ pageNumber = 0, pagesCount = 0 } = {}) {
+    const p = Math.floor(Number(pageNumber) || 0);
+    if (p <= 0) return "";
+    const total = Math.floor(Number(pagesCount) || 0);
+    const totalText = total > 0 ? `（共 ${total} 页）` : "";
+    return `当前阅读位置：用户当前正停留在 PDF 第 ${p} 页${totalText}。若用户提问中提到“本页 / 这页 / 这一页 / 当前页 / 此页”等指代，请优先结合第 ${p} 页内容并联系全文作答；否则按全文正常作答。`;
+  }
+
+  function appendActivePageHintToQuestion(question, { pageNumber = 0, pagesCount = 0, maxLen = 3980 } = {}) {
+    const cleanQ = String(question || "").trim();
+    const p = Math.floor(Number(pageNumber) || 0);
+    if (!cleanQ || p <= 0) return cleanQ;
+    const total = Math.floor(Number(pagesCount) || 0);
+    const totalText = total > 0 ? `（共 ${total} 页）` : "";
+    const suffix = `\n\n[阅读位置参考：用户当前在 Zotero PDF 阅读器停留在第 ${p} 页${totalText}；仅当问题指代“本页/这页/这一页/当前页/此页”时优先聚焦第 ${p} 页，否则基于全文正常作答]`;
+    if (cleanQ.length + suffix.length > maxLen) return cleanQ;
+    return `${cleanQ}${suffix}`;
+  }
+
   const exportsObj = {
     COMPLETED_JOB_RETENTION_MS,
     COMPLETED_JOB_PRUNE_MS,
@@ -1904,6 +1950,9 @@
     latexToUnicodePlain,
     tokenizeInlineMarkdown,
     slicePagesText,
+    parsePageRangeInput,
+    buildActivePageHint,
+    appendActivePageHintToQuestion,
     mergeSelectionSnippet,
     projectPdfRectToPercent,
     formatSelectedSnippetsForPrompt,
