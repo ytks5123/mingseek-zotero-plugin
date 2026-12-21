@@ -665,3 +665,70 @@ test("one-click config code encodes/decodes cleanly and enforces strict origin &
   assert.equal(copilot.isAllowedLocalConfigureOrigin("https://mingseek.com.evil.com"), false);
   assert.equal(copilot.isAllowedLocalConfigureOrigin("https://evil.example"), false);
 });
+
+test("AI Outline builds anchored prompt, parses JSON & Markdown fallback, persists with history, and exports Note HTML", () => {
+  const prompt = copilot.buildAiOutlinePrompt({
+    title: "Hybrid Jaya for FJSP",
+    totalPages: 14,
+    nativeOutline: [
+      { level: 1, title: "1. Introduction", page: 1 },
+      { level: 2, title: "2.1 Multi-Critical Path", page: 4 },
+    ],
+  });
+  assert.match(prompt, /Hybrid Jaya for FJSP/);
+  assert.match(prompt, /1\. Introduction \(第 1 页\)/);
+  assert.match(prompt, /2\.1 Multi-Critical Path \(第 4 页\)/);
+
+  const rawJson = [
+    "```json",
+    "{",
+    '  "oneLiner": "提出离散 Jaya + 禁忌搜索混合框架，系统解决多关键路径柔性调度问题。",',
+    '  "sections": [',
+    '    {"level": 1, "title": "1. 引言与动机", "page": 1, "summary": "指出传统单路径邻域在多关键路径场景下失效。", "keyPoints": ["首次系统界定 MCP 问题"]},',
+    '    {"level": 2, "title": "2.1 离散 Jaya 算子", "page": 4, "summary": "针对双向量编码设计 MS/OS 算子与变异概率 $P_m$。", "keyPoints": ["避免早熟收敛"]},',
+    "  ]",
+    "}",
+    "```",
+  ].join("\n");
+
+  const parsed = copilot.parseAiOutlineResponse(rawJson);
+  assert.ok(parsed);
+  assert.match(parsed.oneLiner, /多关键路径/);
+  assert.equal(parsed.sections.length, 2);
+  assert.equal(parsed.sections[0].page, 1);
+  assert.equal(parsed.sections[1].level, 2);
+  assert.equal(parsed.sections[1].page, 4);
+
+  const mdFallback = [
+    "> **核心贡献**：用自适应策略提速 18%。",
+    "## 1. 研究背景 [第1页]",
+    "总结现有启发式瓶颈。",
+    "### 2.1 核心模型 (P3)",
+    "- 引入双层目标函数",
+  ].join("\n");
+  const parsedMd = copilot.parseAiOutlineResponse(mdFallback);
+  assert.ok(parsedMd);
+  assert.equal(parsedMd.sections.length, 2);
+  assert.equal(parsedMd.sections[0].page, 1);
+  assert.equal(parsedMd.sections[1].page, 3);
+
+  let store = copilot.upsertPersistedPaperHistory(null, "1:OUT1", {
+    title: "Hybrid Jaya",
+    turns: [{ role: "user", content: "hi" }],
+    outline: parsed,
+    now: 1000,
+  });
+  store = copilot.upsertPersistedPaperHistory(store, "1:OUT1", { turns: [], now: 2000 });
+  const reloaded = copilot.parsePersistedHistoryStore(copilot.serializePersistedHistoryStore(store));
+  assert.equal(reloaded.papers["1:OUT1"].turns.length, 0);
+  assert.equal(reloaded.papers["1:OUT1"].outline.sections.length, 2);
+
+  const askQ = copilot.buildOutlineAskPrompt(parsed.sections[1]);
+  assert.match(askQ, /第 4 页/);
+  assert.match(askQ, /2\.1 离散 Jaya 算子/);
+
+  const noteHtml = copilot.buildOutlineNoteHtml({ title: "Hybrid Jaya", modeLabel: "双语精读", outline: parsed });
+  assert.match(noteHtml, /AI 大纲：Hybrid Jaya/);
+  assert.match(noteHtml, /\[第4页\]/);
+  assert.match(noteHtml, /<span class="math">\$P_m\$<\/span>/);
+});

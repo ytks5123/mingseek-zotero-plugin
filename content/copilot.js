@@ -2154,17 +2154,19 @@
       }
       const cleanPapers = {};
       for (const [key, entry] of Object.entries(parsed.papers)) {
-        if (!key || !entry || typeof entry !== "object" || !Array.isArray(entry.turns)) continue;
-        const turns = entry.turns
-          .map(sanitizeTurnForStorage)
-          .filter(Boolean)
-          .slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER);
-        if (!turns.length) continue;
-        cleanPapers[key] = {
+        if (!key || !entry || typeof entry !== "object") continue;
+        const turns = Array.isArray(entry.turns)
+          ? entry.turns.map(sanitizeTurnForStorage).filter(Boolean).slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER)
+          : [];
+        const outline = sanitizeOutlineForStorage(entry.outline);
+        if (!turns.length && !outline) continue;
+        const rec = {
           title: String(entry.title || "").slice(0, 240),
           updatedAt: Number(entry.updatedAt) || 0,
           turns,
         };
+        if (outline) rec.outline = outline;
+        cleanPapers[key] = rec;
       }
       return { version: COPILOT_HISTORY_SCHEMA_VERSION, papers: cleanPapers };
     } catch {
@@ -2175,24 +2177,29 @@
   function upsertPersistedPaperHistory(
     store,
     canonicalKey,
-    { title = "", turns = [], now = Date.now(), maxPapers = COPILOT_HISTORY_MAX_PAPERS } = {}
+    { title = "", turns = undefined, outline = undefined, now = Date.now(), maxPapers = COPILOT_HISTORY_MAX_PAPERS } = {}
   ) {
     const base = parsePersistedHistoryStore(store);
     const key = String(canonicalKey || "").trim();
     if (!key) return base;
-    const cleanTurns = (Array.isArray(turns) ? turns : [])
-      .map(sanitizeTurnForStorage)
-      .filter(Boolean)
-      .slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER);
-    if (!cleanTurns.length) {
+    const existing = base.papers[key] || null;
+    const cleanTurns = turns === undefined
+      ? (existing && Array.isArray(existing.turns) ? existing.turns : [])
+      : (Array.isArray(turns) ? turns : []).map(sanitizeTurnForStorage).filter(Boolean).slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER);
+    const cleanOutline = outline === undefined
+      ? (existing ? sanitizeOutlineForStorage(existing.outline) : null)
+      : sanitizeOutlineForStorage(outline);
+    if (!cleanTurns.length && !cleanOutline) {
       delete base.papers[key];
       return base;
     }
-    base.papers[key] = {
-      title: String(title || "").slice(0, 240),
+    const nextRec = {
+      title: String(title || (existing && existing.title) || "").slice(0, 240),
       updatedAt: Number(now) || Date.now(),
       turns: cleanTurns,
     };
+    if (cleanOutline) nextRec.outline = cleanOutline;
+    base.papers[key] = nextRec;
     const entries = Object.entries(base.papers);
     const limit = Math.max(1, Number(maxPapers) || COPILOT_HISTORY_MAX_PAPERS);
     if (entries.length > limit) {
@@ -2325,6 +2332,229 @@
     }
   }
 
+
+  const AI_OUTLINE_MAX_SECTIONS = 45;
+
+  function sanitizeOutlineSection(sec, idx = 0) {
+    if (!sec || typeof sec !== "object") return null;
+    const title = String(sec.title || sec.heading || "").replace(/\s+/g, " ").trim().slice(0, 160);
+    if (!title) return null;
+    const rawLevel = Math.floor(Number(sec.level) || 1);
+    const level = Math.min(3, Math.max(1, rawLevel));
+    const rawPage = Math.floor(Number(sec.page) || 0);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 0;
+    const summary = String(sec.summary || sec.abstract || sec.desc || "").trim().slice(0, 500);
+    const keyPoints = Array.isArray(sec.keyPoints || sec.key_points || sec.points)
+      ? (sec.keyPoints || sec.key_points || sec.points)
+          .map((p) => String(p || "").trim().slice(0, 220))
+          .filter(Boolean)
+          .slice(0, 4)
+      : [];
+    return {
+      id: String(sec.id || `sec-${idx + 1}`).slice(0, 40),
+      level,
+      title,
+      page,
+      summary,
+      keyPoints,
+    };
+  }
+
+  function sanitizeOutlineForStorage(outline) {
+    if (!outline || typeof outline !== "object" || !Array.isArray(outline.sections)) return null;
+    const sections = outline.sections
+      .map((s, i) => sanitizeOutlineSection(s, i))
+      .filter(Boolean)
+      .slice(0, AI_OUTLINE_MAX_SECTIONS);
+    if (!sections.length) return null;
+    return {
+      oneLiner: String(outline.oneLiner || outline.one_liner || "").trim().slice(0, 320),
+      sections,
+      generatedAt: Number(outline.generatedAt) || Date.now(),
+      model: String(outline.model || "").slice(0, 80),
+      modeLabel: String(outline.modeLabel || "").slice(0, 40),
+    };
+  }
+
+  function buildAiOutlinePrompt({ title = "", nativeOutline = [], totalPages = 0 } = {}) {
+    const cleanTitle = String(title || "").trim().slice(0, 220);
+    const lines = [
+      "请通读当前论文全文，生成一份高密度的中文结构化「AI 大纲」，帮助研究者快速掌握全文脉络并点击章节直跳对应页码。",
+      "",
+      "【严格输出要求】",
+      "1. 仅输出一个 ```json ... ``` 代码块，不要在代码块外添加开场白或结束语。",
+      "2. JSON 字段结构：",
+      '   {"oneLiner":"一句话概括本文研究问题、核心方法与最主要突破（40-75字）","sections":[{"level":1,"title":"1. 引言与研究动机","page":1,"summary":"直击本节核心观点、方法设计或关键数据结论（35-85字，禁止写\"本节介绍了/总结了\"等空话）","keyPoints":["可选1-2条最关键公式/数据/发现"]}]}',
+      "3. 章节要求：覆盖真实的一级章（level=1）与重要二级小节（level=2），保留章节编号并将英文标题译为自然准确的中文；参考文献/致谢可简略或省略，总数控制在 5-24 节。",
+      "4. 页码要求：page 必须是论文中真实准确的 1-based 整数页码（依据原文 [P页码|...] 或 [第N页] 标记" + (totalPages > 0 ? `，全文共 ${totalPages} 页` : "") + "）。",
+    ];
+    if (cleanTitle) {
+      lines.push(`5. 当前论文标题：《${cleanTitle}》。`);
+    }
+    const anchors = Array.isArray(nativeOutline)
+      ? nativeOutline
+          .filter((a) => a && String(a.title || "").trim())
+          .slice(0, 36)
+      : [];
+    if (anchors.length) {
+      lines.push("", "【PDF 原生书签目录锚点（请尽量保留这些真实章节层级与精确页码，并将英文标题译为中文）】");
+      for (const a of anchors) {
+        const indent = "  ".repeat(Math.max(0, Math.min(2, (Number(a.level) || 1) - 1)));
+        const pTag = Number(a.page) > 0 ? ` (第 ${Number(a.page)} 页)` : "";
+        lines.push(`${indent}- ${String(a.title).trim()}${pTag}`);
+      }
+    }
+    return lines.join("\n");
+  }
+
+  function _extractPageFromText(text) {
+    const s = String(text || "");
+    const m =
+      s.match(/\[\s*P(\d+)(?:\|[A-Za-z0-9_-]+)?\s*\]/i) ||
+      s.match(/\[\s*第\s*(\d+)\s*页\s*\]/) ||
+      s.match(/[（(]\s*(?:第\s*(\d+)\s*页|P\.?\s*(\d+))\s*[）)]/i);
+    if (!m) return 0;
+    const n = parseInt(m[1] || m[2], 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function _stripPageMarkersFromHeading(text) {
+    return String(text || "")
+      .replace(/\[\s*P\d+(?:\|[A-Za-z0-9_-]+)?\s*\]/gi, "")
+      .replace(/\[\s*第\s*\d+\s*页\s*\]/g, "")
+      .replace(/[（(]\s*(?:第\s*\d+\s*页|P\.?\s*\d+)\s*[）)]/gi, "")
+      .replace(/^\*\*(.+?)\*\*$/, "$1")
+      .trim();
+  }
+
+  function parseAiOutlineResponse(rawText) {
+    const raw = String(rawText || "").trim();
+    if (!raw) return null;
+
+    // 1) Try fenced JSON block or outermost JSON object
+    const candidates = [];
+    const fenceMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fenceMatch && fenceMatch[1]) candidates.push(fenceMatch[1].trim());
+    const firstBrace = raw.indexOf("{");
+    const lastBrace = raw.lastIndexOf("}");
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      candidates.push(raw.slice(firstBrace, lastBrace + 1));
+    }
+
+    for (const cand of candidates) {
+      try {
+        const cleaned = cand.replace(/,\s*([}\]])/g, "$1");
+        const obj = JSON.parse(cleaned);
+        const sectionsRaw = Array.isArray(obj && obj.sections)
+          ? obj.sections
+          : (Array.isArray(obj && obj.outline) ? obj.outline : null);
+        if (sectionsRaw && sectionsRaw.length) {
+          const norm = sanitizeOutlineForStorage({
+            oneLiner: obj.oneLiner || obj.one_liner || obj.summary || "",
+            sections: sectionsRaw,
+            generatedAt: Date.now(),
+          });
+          if (norm) return norm;
+        }
+      } catch {
+        // fall through to next candidate / markdown fallback
+      }
+    }
+
+    // 2) Graceful Markdown fallback (headings + bullet points)
+    const lines = raw.replace(/\r\n?/g, "\n").split("\n");
+    let oneLiner = "";
+    const sections = [];
+    let current = null;
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || /^```/.test(trimmed)) continue;
+
+      if (!current && !oneLiner && /^>/.test(trimmed)) {
+        oneLiner = trimmed.replace(/^>\s*/, "").replace(/^\*\*[^*]+\*\*[:：]?\s*/, "").trim();
+        continue;
+      }
+
+      const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+      if (hMatch) {
+        const lvl = Math.min(3, Math.max(1, hMatch[1].length - (hMatch[1].length >= 2 ? 1 : 0)));
+        const page = _extractPageFromText(hMatch[2]);
+        const title = _stripPageMarkersFromHeading(hMatch[2]);
+        if (title) {
+          current = { level: lvl, title, page, summary: "", keyPoints: [] };
+          sections.push(current);
+        }
+        continue;
+      }
+
+      const bulletMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+      if (bulletMatch) {
+        const body = bulletMatch[1].trim();
+        const boldSec = body.match(/^\*\*([^*]+)\*\*(?:\s*[（(][^）)]*[）)])?\s*[:：]\s*(.+)$/);
+        if (boldSec && (!current || body.includes("第") || /\bP\d+/i.test(body))) {
+          const page = _extractPageFromText(body);
+          const title = _stripPageMarkersFromHeading(boldSec[1]);
+          const sum = boldSec[2].trim();
+          current = { level: current && current.level === 1 ? 2 : 1, title, page, summary: sum, keyPoints: [] };
+          sections.push(current);
+        } else if (current) {
+          const p = _extractPageFromText(body);
+          if (!current.page && p) current.page = p;
+          if (!current.summary) current.summary = body;
+          else if (current.keyPoints.length < 4) current.keyPoints.push(body);
+        }
+        continue;
+      }
+
+      if (current) {
+        const p = _extractPageFromText(trimmed);
+        if (!current.page && p) current.page = p;
+        current.summary = current.summary ? `${current.summary} ${trimmed}` : trimmed;
+      } else if (!oneLiner) {
+        oneLiner = trimmed;
+      }
+    }
+
+    return sanitizeOutlineForStorage({
+      oneLiner,
+      sections,
+      generatedAt: Date.now(),
+    });
+  }
+
+  function buildOutlineAskPrompt(section) {
+    if (!section || !section.title) return "请深入拆解这一节的核心方法与结论。";
+    const pStr = Number(section.page) > 0 ? `第 ${Number(section.page)} 页` : "";
+    return `请结合全文深入拆解论文${pStr}「${section.title}」这一节的核心逻辑、关键技术或公式推导，并说明它与前后章节的联系及作用。`;
+  }
+
+  function buildOutlineNoteHtml({ title = "", modeLabel = "本地全文", outline = null, createdAt = Date.now() } = {}) {
+    const clean = sanitizeOutlineForStorage(outline);
+    if (!clean) return "";
+    const parts = [
+      `<h2>AI 大纲：${escapeHtml(title || "当前文献")}</h2>`,
+      `<p><em>生成时间：${escapeHtml(formatTimestamp(createdAt))} ｜ 来源：明识 AI 大纲（${escapeHtml(modeLabel || "本地全文")}）</em></p>`,
+    ];
+    if (clean.oneLiner) {
+      parts.push(`<blockquote><p><strong>核心贡献：</strong>${renderInlineTokensToHtml(clean.oneLiner)}</p></blockquote>`);
+    }
+    for (const sec of clean.sections) {
+      const tag = sec.level === 1 ? "h3" : "h4";
+      const pTag = sec.page > 0 ? ` <strong>[第${sec.page}页]</strong>` : "";
+      parts.push(`<${tag}>${escapeHtml(sec.title)}${pTag}</${tag}>`);
+      if (sec.summary) {
+        parts.push(`<p>${renderInlineTokensToHtml(sec.summary)}</p>`);
+      }
+      if (sec.keyPoints && sec.keyPoints.length) {
+        parts.push(`<ul>${sec.keyPoints.map((kp) => `<li>${renderInlineTokensToHtml(kp)}</li>`).join("")}</ul>`);
+      }
+    }
+    return `<div class="mingseek-ai-note">
+${parts.join("\n")}
+</div>`;
+  }
+
   const exportsObj = {
     COMPLETED_JOB_RETENTION_MS,
     COMPLETED_JOB_PRUNE_MS,
@@ -2386,6 +2616,13 @@
     encodeOneClickConfigCode,
     parseOneClickConfigInput,
     isAllowedLocalConfigureOrigin,
+    AI_OUTLINE_MAX_SECTIONS,
+    sanitizeOutlineSection,
+    sanitizeOutlineForStorage,
+    buildAiOutlinePrompt,
+    parseAiOutlineResponse,
+    buildOutlineAskPrompt,
+    buildOutlineNoteHtml,
   };
 
   if (typeof module !== "undefined" && module.exports) {
