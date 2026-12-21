@@ -10,7 +10,7 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.3.3-v1";
+  const COPILOT_CSS_VERSION = "0.3.4-v1";
   const IMG_HOVER_POP_ID = "mingseek-img-hover-pop";
   const IMG_LIGHTBOX_ID = "mingseek-img-lightbox";
   const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
@@ -2264,7 +2264,13 @@
         const doc = prefWin.document;
         const byId = (id) => doc.getElementById(id);
         const serverUrlEl = byId("ms-server-url");
-        if (!serverUrlEl || serverUrlEl.dataset.msBound === "1") return;
+        if (!serverUrlEl) return;
+        if (serverUrlEl.dataset.msBound === "1") {
+          if (typeof serverUrlEl._msRefresh === "function") {
+            void serverUrlEl._msRefresh();
+          }
+          return;
+        }
         serverUrlEl.dataset.msBound = "1";
 
         const tokenEl = byId("ms-api-token");
@@ -2277,11 +2283,53 @@
         const addTagEl = byId("ms-add-tag");
         const tagNameEl = byId("ms-tag-name");
         const statusEl = byId("ms-status");
+        const quotaGridEl = byId("ms-quota-grid");
+        const creditsValEl = byId("ms-pref-credits");
+        const creditsSubEl = byId("ms-pref-credits-sub");
+        const freeValEl = byId("ms-pref-free-chats");
+        const freeSubEl = byId("ms-pref-free-sub");
 
         const setStatus = (message, tone = "") => {
           if (!statusEl) return;
           statusEl.textContent = message;
           statusEl.className = `ms-status${tone ? " " + tone : ""}`;
+        };
+
+        const formatInt = (n) => {
+          const num = Number(n);
+          if (!Number.isFinite(num)) return "—";
+          try { return Math.round(num).toLocaleString("en-US"); } catch { return String(Math.round(num)); }
+        };
+
+        const renderPrefQuota = (usage, quota) => {
+          if (!quotaGridEl) return;
+          if (!usage && !quota) {
+            quotaGridEl.className = "ms-quota-grid";
+            return;
+          }
+          quotaGridEl.className = "ms-quota-grid is-visible";
+          if (creditsValEl) {
+            const avail = usage && typeof usage.available_credits === "number" ? usage.available_credits : null;
+            creditsValEl.textContent = avail !== null ? `${formatInt(avail)} 积分` : "—";
+          }
+          if (creditsSubEl) {
+            const gifted = usage && typeof usage.gifted_credits === "number" ? usage.gifted_credits : null;
+            const recharged = usage && typeof usage.recharged_credits === "number" ? usage.recharged_credits : null;
+            if (gifted !== null && recharged !== null) {
+              creditsSubEl.textContent = `赠送 ${formatInt(gifted)} · 充值 ${formatInt(recharged)}`;
+            } else {
+              creditsSubEl.textContent = "与明识网页端共用积分额度";
+            }
+          }
+          if (freeValEl) {
+            const rem = quota && typeof quota.daily_free_chats_remaining === "number" ? quota.daily_free_chats_remaining : null;
+            const tot = quota && typeof quota.daily_free_chats_total === "number" ? quota.daily_free_chats_total : 10;
+            freeValEl.textContent = rem !== null ? `${rem} / ${tot} 次` : "—";
+          }
+          if (freeSubEl) {
+            const cost = quota && typeof quota.chat_credits === "number" && quota.chat_credits > 0 ? quota.chat_credits : 10;
+            freeSubEl.textContent = `每日 0 点刷新 · 超出后 ${cost} 积分/次`;
+          }
         };
 
         const cfg = this.getConfig();
@@ -2317,16 +2365,20 @@
           setPref("serverUrl", serverUrl);
           setPref("apiToken", apiToken);
           if (!apiToken) {
+            renderPrefQuota(null, null);
             setStatus("请先输入个人 API 密钥（msk_...）。", "is-err");
             return;
           }
           setStatus("正在连接明识服务器…");
           try {
             const client = this.createClient({ serverUrl, apiToken }, prefWin);
-            const info = await client.testConnection();
+            const [info, quota] = await Promise.all([
+              client.testConnection(),
+              client.getCopilotQuota().catch(() => null),
+            ]);
             const userLabel = info.user.display_name || info.user.email || "已登录用户";
-            const credits = typeof info.usage.available_credits === "number" ? info.usage.available_credits : "-";
-            setStatus(`连接成功：${userLabel} · 当前可用积分 ${credits}`, "is-ok");
+            setStatus(`连接成功：${userLabel}`, "is-ok");
+            renderPrefQuota(info.usage, quota);
 
             const savedModel = String(getPref("llmModelId", ""));
             modelEl.textContent = "";
@@ -2356,8 +2408,14 @@
             }
             glossaryEl.value = info.glossaries.some((g) => g.id === savedGlossary) ? savedGlossary : "";
           } catch (err) {
+            renderPrefQuota(null, null);
             setStatus(`连接失败：${err.message || String(err)}`, "is-err");
           }
+        };
+
+        serverUrlEl._msRefresh = () => {
+          if (tokenEl.value.trim()) return testAndRefresh();
+          return Promise.resolve();
         };
 
         byId("ms-test-btn").addEventListener("click", () => {
@@ -4757,7 +4815,7 @@
 
       const prefsBtn = createHtmlEl(doc, "button", "ms-cp-icon-btn");
       prefsBtn.type = "button";
-      prefsBtn.title = "明识插件设置";
+      prefsBtn.title = "明识设置（查看积分余额、今日免费问答次数与模型）";
       prefsBtn.appendChild(createSvgIcon(doc, [
         { d: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" },
       ], 15));
@@ -5040,11 +5098,9 @@
         syncUi();
       });
 
-      const quotaEl = createHtmlEl(doc, "span", "ms-cp-quota", "");
       cardTools.appendChild(uploadImgBtn);
       cardTools.appendChild(translateBtn);
       cardTools.appendChild(autoAnnotateBtn);
-      cardTools.appendChild(quotaEl);
 
       const sendBtn = createHtmlEl(doc, "button", "ms-cp-send-btn");
       sendBtn.type = "button";
@@ -5087,26 +5143,6 @@
           setSendBtnIcon(false);
           sendBtn.disabled = !inputEl.value.trim() && !session.attachedImage;
         }
-      };
-
-      const renderQuotaText = (qData) => {
-        if (!root.isConnected) return;
-        if (!qData) {
-          quotaEl.textContent = "";
-          return;
-        }
-        const rem = typeof qData.daily_free_chats_remaining === "number" ? qData.daily_free_chats_remaining : null;
-        const tot = typeof qData.daily_free_chats_total === "number" ? qData.daily_free_chats_total : 10;
-        const avail = typeof qData.available_credits === "number" ? qData.available_credits : null;
-        const parts = [];
-        if (rem !== null) parts.push(`免费 ${rem}/${tot}`);
-        if (avail !== null) {
-          const fmt = copilotMod && typeof copilotMod.formatCompactCredits === "function"
-            ? copilotMod.formatCompactCredits(avail)
-            : String(avail);
-          parts.push(`积分 ${fmt}`);
-        }
-        quotaEl.textContent = parts.join(" · ");
       };
 
       const renderBanner = () => {
@@ -5375,12 +5411,6 @@
               actions.appendChild(annBtn);
             }
 
-            let costStr = "";
-            if (turn.usedFreeQuota === true) costStr = "免费";
-            else if (typeof turn.creditCost === "number" && turn.creditCost > 0) costStr = `-${turn.creditCost}积分`;
-            if (costStr) {
-              actions.appendChild(createHtmlEl(doc, "span", "ms-cp-cost-tag", costStr));
-            }
             aEl.appendChild(actions);
           }
 
@@ -5412,7 +5442,6 @@
             hintEl.textContent = "就绪 · 本地全文已加载";
           }
         }
-        renderQuotaText(this._quotaCache.data);
         renderBanner();
 
         // Sync scope segmented pill + live reader page number
@@ -6429,10 +6458,6 @@
           session.contextInfo = await this._resolveCopilotContext(item);
         }
         syncUi();
-        const qData = await this._fetchQuotaCached(false, hostWin);
-        if (body.isConnected && qData) {
-          renderQuotaText(qData);
-        }
       };
 
       const binding = {

@@ -15,6 +15,12 @@
   .ms-status { min-height: 18px; font-size: 12px; line-height: 1.45; }
   .ms-status.is-ok { color: #15803d; }
   .ms-status.is-err { color: #b91c1c; }
+  .ms-quota-grid { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 2px; }
+  .ms-quota-grid.is-visible { display: grid; }
+  .ms-quota-box { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(128,128,128,0.22); background: rgba(128,128,128,0.06); }
+  .ms-quota-label { font-size: 11.5px; opacity: 0.72; }
+  .ms-quota-val { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; }
+  .ms-quota-sub { font-size: 11px; opacity: 0.68; line-height: 1.4; }
   .ms-checkbox { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12.5px; }
   .ms-tag-row { align-items: center; }
   .ms-tag-row input[type="text"] { width: 140px; height: 28px; padding: 0 8px; border: 1px solid rgba(128,128,128,0.38); border-radius: 6px; font-size: 12.5px; color: inherit; background: var(--material-background, transparent); }
@@ -37,10 +43,22 @@
       </html:div>
 
       <html:div class="ms-actions">
-        <html:button id="ms-test-btn" type="button" class="ms-btn-primary">测试连接并刷新模型/术语库</html:button>
-        <html:button id="ms-open-web-btn" type="button" class="ms-btn-secondary">打开明识获取密钥</html:button>
+        <html:button id="ms-test-btn" type="button" class="ms-btn-primary">测试连接并刷新额度/模型</html:button>
+        <html:button id="ms-open-web-btn" type="button" class="ms-btn-secondary">打开明识网页端（密钥 / 充值）</html:button>
       </html:div>
       <html:div id="ms-status" class="ms-status"></html:div>
+      <html:div id="ms-quota-grid" class="ms-quota-grid">
+        <html:div class="ms-quota-box">
+          <html:span class="ms-quota-label">当前可用积分</html:span>
+          <html:strong id="ms-pref-credits" class="ms-quota-val">—</html:strong>
+          <html:span id="ms-pref-credits-sub" class="ms-quota-sub">与明识网页端共用积分额度</html:span>
+        </html:div>
+        <html:div class="ms-quota-box">
+          <html:span class="ms-quota-label">今日 AI 免费问答</html:span>
+          <html:strong id="ms-pref-free-chats" class="ms-quota-val">—</html:strong>
+          <html:span id="ms-pref-free-sub" class="ms-quota-sub">每日 0 点刷新</html:span>
+        </html:div>
+      </html:div>
     </html:div>
 
     <html:div class="ms-card">
