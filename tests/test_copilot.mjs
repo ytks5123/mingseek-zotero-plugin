@@ -608,3 +608,60 @@ test("parseSseStream separates reasoning events from final answer delta cleanly"
   assert.ok(!res.text.includes("先核对第2页"));
   assert.equal(res.doneEvent.reasoning_tokens, 32);
 });
+
+test("persisted history store sanitizes base64 images, resets reasoningOpen, evicts LRU, and deletes on clear", () => {
+  let store = copilot.parsePersistedHistoryStore("not-valid-json");
+  assert.deepEqual(store, { version: 1, papers: {} });
+
+  const turns = [
+    { role: "user", content: "看这张图", imageDataUrl: "data:image/png;base64,AAAA", imagePage: 3, imageLabel: "第 3 页截图", imageSizeKb: 42 },
+    { role: "assistant", content: "图表结论如下 [第3页]", reasoning: "核对曲线数值", reasoningDurationMs: 1800, reasoningOpen: true, pending: false, visionUsed: true, model: "deepseek-flash", anchorSnippet: { rects: [[1, 2, 3, 4]] } },
+    { role: "assistant", content: "尚未完成", pending: true },
+  ];
+  store = copilot.upsertPersistedPaperHistory(store, "1:P1", { title: "Paper 1", turns, now: 1000, maxPapers: 2 });
+  const raw = copilot.serializePersistedHistoryStore(store);
+  const restored = copilot.parsePersistedHistoryStore(raw);
+
+  assert.equal(restored.papers["1:P1"].turns.length, 2);
+  assert.equal(restored.papers["1:P1"].turns[0].imageDataUrl, undefined);
+  assert.equal(restored.papers["1:P1"].turns[0].imageLabel, "第 3 页截图");
+  assert.equal(restored.papers["1:P1"].turns[1].reasoning, "核对曲线数值");
+  assert.equal(restored.papers["1:P1"].turns[1].reasoningOpen, false);
+  assert.equal(restored.papers["1:P1"].turns[1].anchorSnippet, undefined);
+
+  // LRU eviction when maxPapers=2
+  store = copilot.upsertPersistedPaperHistory(restored, "1:P2", { title: "Paper 2", turns: [{ role: "user", content: "q2" }], now: 2000, maxPapers: 2 });
+  store = copilot.upsertPersistedPaperHistory(store, "1:P3", { title: "Paper 3", turns: [{ role: "user", content: "q3" }], now: 3000, maxPapers: 2 });
+  assert.equal(Boolean(store.papers["1:P1"]), false);
+  assert.equal(Boolean(store.papers["1:P2"]), true);
+  assert.equal(Boolean(store.papers["1:P3"]), true);
+
+  // Clearing a paper removes it cleanly
+  store = copilot.upsertPersistedPaperHistory(store, "1:P2", { title: "Paper 2", turns: [], now: 4000, maxPapers: 2 });
+  assert.equal(Boolean(store.papers["1:P2"]), false);
+});
+
+test("one-click config code encodes/decodes cleanly and enforces strict origin & URL validation", () => {
+  const token = "msk_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789";
+  const code = copilot.encodeOneClickConfigCode({ serverUrl: "https://mingseek.com/", apiToken: token });
+  assert.ok(code.startsWith("mskcfg_"));
+
+  const parsedCode = copilot.parseOneClickConfigInput(code);
+  assert.deepEqual(parsedCode, { serverUrl: "https://mingseek.com", apiToken: token, isConfigCode: true });
+
+  const protoUri = `zotero://mingseek/configure?code=${encodeURIComponent(code)}`;
+  assert.deepEqual(copilot.parseOneClickConfigInput(protoUri), { serverUrl: "https://mingseek.com", apiToken: token, isConfigCode: true });
+
+  assert.deepEqual(copilot.parseOneClickConfigInput(token), { serverUrl: "", apiToken: token, isConfigCode: false });
+  assert.equal(copilot.parseOneClickConfigInput("msk_short"), null);
+  assert.equal(copilot.parseOneClickConfigInput("mskcfg_invalid@@@"), null);
+
+  // Origin allowlist check
+  assert.equal(copilot.isAllowedLocalConfigureOrigin("https://mingseek.com"), true);
+  assert.equal(copilot.isAllowedLocalConfigureOrigin("https://www.mingseek.com"), true);
+  assert.equal(copilot.isAllowedLocalConfigureOrigin("http://127.0.0.1:8803"), true);
+  assert.equal(copilot.isAllowedLocalConfigureOrigin("http://localhost:5173"), true);
+  assert.equal(copilot.isAllowedLocalConfigureOrigin("http://mingseek.com"), false);
+  assert.equal(copilot.isAllowedLocalConfigureOrigin("https://mingseek.com.evil.com"), false);
+  assert.equal(copilot.isAllowedLocalConfigureOrigin("https://evil.example"), false);
+});

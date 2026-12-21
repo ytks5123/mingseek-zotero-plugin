@@ -2098,6 +2098,233 @@
     return `${cleanQ}${suffix}`;
   }
 
+
+  const COPILOT_HISTORY_SCHEMA_VERSION = 1;
+  const COPILOT_HISTORY_MAX_PAPERS = 80;
+  const COPILOT_HISTORY_MAX_TURNS_PER_PAPER = 40;
+  const COPILOT_HISTORY_MAX_CONTENT_CHARS = 16000;
+  const COPILOT_HISTORY_MAX_REASONING_CHARS = 8000;
+  const ONE_CLICK_CONFIG_PREFIX = "mskcfg_";
+
+  function sanitizeTurnForStorage(turn) {
+    if (!turn || typeof turn !== "object") return null;
+    if (turn.pending) return null;
+    const role = turn.role === "user" || turn.role === "assistant" ? turn.role : "";
+    if (!role) return null;
+    const content = String(turn.content || "").trim();
+    if (!content) return null;
+    const out = {
+      role,
+      content: content.slice(0, COPILOT_HISTORY_MAX_CONTENT_CHARS),
+    };
+    if (role === "user") {
+      if (turn.imagePage) out.imagePage = Number(turn.imagePage) || 0;
+      if (turn.imageLabel) out.imageLabel = String(turn.imageLabel).slice(0, 120);
+      if (turn.imageSizeKb) out.imageSizeKb = Number(turn.imageSizeKb) || 0;
+      return out;
+    }
+    const reasoning = String(turn.reasoning || "").trim();
+    if (reasoning) {
+      out.reasoning = reasoning.slice(0, COPILOT_HISTORY_MAX_REASONING_CHARS);
+      out.reasoningDurationMs = Math.max(0, Number(turn.reasoningDurationMs) || 0);
+      out.reasoningOpen = false;
+    }
+    if (turn.scopeLabel) out.scopeLabel = String(turn.scopeLabel).slice(0, 60);
+    if (turn.templateName) out.templateName = String(turn.templateName).slice(0, 80);
+    if (turn.savedTemplateNote) out.savedTemplateNote = true;
+    if (turn.visionUsed) out.visionUsed = true;
+    if (turn.channel) out.channel = String(turn.channel).slice(0, 20);
+    if (turn.model) out.model = String(turn.model).slice(0, 80);
+    if (turn.selectedText) out.selectedText = String(turn.selectedText).slice(0, 2000);
+    if (turn.savedAnnotationKey) {
+      out.savedAnnotationKey = String(turn.savedAnnotationKey).slice(0, 64);
+      if (turn.savedAnnotationPage) out.savedAnnotationPage = Number(turn.savedAnnotationPage) || 0;
+      if (turn.savedAnnotationLibraryID) out.savedAnnotationLibraryID = Number(turn.savedAnnotationLibraryID) || 0;
+    }
+    return out;
+  }
+
+  function parsePersistedHistoryStore(rawJson) {
+    const empty = { version: COPILOT_HISTORY_SCHEMA_VERSION, papers: {} };
+    if (!rawJson) return empty;
+    try {
+      const parsed = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
+      if (!parsed || typeof parsed !== "object" || !parsed.papers || typeof parsed.papers !== "object") {
+        return empty;
+      }
+      const cleanPapers = {};
+      for (const [key, entry] of Object.entries(parsed.papers)) {
+        if (!key || !entry || typeof entry !== "object" || !Array.isArray(entry.turns)) continue;
+        const turns = entry.turns
+          .map(sanitizeTurnForStorage)
+          .filter(Boolean)
+          .slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER);
+        if (!turns.length) continue;
+        cleanPapers[key] = {
+          title: String(entry.title || "").slice(0, 240),
+          updatedAt: Number(entry.updatedAt) || 0,
+          turns,
+        };
+      }
+      return { version: COPILOT_HISTORY_SCHEMA_VERSION, papers: cleanPapers };
+    } catch {
+      return empty;
+    }
+  }
+
+  function upsertPersistedPaperHistory(
+    store,
+    canonicalKey,
+    { title = "", turns = [], now = Date.now(), maxPapers = COPILOT_HISTORY_MAX_PAPERS } = {}
+  ) {
+    const base = parsePersistedHistoryStore(store);
+    const key = String(canonicalKey || "").trim();
+    if (!key) return base;
+    const cleanTurns = (Array.isArray(turns) ? turns : [])
+      .map(sanitizeTurnForStorage)
+      .filter(Boolean)
+      .slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER);
+    if (!cleanTurns.length) {
+      delete base.papers[key];
+      return base;
+    }
+    base.papers[key] = {
+      title: String(title || "").slice(0, 240),
+      updatedAt: Number(now) || Date.now(),
+      turns: cleanTurns,
+    };
+    const entries = Object.entries(base.papers);
+    const limit = Math.max(1, Number(maxPapers) || COPILOT_HISTORY_MAX_PAPERS);
+    if (entries.length > limit) {
+      entries.sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
+      const trimmed = {};
+      for (const [k, v] of entries.slice(0, limit)) {
+        trimmed[k] = v;
+      }
+      base.papers = trimmed;
+    }
+    return base;
+  }
+
+  function serializePersistedHistoryStore(store) {
+    const clean = parsePersistedHistoryStore(store);
+    return JSON.stringify(clean);
+  }
+
+  function _utf8ToBase64Url(str) {
+    const bytes = typeof TextEncoder === "function"
+      ? new TextEncoder().encode(str)
+      : Uint8Array.from(unescape(encodeURIComponent(str)), (c) => c.charCodeAt(0));
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+    const b64 = typeof btoa === "function"
+      ? btoa(bin)
+      : (typeof Buffer !== "undefined" ? Buffer.from(bytes).toString("base64") : "");
+    return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  }
+
+  function _base64UrlToUtf8(b64url) {
+    const norm = String(b64url || "").replace(/-/g, "+").replace(/_/g, "/");
+    const pad = norm.length % 4 ? "=".repeat(4 - (norm.length % 4)) : "";
+    const full = norm + pad;
+    if (typeof Buffer !== "undefined" && typeof atob !== "function") {
+      return Buffer.from(full, "base64").toString("utf-8");
+    }
+    const bin = atob(full);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    if (typeof TextDecoder === "function") {
+      return new TextDecoder("utf-8").decode(bytes);
+    }
+    return decodeURIComponent(escape(bin));
+  }
+
+  function isValidMingSeekServerUrl(rawUrl) {
+    const s = String(rawUrl || "").trim().replace(/\/+$/, "");
+    if (!s) return false;
+    try {
+      const u = new URL(s);
+      if (u.protocol === "https:") return true;
+      if (u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost")) return true;
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  function isValidMingSeekToken(rawToken) {
+    const t = String(rawToken || "").trim();
+    return /^msk_[A-Za-z0-9_-]{20,}$/.test(t);
+  }
+
+  function encodeOneClickConfigCode({ serverUrl = "https://mingseek.com", apiToken = "" } = {}) {
+    const cleanToken = String(apiToken || "").trim();
+    const cleanServer = String(serverUrl || "https://mingseek.com").trim().replace(/\/+$/, "");
+    if (!isValidMingSeekToken(cleanToken) || !isValidMingSeekServerUrl(cleanServer)) {
+      return "";
+    }
+    const payload = JSON.stringify({ v: 1, s: cleanServer, t: cleanToken });
+    return `${ONE_CLICK_CONFIG_PREFIX}${_utf8ToBase64Url(payload)}`;
+  }
+
+  function parseOneClickConfigInput(rawInput) {
+    let raw = String(rawInput || "").trim();
+    if (!raw) return null;
+
+    // Accept zotero://mingseek/configure?code=mskcfg_... (or direct ?token=msk_...&server=...)
+    if (/^zotero:\/\/mingseek\b/i.test(raw)) {
+      const qIdx = raw.indexOf("?");
+      if (qIdx === -1) return null;
+      const params = new URLSearchParams(raw.slice(qIdx + 1));
+      const code = params.get("code") || "";
+      if (code) {
+        raw = code.trim();
+      } else {
+        const t = String(params.get("token") || "").trim();
+        const s = String(params.get("server") || "https://mingseek.com").trim().replace(/\/+$/, "");
+        if (!isValidMingSeekToken(t) || !isValidMingSeekServerUrl(s)) return null;
+        return { serverUrl: s, apiToken: t, isConfigCode: true };
+      }
+    }
+
+    if (raw.startsWith(ONE_CLICK_CONFIG_PREFIX)) {
+      try {
+        const decoded = _base64UrlToUtf8(raw.slice(ONE_CLICK_CONFIG_PREFIX.length));
+        const obj = JSON.parse(decoded);
+        if (!obj || typeof obj !== "object") return null;
+        const apiToken = String(obj.t || obj.apiToken || "").trim();
+        const serverUrl = String(obj.s || obj.serverUrl || "https://mingseek.com").trim().replace(/\/+$/, "");
+        if (!isValidMingSeekToken(apiToken) || !isValidMingSeekServerUrl(serverUrl)) return null;
+        return { serverUrl, apiToken, isConfigCode: true };
+      } catch {
+        return null;
+      }
+    }
+
+    if (isValidMingSeekToken(raw)) {
+      return { serverUrl: "", apiToken: raw, isConfigCode: false };
+    }
+    return null;
+  }
+
+  function isAllowedLocalConfigureOrigin(origin) {
+    const raw = String(origin || "").trim();
+    if (!raw) return false;
+    try {
+      const u = new URL(raw);
+      const host = u.hostname.toLowerCase();
+      if (u.protocol === "https:" && (host === "mingseek.com" || host === "www.mingseek.com")) {
+        return true;
+      }
+      if ((u.protocol === "http:" || u.protocol === "https:") && (host === "127.0.0.1" || host === "localhost")) {
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
   const exportsObj = {
     COMPLETED_JOB_RETENTION_MS,
     COMPLETED_JOB_PRUNE_MS,
@@ -2146,6 +2373,19 @@
     buildTemplateNoteHtml,
     renderMarkdownToHtml,
     buildZoteroNoteHtml,
+    COPILOT_HISTORY_SCHEMA_VERSION,
+    COPILOT_HISTORY_MAX_PAPERS,
+    COPILOT_HISTORY_MAX_TURNS_PER_PAPER,
+    ONE_CLICK_CONFIG_PREFIX,
+    sanitizeTurnForStorage,
+    parsePersistedHistoryStore,
+    upsertPersistedPaperHistory,
+    serializePersistedHistoryStore,
+    isValidMingSeekServerUrl,
+    isValidMingSeekToken,
+    encodeOneClickConfigCode,
+    parseOneClickConfigInput,
+    isAllowedLocalConfigureOrigin,
   };
 
   if (typeof module !== "undefined" && module.exports) {

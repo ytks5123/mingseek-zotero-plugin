@@ -10,7 +10,7 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.3.7-v1";
+  const COPILOT_CSS_VERSION = "0.3.8-v1";
   const IMG_HOVER_POP_ID = "mingseek-img-hover-pop";
   const IMG_LIGHTBOX_ID = "mingseek-img-lightbox";
   const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
@@ -2268,6 +2268,13 @@
       this._pdfHighlightHooks = new Map();
       this._annotationNotifierID = null;
       this._quotaCache = { data: null, fetchedAt: 0 };
+      this._historyStore = { version: 1, papers: {} };
+      this._historyLoaded = false;
+      this._historyLoadPromise = null;
+      this._historyWriteChain = Promise.resolve();
+      this._prefRefreshers = new Set();
+      this._localConfigureRegistered = false;
+      this._protocolHandlerRegistered = false;
     }
 
     getConfig() {
@@ -2390,11 +2397,29 @@
         tagNameEl.value = cfg.tagName;
 
         const saveServerUrl = () => setPref("serverUrl", serverUrlEl.value.trim() || "https://mingseek.com");
-        const saveApiToken = () => setPref("apiToken", tokenEl.value.trim());
+        const handleTokenInput = () => {
+          const rawVal = tokenEl.value.trim();
+          const copilotMod = this._copilotModule;
+          if (copilotMod && typeof copilotMod.parseOneClickConfigInput === "function") {
+            const parsed = copilotMod.parseOneClickConfigInput(rawVal);
+            if (parsed && parsed.isConfigCode) {
+              if (parsed.serverUrl) {
+                serverUrlEl.value = parsed.serverUrl;
+                setPref("serverUrl", parsed.serverUrl);
+              }
+              tokenEl.value = parsed.apiToken;
+              setPref("apiToken", parsed.apiToken);
+              setStatus("已识别官网一键配置码，正在验证连接…");
+              void testAndRefresh();
+              return;
+            }
+          }
+          setPref("apiToken", rawVal);
+        };
         serverUrlEl.addEventListener("input", saveServerUrl);
         serverUrlEl.addEventListener("change", saveServerUrl);
-        tokenEl.addEventListener("input", saveApiToken);
-        tokenEl.addEventListener("change", saveApiToken);
+        tokenEl.addEventListener("input", handleTokenInput);
+        tokenEl.addEventListener("change", handleTokenInput);
         srcEl.addEventListener("change", () => setPref("sourceLanguage", srcEl.value));
         tgtEl.addEventListener("change", () => setPref("targetLanguage", tgtEl.value));
         modelEl.addEventListener("change", () => setPref("llmModelId", modelEl.value));
@@ -2460,19 +2485,63 @@
           }
         };
 
-        serverUrlEl._msRefresh = () => {
-          if (tokenEl.value.trim()) return testAndRefresh();
+        const historySummaryEl = byId("ms-history-summary");
+        const clearHistoryBtn = byId("ms-clear-history-btn");
+        const refreshHistorySummary = async () => {
+          await this._ensurePersistedHistoryLoaded();
+          const paperKeys = Object.keys((this._historyStore && this._historyStore.papers) || {});
+          let totalTurns = 0;
+          for (const k of paperKeys) {
+            const entry = this._historyStore.papers[k];
+            if (entry && Array.isArray(entry.turns)) {
+              totalTurns += Math.max(1, Math.floor(entry.turns.length / 2));
+            }
+          }
+          if (historySummaryEl) {
+            historySummaryEl.textContent = paperKeys.length
+              ? `当前本机已保存 ${paperKeys.length} 篇论文、共 ${totalTurns} 轮 AI 研读记录（重启 Zotero 自动保留）。`
+              : "当前暂无本地保存的 AI 研读记录；每篇论文的对话会自动落盘，重启 Zotero 后可无缝续聊。";
+          }
+          if (clearHistoryBtn) {
+            clearHistoryBtn.disabled = paperKeys.length === 0;
+          }
+        };
+        if (clearHistoryBtn) {
+          clearHistoryBtn.addEventListener("click", async () => {
+            clearHistoryBtn.disabled = true;
+            try {
+              await this._clearAllPersistedHistory();
+              await refreshHistorySummary();
+              setStatus("已清空全部本地 AI 研读历史记录。", "is-ok");
+            } catch (err) {
+              setStatus(`清空失败：${(err && err.message) || String(err)}`, "is-err");
+            }
+          });
+        }
+
+        const syncFromPrefsAndTest = () => {
+          const latest = this.getConfig();
+          serverUrlEl.value = latest.serverUrl;
+          tokenEl.value = latest.apiToken;
+          void refreshHistorySummary();
+          if (latest.apiToken) return testAndRefresh();
           return Promise.resolve();
         };
+        serverUrlEl._msRefresh = syncFromPrefsAndTest;
+        this._prefRefreshers.add(syncFromPrefsAndTest);
+        prefWin.addEventListener("unload", () => {
+          this._prefRefreshers.delete(syncFromPrefsAndTest);
+        }, { once: true });
 
         byId("ms-test-btn").addEventListener("click", () => {
           void testAndRefresh();
         });
         byId("ms-open-web-btn").addEventListener("click", () => {
           const base = (serverUrlEl.value.trim() || "https://mingseek.com").replace(/\/+$/, "");
-          Zotero.launchURL(`${base}/dashboard`);
+          Zotero.launchURL(`${base}/dashboard#zotero`);
         });
 
+        void refreshHistorySummary();
         if (tokenEl.value.trim()) {
           void testAndRefresh();
         }
@@ -3025,10 +3094,315 @@
       };
     }
 
+    _getHistoryFilePath(preferredWin = null) {
+      try {
+        const PathUtilsRef = getWinGlobal("PathUtils", preferredWin);
+        const dataDir = Zotero.DataDirectory && Zotero.DataDirectory.dir;
+        if (PathUtilsRef && typeof PathUtilsRef.join === "function" && dataDir) {
+          return PathUtilsRef.join(dataDir, "mingseek-copilot-history.json");
+        }
+      } catch {
+        // ignore
+      }
+      return "";
+    }
+
+    async _ensurePersistedHistoryLoaded() {
+      if (this._historyLoaded) return this._historyStore;
+      if (this._historyLoadPromise) return this._historyLoadPromise;
+      const copilotMod = this._copilotModule;
+      this._historyLoadPromise = (async () => {
+        let raw = "";
+        const filePath = this._getHistoryFilePath();
+        const IOUtilsRef = getWinGlobal("IOUtils");
+        if (filePath && IOUtilsRef && typeof IOUtilsRef.readUTF8 === "function") {
+          try {
+            const exists = typeof IOUtilsRef.exists === "function" ? await IOUtilsRef.exists(filePath) : true;
+            if (exists) {
+              raw = await IOUtilsRef.readUTF8(filePath);
+            }
+          } catch (err) {
+            log(`Read persisted copilot history file failed: ${err}`);
+          }
+        }
+        if (!raw) {
+          try {
+            raw = String(getPref("copilotHistoryJson", "") || "");
+          } catch {
+            raw = "";
+          }
+        }
+        if (copilotMod && typeof copilotMod.parsePersistedHistoryStore === "function") {
+          this._historyStore = copilotMod.parsePersistedHistoryStore(raw);
+        }
+        this._historyLoaded = true;
+        // Hydrate any already-open empty sessions after async cold-start load
+        for (const [canonicalKey, sess] of this._copilotSessions.entries()) {
+          const saved = this._historyStore && this._historyStore.papers && this._historyStore.papers[canonicalKey];
+          if (saved && Array.isArray(saved.turns) && saved.turns.length && sess && !sess.streaming && (!sess.turns || !sess.turns.length)) {
+            sess.turns = saved.turns.map((t) => ({ ...t }));
+            sess.restoredFromHistory = true;
+            this._notifyPanesForCanonicalKey(canonicalKey);
+          }
+        }
+        return this._historyStore;
+      })();
+      try {
+        return await this._historyLoadPromise;
+      } finally {
+        this._historyLoadPromise = null;
+      }
+    }
+
+    _schedulePersistHistoryWrite() {
+      const copilotMod = this._copilotModule;
+      const serialized = copilotMod && typeof copilotMod.serializePersistedHistoryStore === "function"
+        ? copilotMod.serializePersistedHistoryStore(this._historyStore)
+        : JSON.stringify(this._historyStore || { version: 1, papers: {} });
+      this._historyWriteChain = this._historyWriteChain.then(async () => {
+        const filePath = this._getHistoryFilePath();
+        const IOUtilsRef = getWinGlobal("IOUtils");
+        if (filePath && IOUtilsRef && typeof IOUtilsRef.writeUTF8 === "function") {
+          try {
+            await IOUtilsRef.writeUTF8(filePath, serialized);
+            return;
+          } catch (err) {
+            log(`Write persisted copilot history file failed: ${err}`);
+          }
+        }
+        // Fallback to prefs only when file IO is unavailable (bounded to 150 KB)
+        if (serialized.length <= 150000) {
+          try { setPref("copilotHistoryJson", serialized); } catch {}
+        }
+      });
+      return this._historyWriteChain;
+    }
+
+    _persistPaperHistory(canonicalKey, session) {
+      const copilotMod = this._copilotModule;
+      if (!canonicalKey || !session || !copilotMod || typeof copilotMod.upsertPersistedPaperHistory !== "function") {
+        return;
+      }
+      const title = (session.contextInfo && session.contextInfo.title) || "";
+      this._historyStore = copilotMod.upsertPersistedPaperHistory(this._historyStore, canonicalKey, {
+        title,
+        turns: session.turns || [],
+        now: Date.now(),
+      });
+      if (!session.turns || !session.turns.length) {
+        session.restoredFromHistory = false;
+      }
+      void this._schedulePersistHistoryWrite();
+    }
+
+    async _clearAllPersistedHistory() {
+      await this._ensurePersistedHistoryLoaded();
+      this._historyStore = { version: 1, papers: {} };
+      for (const [canonicalKey, sess] of this._copilotSessions.entries()) {
+        if (sess && !sess.streaming && Array.isArray(sess.turns) && sess.turns.length) {
+          sess.turns = [];
+          sess.restoredFromHistory = false;
+          this._notifyPanesForCanonicalKey(canonicalKey);
+        }
+      }
+      await this._schedulePersistHistoryWrite();
+    }
+
+    async _applyOneClickConfig({ serverUrl = "", apiToken = "", source = "web", hostWin = null } = {}) {
+      const copilotMod = this._copilotModule;
+      const cleanToken = String(apiToken || "").trim();
+      const cleanServer = (String(serverUrl || "").trim() || this.getConfig().serverUrl || "https://mingseek.com").replace(/\/+$/, "");
+      if (!copilotMod || !copilotMod.isValidMingSeekToken(cleanToken)) {
+        throw new Error("无效的明识 API 密钥格式");
+      }
+      if (!copilotMod.isValidMingSeekServerUrl(cleanServer)) {
+        throw new Error("无效的服务地址");
+      }
+      setPref("serverUrl", cleanServer);
+      setPref("apiToken", cleanToken);
+      this._quotaCache = { data: null, fetchedAt: 0 };
+
+      const win = getHostWindow(hostWin);
+      let userLabel = "已登录用户";
+      let availableCredits = null;
+      try {
+        const client = this.createClient({ serverUrl: cleanServer, apiToken: cleanToken }, win);
+        const [info, quota] = await Promise.all([
+          client.testConnection(),
+          client.getCopilotQuota().catch(() => null),
+        ]);
+        userLabel = (info && info.user && (info.user.display_name || info.user.email)) || "已登录用户";
+        availableCredits = info && info.usage && typeof info.usage.available_credits === "number"
+          ? info.usage.available_credits
+          : null;
+        if (quota) {
+          this._quotaCache = {
+            data: {
+              ...quota,
+              available_credits: availableCredits,
+            },
+            fetchedAt: Date.now(),
+          };
+        }
+      } catch (err) {
+        log(`One-click config verification failed (${source}): ${err}`);
+        throw new Error(`密钥已保存，但连通测试失败：${(err && err.message) || String(err)}`);
+      }
+
+      // Refresh any open preference panes & AI reading sidebars immediately
+      for (const fn of [...this._prefRefreshers]) {
+        try { void fn(); } catch {}
+      }
+      for (const b of [...this._paneBindings]) {
+        try {
+          if (b && b.body && b.body.isConnected && typeof b.syncUi === "function") {
+            b.syncUi();
+          }
+        } catch {}
+      }
+      try {
+        const toast = createProgressToast("明识账号已一键绑定", this.iconUrl);
+        toast.addDescription(`${userLabel} · 可直接开始 PDF 精翻与 AI 研读`);
+        toast.startCloseTimer(4500);
+      } catch {
+        // ignore toast error
+      }
+      return {
+        ok: true,
+        version: this.version,
+        user: userLabel,
+        available_credits: availableCredits,
+      };
+    }
+
+    _registerOneClickLocalConfigureEndpoint() {
+      const self = this;
+      try {
+        if (!Zotero.Server || !Zotero.Server.Endpoints) return;
+        const EndpointCtor = function () {};
+        EndpointCtor.prototype = {
+          supportedMethods: ["GET", "POST"],
+          supportedDataTypes: ["text/plain", "application/json", "application/x-www-form-urlencoded"],
+          allowRequestsFromUnsafeWebContent: true,
+          async init(request) {
+            const headers = (request && request.headers) || {};
+            const origin = String(headers.origin || headers.Origin || "").trim();
+            const copilotMod = self._copilotModule;
+            const allowedOrigin = copilotMod && copilotMod.isAllowedLocalConfigureOrigin(origin) ? origin : "";
+            const baseHeaders = {
+              "Content-Type": "application/json; charset=utf-8",
+              ...(allowedOrigin ? {
+                "Access-Control-Allow-Origin": allowedOrigin,
+                "Access-Control-Allow-Private-Network": "true",
+                "Vary": "Origin",
+              } : {}),
+            };
+            if (origin && !allowedOrigin) {
+              return [403, baseHeaders, JSON.stringify({ ok: false, error: "Forbidden origin" })];
+            }
+            if (request.method === "GET") {
+              return [
+                200,
+                baseHeaders,
+                JSON.stringify({
+                  ok: true,
+                  plugin: "mingseek",
+                  version: self.version,
+                  configured: Boolean(self.getConfig().apiToken),
+                }),
+              ];
+            }
+            try {
+              let payload = request.data;
+              if (typeof payload === "string") {
+                payload = JSON.parse(payload);
+              }
+              if (!payload || typeof payload !== "object") {
+                return [400, baseHeaders, JSON.stringify({ ok: false, error: "Invalid payload" })];
+              }
+              let parsed = null;
+              if (payload.code && copilotMod) {
+                parsed = copilotMod.parseOneClickConfigInput(payload.code);
+              } else {
+                const s = String(payload.serverUrl || payload.s || "https://mingseek.com").trim();
+                const t = String(payload.apiToken || payload.t || "").trim();
+                if (copilotMod && copilotMod.isValidMingSeekToken(t) && copilotMod.isValidMingSeekServerUrl(s)) {
+                  parsed = { serverUrl: s, apiToken: t };
+                }
+              }
+              if (!parsed) {
+                return [400, baseHeaders, JSON.stringify({ ok: false, error: "Invalid config payload" })];
+              }
+              const res = await self._applyOneClickConfig({
+                serverUrl: parsed.serverUrl,
+                apiToken: parsed.apiToken,
+                source: "localhost-http",
+              });
+              return [200, baseHeaders, JSON.stringify(res)];
+            } catch (err) {
+              return [
+                400,
+                baseHeaders,
+                JSON.stringify({ ok: false, error: (err && err.message) || String(err) }),
+              ];
+            }
+          },
+        };
+        Zotero.Server.Endpoints["/mingseek/configure"] = EndpointCtor;
+        this._localConfigureRegistered = true;
+      } catch (err) {
+        log(`Register /mingseek/configure endpoint skipped: ${err}`);
+      }
+    }
+
+    _registerOneClickProtocolHandler() {
+      const self = this;
+      try {
+        const Svc = getWinGlobal("Services");
+        if (!Svc || !Svc.io || typeof Svc.io.getProtocolHandler !== "function") return;
+        const rawHandler = Svc.io.getProtocolHandler("zotero");
+        const handler = rawHandler && (rawHandler.wrappedJSObject || rawHandler);
+        if (!handler || !handler._extensions || typeof handler._extensions !== "object") return;
+        handler._extensions["zotero://mingseek"] = {
+          noContent: true,
+          doAction: async (uri) => {
+            try {
+              const spec = typeof uri === "string" ? uri : (uri && uri.spec ? String(uri.spec) : "");
+              const copilotMod = self._copilotModule;
+              const parsed = copilotMod && typeof copilotMod.parseOneClickConfigInput === "function"
+                ? copilotMod.parseOneClickConfigInput(spec)
+                : null;
+              if (!parsed || !parsed.apiToken) return;
+              await self._applyOneClickConfig({
+                serverUrl: parsed.serverUrl,
+                apiToken: parsed.apiToken,
+                source: "zotero-protocol",
+              });
+            } catch (err) {
+              log(`zotero://mingseek handler failed: ${err}`);
+              try {
+                const toast = createProgressToast("明识一键配置未完成", self.iconUrl);
+                toast.addDescription((err && err.message) || String(err));
+                toast.startCloseTimer(5000);
+              } catch {}
+            }
+          },
+        };
+        this._protocolHandlerRegistered = true;
+      } catch (err) {
+        log(`Register zotero://mingseek protocol skipped: ${err}`);
+      }
+    }
+
     _getCopilotSession(canonicalKey) {
       if (!this._copilotSessions.has(canonicalKey)) {
+        const saved = this._historyStore && this._historyStore.papers && this._historyStore.papers[canonicalKey];
+        const initialTurns = saved && Array.isArray(saved.turns) && saved.turns.length
+          ? saved.turns.map((t) => ({ ...t }))
+          : [];
         this._copilotSessions.set(canonicalKey, {
-          turns: [],
+          turns: initialTurns,
+          restoredFromHistory: initialTurns.length > 0,
           selectedText: "",
           selectedSnippets: [],
           attachedImage: null, // { dataUrl, pageNumber, sizeKb }
@@ -5339,6 +5713,7 @@
                     markdown: turn.content,
                   });
                   turn.savedTemplateNote = true;
+                  this._persistPaperHistory(canonicalKey, session);
                   noteBtn.className = "ms-cp-act-btn is-done";
                   noteLbl.textContent = "已存精读笔记 ✓";
                 } else {
@@ -5454,12 +5829,15 @@
             : (ctxInfo.mode === "text" ? `${Math.max(1, Math.round(ctxInfo.contextText.length / 1000))}k字` : "题录");
           paperChipText.textContent = `${ctxInfo.shortPaperLabel || "当前文献"} · ${suffix}`;
           translateBtn.style.display = ctxInfo.mode === "job" ? "none" : "inline-flex";
+          const histSuffix = session.restoredFromHistory && session.turns.length
+            ? ` · 已恢复 ${Math.max(1, Math.floor(session.turns.length / 2))} 轮历史`
+            : "";
           if (ctxInfo.mode === "meta") {
-            hintEl.textContent = "题录模式（扫描件可点「精翻」解锁全文）";
+            hintEl.textContent = `题录模式（扫描件可点「精翻」解锁全文）${histSuffix}`;
           } else if (ctxInfo.mode === "job") {
-            hintEl.textContent = "已连接双语精翻结果";
+            hintEl.textContent = `已连接双语精翻结果${histSuffix}`;
           } else {
-            hintEl.textContent = "就绪 · 本地全文已加载";
+            hintEl.textContent = `就绪 · 本地全文已加载${histSuffix}`;
           }
         }
         renderBanner();
@@ -6078,6 +6456,8 @@
         } finally {
           session.streaming = false;
           session.abortController = null;
+          session.restoredFromHistory = false;
+          this._persistPaperHistory(canonicalKey, session);
           this._notifyPanesForCanonicalKey(canonicalKey);
         }
       };
@@ -6491,9 +6871,11 @@
       const resetConversation = () => {
         if (session.streaming) return;
         session.turns = [];
+        session.restoredFromHistory = false;
         session.attachedImage = null;
         session.errorMessage = "";
         session.errorStatus = 0;
+        this._persistPaperHistory(canonicalKey, session);
         this._notifyPanesForCanonicalKey(canonicalKey);
       };
 
@@ -6609,6 +6991,9 @@
       this._registerReaderToolbarListener();
       this._registerAnnotationDeletionObserver();
       this._patchExistingReaders();
+      this._registerOneClickLocalConfigureEndpoint();
+      this._registerOneClickProtocolHandler();
+      void this._ensurePersistedHistoryLoaded();
       for (const win of Zotero.getMainWindows()) {
         this._syncSidenavIconsInWindow(win);
         const setTo = getWinGlobal("setTimeout", win);
@@ -6626,6 +7011,20 @@
           try { session.abortController.abort(); } catch {}
         }
       }
+      if (this._localConfigureRegistered && Zotero.Server && Zotero.Server.Endpoints) {
+        try { delete Zotero.Server.Endpoints["/mingseek/configure"]; } catch {}
+        this._localConfigureRegistered = false;
+      }
+      if (this._protocolHandlerRegistered) {
+        try {
+          const Svc = getWinGlobal("Services");
+          const rawHandler = Svc && Svc.io && Svc.io.getProtocolHandler("zotero");
+          const handler = rawHandler && (rawHandler.wrappedJSObject || rawHandler);
+          if (handler && handler._extensions) delete handler._extensions["zotero://mingseek"];
+        } catch {}
+        this._protocolHandlerRegistered = false;
+      }
+      this._prefRefreshers.clear();
       if (this._annotationNotifierID && Zotero.Notifier && typeof Zotero.Notifier.unregisterObserver === "function") {
         try { Zotero.Notifier.unregisterObserver(this._annotationNotifierID); } catch {}
         this._annotationNotifierID = null;

@@ -30,7 +30,7 @@
   <html:div class="ms-pref-root">
     <html:div class="ms-card">
       <html:h2 class="ms-title">账号连接（明识翻译）</html:h2>
-      <html:p class="ms-desc">在明识网页端点击左下角头像 →「API 密钥与 Zotero」生成个人密钥（msk_...）并粘贴到下方。</html:p>
+      <html:p class="ms-desc">点击下方「前往官网一键配置」可在浏览器中一键绑定本机 Zotero；也可直接粘贴个人密钥（msk_...）或官网一键配置码（mskcfg_...），粘贴后自动保存并测试连通。</html:p>
 
       <html:div class="ms-field">
         <html:label for="ms-server-url">服务地址</html:label>
@@ -38,13 +38,13 @@
       </html:div>
 
       <html:div class="ms-field">
-        <html:label for="ms-api-token">个人 API 密钥</html:label>
-        <html:input id="ms-api-token" type="password" placeholder="msk_..." />
+        <html:label for="ms-api-token">个人 API 密钥 / 一键配置码</html:label>
+        <html:input id="ms-api-token" type="password" placeholder="msk_... 或直接粘贴官网一键配置码 mskcfg_..." />
       </html:div>
 
       <html:div class="ms-actions">
-        <html:button id="ms-test-btn" type="button" class="ms-btn-primary">测试连接并刷新额度/模型</html:button>
-        <html:button id="ms-open-web-btn" type="button" class="ms-btn-secondary">打开明识网页端（密钥 / 充值）</html:button>
+        <html:button id="ms-open-web-btn" type="button" class="ms-btn-primary">前往官网一键配置</html:button>
+        <html:button id="ms-test-btn" type="button" class="ms-btn-secondary">测试连接并刷新额度/模型</html:button>
       </html:div>
       <html:div id="ms-status" class="ms-status"></html:div>
       <html:div id="ms-quota-grid" class="ms-quota-grid">
@@ -117,6 +117,14 @@
           <html:span>译完自动添加 Zotero 标签：</html:span>
         </html:label>
         <html:input id="ms-tag-name" type="text" placeholder="明识已译" />
+      </html:div>
+    </html:div>
+
+    <html:div class="ms-card">
+      <html:h2 class="ms-title">本地 AI 研读历史</html:h2>
+      <html:p id="ms-history-summary" class="ms-desc">单篇论文的 AI 对话记录会自动保存在本机 Zotero 数据目录，重启 Zotero 后可无缝续聊。</html:p>
+      <html:div class="ms-actions">
+        <html:button id="ms-clear-history-btn" type="button" class="ms-btn-secondary">清空全部本地研读记录</html:button>
       </html:div>
     </html:div>
   </html:div>
