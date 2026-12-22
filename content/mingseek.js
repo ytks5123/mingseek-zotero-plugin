@@ -10,11 +10,11 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.6.2-v1";
+  const COPILOT_CSS_VERSION = "0.6.7-v1";
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.5.2-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.6.6-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.6.7-mp-v1";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -1037,6 +1037,11 @@
         box-shadow: 0 6px 18px rgba(37, 99, 235, 0.10);
         transform: translateY(-1px);
       }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-card.is-selected {
+        border-color: rgba(37, 99, 235, 0.62);
+        background: rgba(37, 99, 235, 0.04);
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+      }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-card.is-disabled {
         opacity: 0.5;
         cursor: default;
@@ -1321,6 +1326,76 @@
         border-color: rgba(37, 99, 235, 0.55);
         box-shadow: 0 2px 12px rgba(37, 99, 235, 0.10), 0 0 0 3px rgba(37, 99, 235, 0.10);
       }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-skill-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 0 2px 2px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-skill-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 26px;
+        padding: 0 5px 0 8px;
+        border-radius: 8px;
+        border: 1px solid rgba(37, 99, 235, 0.28);
+        background: linear-gradient(135deg, rgba(37, 99, 235, 0.10), rgba(99, 102, 241, 0.11));
+        color: var(--accent-blue, #1d4ed8);
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1;
+        max-width: 100%;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-skill-ico {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        color: #2563eb;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-skill-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-skill-x {
+        border: none !important;
+        background: transparent !important;
+        color: rgba(29, 78, 216, 0.68) !important;
+        cursor: pointer;
+        font-size: 14px !important;
+        line-height: 1 !important;
+        width: 18px !important;
+        height: 18px !important;
+        padding: 0 !important;
+        border-radius: 5px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-skill-x:hover {
+        background: rgba(37, 99, 235, 0.14) !important;
+        color: #1e3a8a !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-skill-hint {
+        font-size: 11px;
+        color: var(--fill-secondary, #94a3b8);
+        white-space: nowrap;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-user-skill-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 6px;
+        background: rgba(37, 99, 235, 0.14);
+        border: 1px solid rgba(37, 99, 235, 0.22);
+        color: #1d4ed8;
+        font-size: 11.5px;
+        font-weight: 600;
+      }
       #${MULTI_STUDIO_ROOT_ID} textarea.ms-mp-textarea {
         appearance: none !important;
         -moz-appearance: none !important;
@@ -1332,11 +1407,12 @@
         color: var(--fill-primary, #0f172a) !important;
         font-family: inherit !important;
         font-size: 13.5px !important;
-        line-height: 1.5 !important;
+        line-height: 1.55 !important;
         resize: none !important;
-        padding: 0 2px !important;
-        min-height: 36px !important;
-        max-height: 120px !important;
+        padding: 2px 2px !important;
+        min-height: 52px !important;
+        max-height: 240px !important;
+        overflow-y: hidden;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-composer-bar {
         display: flex;
@@ -3679,9 +3755,10 @@
       }
       .ms-cp-root textarea.ms-cp-input {
         width: 100%;
-        height: 44px;
-        min-height: 44px;
-        max-height: 120px;
+        height: 48px;
+        min-height: 48px;
+        max-height: 200px;
+        overflow-y: hidden;
         resize: none !important;
         border: none !important;
         outline: none !important;
@@ -9330,6 +9407,7 @@
           modeAborts: { multi: null, radar: null, general: null },
           modeErrors: { single: "", multi: "", radar: "", general: "" },
           modeDrafts: { single: "", multi: "", radar: "", general: "" },
+          modeSkills: { single: null, multi: null, radar: null, general: null },
           errorMessage: "",
           historyOpen: false,
           openMenu: "",
@@ -9356,6 +9434,7 @@
         if (!st.modeAborts) st.modeAborts = { multi: null, radar: null, general: null };
         if (!st.modeErrors) st.modeErrors = { single: "", multi: "", radar: "", general: "" };
         if (!st.modeDrafts) st.modeDrafts = { single: "", multi: "", radar: "", general: "" };
+        if (!st.modeSkills) st.modeSkills = { single: null, multi: null, radar: null, general: null };
         st.visible = true;
         st.contextMode = desiredMode;
         st.openMenu = "";
@@ -9716,7 +9795,7 @@
         return { extrasText, badges };
       };
 
-      const sendUnifiedQuestion = async (rawPrompt, { displayQuestion = "" } = {}) => {
+      const sendUnifiedQuestion = async (rawPrompt, { displayQuestion = "", skillLabel = "" } = {}) => {
         const question = String(rawPrompt || "").trim();
         const mode = state.contextMode || "multi";
         if (!question || isModeStreaming(mode)) return;
@@ -9758,7 +9837,8 @@
 
         const userTurn = {
           role: "user",
-          content: displayQuestion || question,
+          content: displayQuestion || skillLabel || question,
+          skillLabel: String(skillLabel || ""),
           extraBadges: badges,
           imageDataUrl,
           imageLabel,
@@ -10146,6 +10226,7 @@
         ], 15));
         newBtn.addEventListener("click", () => {
           setModeError(activeMode, "");
+          if (state.modeSkills) state.modeSkills[activeMode] = null;
           state.openMenu = "";
           state.papersExpanded = null;
           if (activeMode === "single" && state.singleCanonicalKey) {
@@ -10780,6 +10861,41 @@
           { tone: "is-teal", paths: [{ d: "M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" }] },
           { tone: "is-amber", paths: [{ d: "M13 2L3 14h9l-1 8 10-12h-9l1-8z" }] },
         ];
+        const activeSkill = (state.modeSkills && state.modeSkills[activeMode]) || null;
+        const focusStudioTextarea = () => {
+          try {
+            const curTa = root.querySelector("textarea.ms-mp-textarea");
+            if (curTa && !curTa.disabled) {
+              curTa.focus();
+              const len = curTa.value.length;
+              if (typeof curTa.setSelectionRange === "function") curTa.setSelectionRange(len, len);
+            }
+          } catch {}
+        };
+        const applySkillToComposer = (pr, visual) => {
+          if (!state.modeSkills) state.modeSkills = { single: null, multi: null, radar: null, general: null };
+          const cur = state.modeSkills[activeMode];
+          if (!pr || (cur && cur.id === pr.id && cur.label === pr.label)) {
+            state.modeSkills[activeMode] = null;
+          } else {
+            state.modeSkills[activeMode] = {
+              id: pr.id || pr.label,
+              label: pr.label,
+              desc: pr.desc || "",
+              prompt: pr.prompt,
+              autoEnableAnns: Boolean(pr.autoEnableAnns),
+              tone: (visual && visual.tone) || "is-blue",
+              paths: (visual && visual.paths) || [{ d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" }],
+            };
+            if (pr.autoEnableAnns) {
+              state.includeAnnotations = true;
+              state.includeNotes = true;
+            }
+          }
+          state.openMenu = "";
+          render();
+          focusStudioTextarea();
+        };
 
         if (!activeTurns.length) {
           const wel = createHtmlEl(doc, "div", "ms-mp-welcome");
@@ -10794,7 +10910,7 @@
             single: "无需打开 PDF 即可直接通读全文，支持附带你的高亮批注、子笔记、剪贴板与截图，聊天历史与 PDF 右侧栏实时互通。",
             multi: "自动生成多列对比表、撰写 Related Work、拆解方法公式与找研究空白；每条结论附 [文献# P页码] 点击直跳对应论文。",
             radar: "秒读整个分类或全库多达 120 篇题录与摘要，快速聚类选题、挑选必读论文，并可一键把提及论文拉入多文献深读。",
-            general: "不绑定任何论文，随时润色学术英文、中英专业互译、拆解公式代码，支持下方一键附带剪贴板文本或 Ctrl+V 粘贴截图。",
+            general: "不绑定任何论文，随时润色学术英文、中英专业互译、拆解公式代码，点击下方指令会挂载到输入框，填好内容后按 Enter 发送。",
           };
           wel.appendChild(createHtmlEl(doc, "h3", "", titleMap[activeMode] || titleMap.multi));
           wel.appendChild(createHtmlEl(doc, "p", "", subMap[activeMode] || subMap.multi));
@@ -10805,7 +10921,13 @@
             || (activeMode === "single" && !state.singleItem);
           activePresets.forEach((pr, idx) => {
             const pv = presetVisuals[idx % presetVisuals.length];
-            const card = createHtmlEl(doc, "div", isDis ? "ms-mp-preset-card is-disabled" : "ms-mp-preset-card");
+            const isSelSkill = Boolean(activeSkill && activeSkill.id === (pr.id || pr.label));
+            const cardCls = [
+              "ms-mp-preset-card",
+              isDis ? "is-disabled" : "",
+              isSelSkill ? "is-selected" : "",
+            ].filter(Boolean).join(" ");
+            const card = createHtmlEl(doc, "div", cardCls);
             card.setAttribute("role", "button");
             card.tabIndex = isDis ? -1 : 0;
             const ico = createHtmlEl(doc, "div", `ms-mp-preset-ico ${pv.tone}`);
@@ -10817,11 +10939,7 @@
             card.appendChild(copy);
             const trigger = () => {
               if (isDis) return;
-              if (pr.autoEnableAnns) {
-                state.includeAnnotations = true;
-                state.includeNotes = true;
-              }
-              void sendUnifiedQuestion(pr.prompt, { displayQuestion: pr.label });
+              applySkillToComposer(pr, pv);
             };
             card.addEventListener("click", trigger);
             card.addEventListener("keydown", (ev) => {
@@ -10841,8 +10959,15 @@
           activeTurns.forEach((turn, turnIdx) => {
             if (turn.role === "user") {
               const uBox = createHtmlEl(doc, "div", "ms-mp-user-msg");
-              if (turn.imageDataUrl || (Array.isArray(turn.extraBadges) && turn.extraBadges.length)) {
+              const hasMeta = Boolean(turn.skillLabel || turn.imageDataUrl || (Array.isArray(turn.extraBadges) && turn.extraBadges.length));
+              if (hasMeta) {
                 const mRow = createHtmlEl(doc, "div", "ms-mp-user-meta");
+                if (turn.skillLabel) {
+                  const sb = createHtmlEl(doc, "span", "ms-mp-user-skill-badge");
+                  sb.appendChild(createSvgIcon(doc, [{ d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" }], 11, { strokeWidth: 2 }));
+                  sb.appendChild(doc.createTextNode(turn.skillLabel));
+                  mRow.appendChild(sb);
+                }
                 if (turn.imageDataUrl) {
                   const uImg = createHtmlEl(doc, "img", "ms-mp-img-thumb");
                   uImg.src = turn.imageDataUrl;
@@ -10859,7 +10984,9 @@
                 }
                 uBox.appendChild(mRow);
               }
-              uBox.appendChild(createHtmlEl(doc, "div", "", turn.content));
+              if (!turn.skillLabel || (turn.content && turn.content !== turn.skillLabel)) {
+                uBox.appendChild(createHtmlEl(doc, "div", "", turn.content));
+              }
               msgWrap.appendChild(uBox);
               return;
             }
@@ -11115,38 +11242,92 @@
         }
 
         const box = createHtmlEl(doc, "div", "ms-mp-input-box");
+
+        // Active Skill Pill inside the composer (like Claude / Cursor / ChatGPT skill chips)
+        if (activeSkill) {
+          const sRow = createHtmlEl(doc, "div", "ms-mp-skill-row");
+          const sPill = createHtmlEl(doc, "div", "ms-mp-skill-pill");
+          sPill.dataset.msActiveSkill = activeSkill.id || activeSkill.label;
+          sPill.title = activeSkill.desc || activeSkill.label;
+          const sIco = createHtmlEl(doc, "span", "ms-mp-skill-ico");
+          sIco.appendChild(createSvgIcon(doc, activeSkill.paths && activeSkill.paths.length
+            ? activeSkill.paths
+            : [{ d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" }], 13, { strokeWidth: 2 }));
+          sPill.appendChild(sIco);
+          sPill.appendChild(createHtmlEl(doc, "span", "ms-mp-skill-name", activeSkill.label));
+          const sRm = createHtmlEl(doc, "button", "ms-mp-skill-x", "×");
+          sRm.type = "button";
+          sRm.title = "移除当前快捷指令（输入框为空时按 Backspace 也可移除）";
+          sRm.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            if (state.modeSkills) state.modeSkills[activeMode] = null;
+            render();
+            focusStudioTextarea();
+          });
+          sPill.appendChild(sRm);
+          sRow.appendChild(sPill);
+          sRow.appendChild(createHtmlEl(
+            doc,
+            "span",
+            "ms-mp-skill-hint ms-mp-narrow-hide",
+            activeMode === "general" ? "输入或粘贴文本后按 Enter 发送" : "可补充具体要求，或直接 Enter 执行"
+          ));
+          box.appendChild(sRow);
+        }
+
         const ta = createHtmlEl(doc, "textarea", "ms-mp-textarea");
         const phMap = {
-          single: "就这篇论文提问（无需打开 PDF），Enter 发送，Ctrl+V 贴图…",
-          multi: "向这批文献综合提问，Enter 发送，Ctrl+V 贴图…",
+          single: "就这篇论文提问（无需打开 PDF），Enter 发送，Shift+Enter 换行…",
+          multi: "向这批文献综合提问，Enter 发送，Shift+Enter 换行…",
           radar: "快速检索、聚类或挑选最相关论文，Enter 发送…",
           general: "输入问题、润色或互译文本，Ctrl+V 可直接粘贴截图…",
         };
-        ta.placeholder = phMap[activeMode] || phMap.multi;
+        ta.placeholder = activeSkill
+          ? (activeMode === "general"
+            ? `已启用「${activeSkill.label}」，请在此输入或粘贴要处理的内容…（Enter 发送）`
+            : `已启用「${activeSkill.label}」，可补充侧重点或要求，或直接按 Enter 执行…`)
+          : (phMap[activeMode] || phMap.multi);
         ta.dataset.msDraftMode = activeMode;
         ta.value = draftVal;
         ta.disabled = streamingNow;
 
-        // Ctrl+V screenshot paste right inside workspace composer!
+        const syncTextareaHeight = () => {
+          if (!ta || !ta.isConnected) return;
+          const hostH = Number(hostWin.innerHeight) || 800;
+          const studioH = state.viewMode === "float" ? (state.floatRect.height || 580) : hostH;
+          const maxH = Math.max(120, Math.min(240, Math.round(studioH * 0.34)));
+          const minH = 52;
+          ta.style.maxHeight = `${maxH}px`;
+          ta.style.height = "auto";
+          const needed = Math.max(minH, ta.scrollHeight || minH);
+          const clamped = Math.min(maxH, needed);
+          ta.style.height = `${clamped}px`;
+          ta.style.overflowY = needed > maxH ? "auto" : "hidden";
+        };
+
+        // Ctrl+V screenshot paste + text paste auto-grow right inside workspace composer!
         ta.addEventListener("paste", async (ev) => {
           const cd = ev && ev.clipboardData;
-          if (!cd || !cd.items) return;
-          for (const it of [...cd.items]) {
-            if (it && it.kind === "file" && String(it.type || "").startsWith("image/")) {
-              const blob = it.getAsFile();
-              if (blob) {
-                ev.preventDefault();
-                try {
-                  state.attachedImage = await this._encodeImageBlobToAttachment(blob, { hostWin, source: "paste", label: "剪贴板截图" });
-                  setModeError(activeMode, "");
-                } catch (err) {
-                  setModeError(activeMode, (err && err.message) || "粘贴图片失败");
+          if (cd && cd.items) {
+            for (const it of [...cd.items]) {
+              if (it && it.kind === "file" && String(it.type || "").startsWith("image/")) {
+                const blob = it.getAsFile();
+                if (blob) {
+                  ev.preventDefault();
+                  try {
+                    state.attachedImage = await this._encodeImageBlobToAttachment(blob, { hostWin, source: "paste", label: "剪贴板截图" });
+                    setModeError(activeMode, "");
+                  } catch (err) {
+                    setModeError(activeMode, (err && err.message) || "粘贴图片失败");
+                  }
+                  render();
+                  return;
                 }
-                render();
-                return;
               }
             }
           }
+          const stFn = getWinGlobal("setTimeout", hostWin);
+          if (stFn) stFn(() => { syncTextareaHeight(); syncSend(); }, 0);
         });
 
         const cBar = createHtmlEl(doc, "div", "ms-mp-composer-bar");
@@ -11284,25 +11465,28 @@
         }
         cLeft.appendChild(attWrap);
 
-        // '✨' Quick Presets Popover Menu (keeps quick prompts 1 click away after conversation starts!)
+        // '✨' Quick Presets Popover Menu -> attaches as Skill Pill into composer (never auto-sends!)
         if (activePresets.length > 0) {
           const prWrap = createHtmlEl(doc, "div", "ms-mp-menu-wrap");
-          const prBtn = createHtmlEl(
-            doc,
-            "button",
-            state.openMenu === "presets" ? "ms-mp-cbtn ms-mp-menu-trigger is-open" : "ms-mp-cbtn ms-mp-menu-trigger"
-          );
+          const prBtnCls = [
+            "ms-mp-cbtn",
+            "ms-mp-menu-trigger",
+            state.openMenu === "presets" ? "is-open" : "",
+            activeSkill ? "has-active" : "",
+          ].filter(Boolean).join(" ");
+          const prBtn = createHtmlEl(doc, "button", prBtnCls);
           prBtn.type = "button";
           prBtn.dataset.msAct = "preset-menu";
           const presetReady = !streamingNow && !state.loadingContext && !state.singleLoading && !state.radarLoading
             && !(activeMode === "multi" && !state.papers.length)
             && !(activeMode === "single" && !state.singleItem);
           prBtn.disabled = !presetReady;
-          prBtn.title = "快捷指令";
+          prBtn.title = activeSkill ? `快捷指令（已启用：${activeSkill.label}）` : "选择快捷指令（挂载到输入框后按需补充内容再发送）";
           prBtn.appendChild(createSvgIcon(doc, [
             { d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" },
             { d: "M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" },
           ], 15));
+          if (activeSkill) prBtn.appendChild(createHtmlEl(doc, "span", "ms-mp-cbtn-dot"));
           prBtn.addEventListener("click", (ev) => {
             ev.stopPropagation();
             state.historyOpen = false;
@@ -11314,10 +11498,11 @@
           if (state.openMenu === "presets") {
             const pop = createHtmlEl(doc, "div", "ms-mp-popover is-up");
             pop.dataset.msMenu = "presets";
-            pop.appendChild(createHtmlEl(doc, "div", "ms-mp-menu-hdr", "快捷指令"));
+            pop.appendChild(createHtmlEl(doc, "div", "ms-mp-menu-hdr", "快捷指令（点击加入输入框）"));
             activePresets.forEach((pr, idx) => {
               const pv = presetVisuals[idx % presetVisuals.length];
-              const pItem = createHtmlEl(doc, "button", "ms-mp-menu-item");
+              const isSel = Boolean(activeSkill && activeSkill.id === (pr.id || pr.label));
+              const pItem = createHtmlEl(doc, "button", isSel ? "ms-mp-menu-item is-selected" : "ms-mp-menu-item");
               pItem.type = "button";
               pItem.dataset.msPresetId = pr.id || String(idx);
               const ico = createHtmlEl(doc, "span", "ms-mp-menu-ico");
@@ -11327,14 +11512,10 @@
               if (pr.desc) cp.appendChild(createHtmlEl(doc, "span", "", pr.desc));
               pItem.appendChild(ico);
               pItem.appendChild(cp);
+              if (isSel) pItem.appendChild(createHtmlEl(doc, "span", "ms-mp-menu-tail", "✓"));
               pItem.addEventListener("click", (ev) => {
                 ev.stopPropagation();
-                state.openMenu = "";
-                if (pr.autoEnableAnns) {
-                  state.includeAnnotations = true;
-                  state.includeNotes = true;
-                }
-                void sendUnifiedQuestion(pr.prompt, { displayQuestion: pr.label });
+                applySkillToComposer(pr, pv);
               });
               pop.appendChild(pItem);
             });
@@ -11351,7 +11532,9 @@
           : [{ d: "M12 19V5M5 12l7-7 7 7" }], 14, { strokeWidth: 2.2 }));
 
         const syncSend = () => {
-          const canSendPayload = Boolean(ta.value.trim() || state.attachedImage || state.clipboardText);
+          const hasUserPayload = Boolean(ta.value.trim() || state.attachedImage || state.clipboardText);
+          const canRunSkillAlone = Boolean(activeSkill && activeMode !== "general");
+          const canSendPayload = hasUserPayload || canRunSkillAlone;
           const ready = (activeMode === "general")
             || (activeMode === "single" && Boolean(state.singleItem) && !state.singleLoading)
             || (activeMode === "multi" && state.papers.length > 0 && !state.loadingContext)
@@ -11370,17 +11553,49 @@
             }
             return;
           }
-          let q = ta.value.trim();
-          if (!q) {
-            if (state.attachedImage) q = "请仔细查看我附上的这张图片/截图，解读其中的图表、数值或公式并提炼核心结论。";
-            else if (state.clipboardText) q = "请结合我附带的剪贴板文本进行分析、润色或总结要点。";
-            else return;
+          const rawUserText = ta.value.trim();
+          const skill = state.modeSkills ? state.modeSkills[activeMode] : null;
+          let finalPrompt = "";
+          let displayQ = rawUserText;
+          let usedSkillLabel = "";
+
+          if (skill) {
+            if (activeMode === "general" && !rawUserText && !state.attachedImage && !state.clipboardText) {
+              focusStudioTextarea();
+              return;
+            }
+            usedSkillLabel = skill.label;
+            finalPrompt = rawUserText
+              ? `${skill.prompt}\n\n---\n用户提供的内容 / 补充要求：\n${rawUserText}`
+              : skill.prompt;
+            state.modeSkills[activeMode] = null;
+          } else {
+            finalPrompt = rawUserText;
+            if (!finalPrompt) {
+              if (state.attachedImage) finalPrompt = "请仔细查看我附上的这张图片/截图，解读其中的图表、数值或公式并提炼核心结论。";
+              else if (state.clipboardText) finalPrompt = "请结合我附带的剪贴板文本进行分析、润色或总结要点。";
+              else return;
+            }
+            displayQ = finalPrompt;
           }
+
           ta.value = "";
-          void sendUnifiedQuestion(q);
+          if (state.modeDrafts) state.modeDrafts[activeMode] = "";
+          syncTextareaHeight();
+          void sendUnifiedQuestion(finalPrompt, { displayQuestion: displayQ, skillLabel: usedSkillLabel });
         };
-        ta.addEventListener("input", syncSend);
+        ta.addEventListener("input", () => {
+          syncTextareaHeight();
+          syncSend();
+        });
         ta.addEventListener("keydown", (ev) => {
+          if (ev.key === "Backspace" && !ta.value && state.modeSkills && state.modeSkills[activeMode]) {
+            ev.preventDefault();
+            state.modeSkills[activeMode] = null;
+            render();
+            focusStudioTextarea();
+            return;
+          }
           if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
             ev.preventDefault();
             fireSend();
@@ -11394,6 +11609,7 @@
         box.appendChild(cBar);
         dock.appendChild(box);
         root.appendChild(dock);
+        syncTextareaHeight();
 
         // 5. Full 8-direction desktop window resize handles (all 4 edges + all 4 corners!)
         for (const dir of ["n", "s", "w", "e", "nw", "ne", "sw", "se"]) {
@@ -11751,9 +11967,11 @@
       const inputEl = createHtmlEl(doc, "textarea", "ms-cp-input");
       inputEl.placeholder = "提问或直接 Ctrl+V 粘贴截图…（Enter 发送，Shift+Enter 换行）";
       const autoResizeInput = () => {
-        inputEl.style.height = "40px";
-        const nextH = Math.min(120, Math.max(40, inputEl.scrollHeight));
-        inputEl.style.height = `${nextH}px`;
+        inputEl.style.height = "auto";
+        const needed = Math.max(48, inputEl.scrollHeight || 48);
+        const clamped = Math.min(200, needed);
+        inputEl.style.height = `${clamped}px`;
+        inputEl.style.overflowY = needed > 200 ? "auto" : "hidden";
       };
       inputEl.addEventListener("input", () => {
         autoResizeInput();
