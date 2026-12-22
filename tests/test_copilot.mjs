@@ -945,3 +945,31 @@ test("v0.5.0 cross-paper citations [文献N P#], review Note HTML (with zotero:/
   assert.equal(afterDel.multiSessions?.["ms-1"], undefined);
   assert.ok(afterDel.papers["1:A1"]);
 });
+
+
+test("v0.5.1 filterLibraryItemsForPicker filters multi-keyword queries across title/author/year/venue/tags and prioritizes selected + outlined papers", () => {
+  const pool = [
+    { canonicalKey: "1:A1", title: "Hybrid Jaya and Tabu Search for DFJSP", authors: "Fan, Li", year: "2021", venue: "Applied Soft Computing", tags: ["scheduling"], hasPdf: true, hasOutline: true },
+    { canonicalKey: "1:B2", title: "Deep Reinforcement Learning for Dynamic FJSP", authors: "Luo, Wang", year: "2022", venue: "IEEE TII", tags: ["drl"], hasPdf: true, hasOutline: false },
+    { canonicalKey: "1:C3", title: "Quantitative Ultrasound Imaging of Cartilage", authors: "Ruland", year: "2022", venue: "Acta Materialia", tags: ["ultrasound"], hasPdf: true, hasOutline: false },
+  ];
+
+  // Multi-keyword AND match (author + year)
+  const q1 = copilot.filterLibraryItemsForPicker(pool, { query: "luo 2022" });
+  assert.equal(q1.length, 1);
+  assert.equal(q1[0].canonicalKey, "1:B2");
+
+  // Tag match
+  const q2 = copilot.filterLibraryItemsForPicker(pool, { query: "ultrasound" });
+  assert.equal(q2.length, 1);
+  assert.equal(q2[0].canonicalKey, "1:C3");
+
+  // SelectedOnly filter
+  const sel = copilot.filterLibraryItemsForPicker(pool, { selectedKeys: new Set(["1:A1", "1:C3"]), selectedOnly: true });
+  assert.equal(sel.length, 2);
+  assert.equal(sel[0].canonicalKey, "1:A1"); // hasOutline + selected ranks first
+
+  // Limit cap
+  const capped = copilot.filterLibraryItemsForPicker(pool, { limit: 2 });
+  assert.equal(capped.length, 2);
+});

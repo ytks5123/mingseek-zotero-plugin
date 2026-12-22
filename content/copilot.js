@@ -3130,6 +3130,47 @@ ${parts.join("\n")}
     return out.join("\n").trim();
   }
 
+
+  function filterLibraryItemsForPicker(candidates, { query = "", selectedKeys = null, selectedOnly = false, limit = 80 } = {}) {
+    const list = Array.isArray(candidates) ? candidates : [];
+    const selSet = selectedKeys instanceof Set ? selectedKeys : new Set(Array.isArray(selectedKeys) ? selectedKeys : []);
+    const terms = String(query || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const maxN = Math.max(1, Number(limit) || 80);
+
+    const scored = [];
+    for (const item of list) {
+      if (!item || typeof item !== "object") continue;
+      const isSel = selSet.has(item.canonicalKey);
+      if (selectedOnly && !isSel) continue;
+      const titleL = String(item.title || "").toLowerCase();
+      const authorsL = String(item.authors || item.shortLabel || "").toLowerCase();
+      const yearL = String(item.year || "").toLowerCase();
+      const venueL = String(item.venue || "").toLowerCase();
+      const tagsL = Array.isArray(item.tags) ? item.tags.join(" ").toLowerCase() : "";
+      const hay = `${titleL} ${authorsL} ${yearL} ${venueL} ${tagsL}`;
+
+      if (terms.length && !terms.every((t) => hay.includes(t))) continue;
+
+      let score = 0;
+      if (isSel) score += 20;
+      if (item.hasOutline) score += 6;
+      if (item.hasPdf) score += 3;
+      if (terms.length) {
+        for (const t of terms) {
+          if (titleL.includes(t)) score += 10;
+          else if (authorsL.includes(t)) score += 6;
+          else if (yearL.includes(t) || venueL.includes(t)) score += 4;
+          else score += 2;
+        }
+      }
+      const yearNum = parseInt(String(item.year || "").slice(0, 4), 10) || 0;
+      scored.push({ item, score, yearNum });
+    }
+
+    scored.sort((a, b) => (b.score - a.score) || (b.yearNum - a.yearNum) || String(a.item.title || "").localeCompare(String(b.item.title || "")));
+    return scored.slice(0, maxN).map((x) => x.item);
+  }
+
   const exportsObj = {
     COMPLETED_JOB_RETENTION_MS,
     COMPLETED_JOB_PRUNE_MS,
@@ -3215,6 +3256,7 @@ ${parts.join("\n")}
     buildMultiPaperContext,
     buildMultiPaperReviewNoteHtml,
     buildMultiPaperPlainMarkdown,
+    filterLibraryItemsForPicker,
   };
 
   if (typeof module !== "undefined" && module.exports) {

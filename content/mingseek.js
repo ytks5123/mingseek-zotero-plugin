@@ -14,7 +14,7 @@
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.4.1-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.5.0-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.5.1-mp-v1";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -130,64 +130,72 @@
     style.dataset.cssVersion = MULTI_STUDIO_CSS_VERSION;
     style.textContent = `
       #${MULTI_STUDIO_BACKDROP_ID} {
-        position: fixed;
-        inset: 0;
-        background: rgba(15, 23, 42, 0.34);
-        backdrop-filter: blur(2px);
+        position: fixed !important;
+        inset: 0 !important;
+        background: rgba(15, 23, 42, 0.42);
+        backdrop-filter: blur(3px);
         z-index: 99980;
         display: none;
       }
-      #${MULTI_STUDIO_BACKDROP_ID}.is-open {
-        display: block;
-      }
-      #${MULTI_STUDIO_BACKDROP_ID}.is-docked {
-        display: none !important;
-      }
+      #${MULTI_STUDIO_BACKDROP_ID}.is-open { display: block; }
+      #${MULTI_STUDIO_BACKDROP_ID}.is-docked { display: none !important; }
 
       #${MULTI_STUDIO_ROOT_ID} {
-        position: fixed;
+        position: fixed !important;
         top: 50%;
         left: 50%;
         transform: translate(-50%, -50%);
-        width: min(920px, 88vw);
+        width: min(940px, 88vw);
         height: min(86vh, 840px);
-        background: var(--material-background, #ffffff);
+        background: var(--material-sidepane, #f8fafc);
         color: var(--fill-primary, #1f2328);
-        border: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.12));
-        border-radius: 14px;
-        box-shadow: 0 22px 60px rgba(15, 23, 42, 0.24), 0 0 0 1px rgba(15, 23, 42, 0.05);
+        border: 1px solid rgba(15, 23, 42, 0.12);
+        border-radius: 16px;
+        box-shadow: 0 24px 64px rgba(15, 23, 42, 0.26), 0 0 0 1px rgba(255, 255, 255, 0.4) inset;
         z-index: 99981;
         display: none;
         flex-direction: column;
         overflow: hidden;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
         font-size: 13.5px;
+        line-height: 1.5;
       }
-      #${MULTI_STUDIO_ROOT_ID}.is-open {
-        display: flex;
-      }
+      #${MULTI_STUDIO_ROOT_ID}.is-open { display: flex; }
       #${MULTI_STUDIO_ROOT_ID}.is-docked {
         top: 44px;
         left: auto;
         right: 14px;
         bottom: 14px;
         transform: none;
-        width: min(468px, 44vw);
+        width: min(472px, 44vw);
         height: auto;
-        box-shadow: 0 12px 36px rgba(15, 23, 42, 0.20), 0 0 0 1px rgba(15, 23, 42, 0.10);
+        border-radius: 14px;
+        box-shadow: 0 14px 40px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.10);
       }
       #${MULTI_STUDIO_ROOT_ID} * {
         box-sizing: border-box;
       }
+      /* Shield all buttons & inputs inside Studio from Zotero XUL global chrome rules */
+      #${MULTI_STUDIO_ROOT_ID} button {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        font-family: inherit !important;
+        box-shadow: none;
+      }
 
+      /* Header */
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        padding: 11px 16px;
-        border-bottom: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.08));
-        background: var(--material-sidepane, #f8fafc);
+        padding: 12px 18px;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+        background: var(--material-background, #ffffff);
         flex: 0 0 auto;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-hdr-left {
@@ -197,17 +205,18 @@
         min-width: 0;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-title {
-        font-size: 14.5px;
+        font-size: 15px;
         font-weight: 700;
-        color: var(--fill-primary, #111827);
+        letter-spacing: -0.01em;
+        color: var(--fill-primary, #0f172a);
         white-space: nowrap;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-count {
         font-size: 11.5px;
         font-weight: 600;
-        padding: 2px 8px;
+        padding: 2px 9px;
         border-radius: 999px;
-        background: rgba(37, 99, 235, 0.12);
+        background: rgba(37, 99, 235, 0.10);
         color: var(--accent-blue, #2563eb);
         white-space: nowrap;
       }
@@ -219,69 +228,77 @@
         justify-content: flex-end;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-hbtn {
-        appearance: none;
-        -moz-appearance: none;
-        border: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.12));
-        background: var(--material-background, #ffffff);
-        color: var(--fill-primary, #374151);
-        border-radius: 7px;
-        padding: 4px 9px;
-        font-size: 12px;
-        font-weight: 500;
+        height: 30px !important;
+        border: 1px solid rgba(15, 23, 42, 0.10) !important;
+        background: var(--material-background, #ffffff) !important;
+        color: var(--fill-primary, #334155) !important;
+        border-radius: 8px !important;
+        padding: 0 10px !important;
+        font-size: 12px !important;
+        font-weight: 500 !important;
         cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px;
         white-space: nowrap;
         transition: background 0.12s, border-color 0.12s, color 0.12s;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-hbtn:hover:not(:disabled) {
-        background: rgba(37, 99, 235, 0.08);
-        border-color: rgba(37, 99, 235, 0.35);
-        color: var(--accent-blue, #1d4ed8);
+        background: rgba(37, 99, 235, 0.06) !important;
+        border-color: rgba(37, 99, 235, 0.32) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-hbtn.is-ghost {
+        border-color: transparent !important;
+        background: transparent !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-hbtn.is-ghost:hover:not(:disabled) {
+        background: rgba(15, 23, 42, 0.06) !important;
+        color: var(--fill-primary, #0f172a) !important;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-hbtn.is-primary {
-        border-color: transparent;
-        background: var(--accent-blue, #2563eb);
-        color: #ffffff;
+        border-color: transparent !important;
+        background: var(--accent-blue, #2563eb) !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+        box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25);
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-hbtn.is-primary:hover:not(:disabled) {
-        filter: brightness(0.95);
-        color: #ffffff;
+        filter: brightness(0.94);
+        color: #ffffff !important;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-hbtn:disabled {
-        opacity: 0.45;
+        opacity: 0.42;
         cursor: default;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-close {
-        appearance: none;
-        -moz-appearance: none;
-        border: none;
-        background: transparent;
-        color: var(--fill-secondary, #6b7280);
-        width: 28px;
-        height: 28px;
-        border-radius: 7px;
-        font-size: 16px;
+        border: none !important;
+        background: transparent !important;
+        color: var(--fill-secondary, #64748b) !important;
+        width: 30px !important;
+        height: 30px !important;
+        padding: 0 !important;
+        border-radius: 8px !important;
+        font-size: 16px !important;
         cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-close:hover {
-        background: rgba(220, 38, 38, 0.10);
-        color: #dc2626;
+        background: rgba(220, 38, 38, 0.10) !important;
+        color: #dc2626 !important;
       }
 
       /* History dropdown strip */
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-hist-panel {
-        padding: 8px 16px;
-        background: var(--material-sidepane, #f8fafc);
-        border-bottom: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.08));
+        padding: 10px 18px;
+        background: var(--material-sidepane, #f1f5f9);
+        border-bottom: 1px solid rgba(15, 23, 42, 0.08);
         display: flex;
         flex-direction: column;
         gap: 6px;
-        max-height: 200px;
+        max-height: 210px;
         overflow-y: auto;
         flex: 0 0 auto;
       }
@@ -290,210 +307,427 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 5px 8px;
-        border-radius: 7px;
+        padding: 6px 10px;
+        border-radius: 8px;
         background: var(--material-background, #ffffff);
-        border: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.08));
+        border: 1px solid rgba(15, 23, 42, 0.07);
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-hist-load {
-        appearance: none;
-        -moz-appearance: none;
-        border: none;
-        background: transparent;
-        color: var(--fill-primary, #1f2328);
+        border: none !important;
+        background: transparent !important;
+        color: var(--fill-primary, #1f2328) !important;
         text-align: left;
         flex: 1 1 auto;
         min-width: 0;
+        height: auto !important;
+        padding: 2px 0 !important;
         cursor: pointer;
-        font-size: 12px;
-        display: flex;
+        font-size: 12.5px !important;
+        display: flex !important;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-hist-load:hover {
-        color: var(--accent-blue, #2563eb);
+        color: var(--accent-blue, #2563eb) !important;
       }
 
-      /* Papers chip bar */
+      /* Papers strip */
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-papers-bar {
-        padding: 8px 16px;
-        border-bottom: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.08));
+        padding: 10px 18px 9px;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.07);
         background: var(--material-background, #ffffff);
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 7px;
         flex: 0 0 auto;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-chips {
         display: flex;
         flex-wrap: wrap;
-        gap: 6px;
+        gap: 7px;
         align-items: center;
-        max-height: 82px;
+        max-height: 86px;
         overflow-y: auto;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-chip {
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        padding: 3px 6px 3px 4px;
-        border-radius: 7px;
-        background: var(--material-sidepane, #f3f4f6);
-        border: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.09));
+        height: 28px;
+        padding: 0 7px 0 4px;
+        border-radius: 8px;
+        background: var(--material-sidepane, #f1f5f9);
+        border: 1px solid rgba(15, 23, 42, 0.08);
         font-size: 12px;
-        max-width: 240px;
+        max-width: 245px;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-idx {
         font-size: 10.5px;
         font-weight: 700;
-        padding: 1px 5px;
-        border-radius: 4px;
-        background: rgba(37, 99, 235, 0.14);
+        padding: 2px 6px;
+        border-radius: 5px;
+        background: rgba(37, 99, 235, 0.13);
         color: var(--accent-blue, #1d4ed8);
         flex: 0 0 auto;
+        line-height: 1.1;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-chip-lbl {
-        appearance: none;
-        -moz-appearance: none;
-        border: none;
-        background: transparent;
-        color: var(--fill-primary, #1f2328);
-        font-size: 12px;
+        border: none !important;
+        background: transparent !important;
+        color: var(--fill-primary, #1e293b) !important;
+        font-size: 12px !important;
+        font-weight: 500 !important;
+        height: auto !important;
+        padding: 0 !important;
         cursor: pointer;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        padding: 0;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-chip-lbl:hover {
-        color: var(--accent-blue, #2563eb);
+        color: var(--accent-blue, #2563eb) !important;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-src-tag {
         font-size: 10px;
-        color: var(--fill-secondary, #6b7280);
-        background: rgba(128, 128, 128, 0.10);
-        padding: 0 4px;
-        border-radius: 3px;
+        color: var(--fill-secondary, #64748b);
+        background: rgba(15, 23, 42, 0.06);
+        padding: 1px 5px;
+        border-radius: 4px;
         flex: 0 0 auto;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-chip-x {
-        appearance: none;
-        -moz-appearance: none;
-        border: none;
-        background: transparent;
-        color: var(--fill-secondary, #9ca3af);
+        border: none !important;
+        background: transparent !important;
+        color: var(--fill-secondary, #94a3b8) !important;
         cursor: pointer;
-        font-size: 13px;
-        line-height: 1;
-        padding: 0 2px;
+        font-size: 14px !important;
+        line-height: 1 !important;
+        height: 18px !important;
+        width: 18px !important;
+        padding: 0 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        border-radius: 4px !important;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-chip-x:hover {
-        color: #dc2626;
+        background: rgba(220, 38, 38, 0.10) !important;
+        color: #dc2626 !important;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-add-btn {
-        appearance: none;
-        -moz-appearance: none;
-        border: 1px dashed rgba(37, 99, 235, 0.45);
-        background: rgba(37, 99, 235, 0.04);
-        color: var(--accent-blue, #2563eb);
-        border-radius: 7px;
-        padding: 3px 9px;
-        font-size: 11.5px;
-        font-weight: 500;
+        height: 28px !important;
+        border: 1px dashed rgba(37, 99, 235, 0.50) !important;
+        background: rgba(37, 99, 235, 0.06) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
+        border-radius: 8px !important;
+        padding: 0 11px !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
         cursor: pointer;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 4px;
+        transition: background 0.12s, border-color 0.12s;
       }
-      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-add-btn:hover {
-        background: rgba(37, 99, 235, 0.11);
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-add-btn:hover:not(:disabled) {
+        background: rgba(37, 99, 235, 0.13) !important;
+        border-color: rgba(37, 99, 235, 0.75) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-add-btn.is-active {
+        background: var(--accent-blue, #2563eb) !important;
+        border-style: solid !important;
+        border-color: var(--accent-blue, #2563eb) !important;
+        color: #ffffff !important;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ctx-meta {
         font-size: 11.5px;
-        color: var(--fill-secondary, #6b7280);
+        color: var(--fill-secondary, #64748b);
         display: flex;
         align-items: center;
         justify-content: space-between;
+      }
+
+      /* Built-in In-Modal Library Paper Picker */
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker {
+        flex: 1 1 0;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        background: var(--material-sidepane, #f8fafc);
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 18px;
+        background: var(--material-background, #ffffff);
+        border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+        flex-wrap: wrap;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker-search-wrap {
+        flex: 1 1 240px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        height: 34px;
+        padding: 0 11px;
+        border-radius: 9px;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        background: var(--material-sidepane, #f8fafc);
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker-search-wrap:focus-within {
+        border-color: var(--accent-blue, #2563eb);
+        background: var(--material-background, #ffffff);
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+      }
+      #${MULTI_STUDIO_ROOT_ID} input.ms-mp-picker-input {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        border: none !important;
+        outline: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        color: var(--fill-primary, #0f172a) !important;
+        font-size: 13px !important;
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 28px !important;
+        padding: 0 !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-scope-seg {
+        display: inline-flex;
+        padding: 3px;
+        border-radius: 9px;
+        background: rgba(15, 23, 42, 0.06);
+        gap: 2px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-scope-btn {
+        height: 28px !important;
+        border: none !important;
+        background: transparent !important;
+        color: var(--fill-secondary, #475569) !important;
+        border-radius: 7px !important;
+        padding: 0 11px !important;
+        font-size: 12px !important;
+        font-weight: 500 !important;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-scope-btn.is-active {
+        background: var(--material-background, #ffffff) !important;
+        color: var(--fill-primary, #0f172a) !important;
+        font-weight: 600 !important;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.10);
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker-list {
+        flex: 1 1 0;
+        overflow-y: auto;
+        padding: 12px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 11px;
+        padding: 10px 13px;
+        border-radius: 10px;
+        background: var(--material-background, #ffffff);
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        cursor: pointer;
+        transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker-row:hover {
+        border-color: rgba(37, 99, 235, 0.35);
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker-row.is-selected {
+        border-color: rgba(37, 99, 235, 0.55);
+        background: rgba(37, 99, 235, 0.04);
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-chkbox {
+        width: 18px;
+        height: 18px;
+        margin-top: 2px;
+        border-radius: 5px;
+        border: 1.5px solid rgba(15, 23, 42, 0.25);
+        background: var(--material-background, #ffffff);
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 700;
+        flex: 0 0 18px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker-row.is-selected .ms-mp-chkbox {
+        border-color: var(--accent-blue, #2563eb);
+        background: var(--accent-blue, #2563eb);
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker-info {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--fill-primary, #0f172a);
+        line-height: 1.4;
+        word-break: break-word;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker-meta {
+        font-size: 11.5px;
+        color: var(--fill-secondary, #64748b);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker-tags {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex: 0 0 auto;
+        margin-top: 2px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-badge-ol {
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 2px 6px;
+        border-radius: 5px;
+        background: rgba(37, 99, 235, 0.11);
+        color: #1d4ed8;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-badge-pdf {
+        font-size: 10.5px;
+        padding: 2px 6px;
+        border-radius: 5px;
+        background: rgba(16, 185, 129, 0.12);
+        color: #047857;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-picker-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 11px 18px;
+        background: var(--material-background, #ffffff);
+        border-top: 1px solid rgba(15, 23, 42, 0.08);
       }
 
       /* Messages canvas */
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-messages {
         flex: 1 1 0;
         overflow-y: auto;
-        padding: 16px 20px;
+        padding: 20px 24px;
         display: flex;
         flex-direction: column;
         gap: 16px;
-        background: var(--material-background, #ffffff);
+        background: var(--material-sidepane, #f8fafc);
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-welcome {
         margin: auto;
-        max-width: 680px;
+        max-width: 720px;
         width: 100%;
         display: flex;
         flex-direction: column;
         align-items: center;
         text-align: center;
-        gap: 12px;
-        padding: 16px 8px;
+        gap: 10px;
+        padding: 18px 8px;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-welcome h3 {
-        margin: 0;
-        font-size: 17px;
+        margin: 2px 0 0;
+        font-size: 18px;
         font-weight: 700;
-        color: var(--fill-primary, #111827);
+        letter-spacing: -0.015em;
+        color: var(--fill-primary, #0f172a);
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-welcome p {
         margin: 0;
+        max-width: 540px;
         font-size: 13px;
-        color: var(--fill-secondary, #6b7280);
-        line-height: 1.55;
+        color: var(--fill-secondary, #64748b);
+        line-height: 1.6;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
+        gap: 12px;
         width: 100%;
-        margin-top: 6px;
+        margin-top: 14px;
       }
       #${MULTI_STUDIO_ROOT_ID}.is-docked .ms-mp-preset-grid {
         grid-template-columns: 1fr;
       }
-      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-preset-card {
-        appearance: none;
-        -moz-appearance: none;
+      /* Use div[role=button] so Zotero XUL global button height rules can NEVER squish multi-line cards */
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-card {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
         text-align: left;
-        padding: 11px 13px;
-        border-radius: 10px;
-        border: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.10));
-        background: var(--material-sidepane, #f8fafc);
-        color: var(--fill-primary, #1f2328);
+        padding: 14px 16px;
+        min-height: 82px;
+        border-radius: 12px;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        background: var(--material-background, #ffffff);
+        color: var(--fill-primary, #1e293b);
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
         cursor: pointer;
+        user-select: none;
+        transition: border-color 0.15s, box-shadow 0.15s, transform 0.14s, background 0.15s;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-card:hover:not(.is-disabled) {
+        border-color: rgba(37, 99, 235, 0.42);
+        box-shadow: 0 6px 18px rgba(37, 99, 235, 0.10);
+        transform: translateY(-1px);
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-card.is-disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-ico {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        flex: 0 0 34px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-ico.is-blue { background: rgba(37, 99, 235, 0.11); color: #2563eb; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-ico.is-indigo { background: rgba(99, 102, 241, 0.12); color: #4f46e5; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-ico.is-teal { background: rgba(13, 148, 136, 0.11); color: #0f766e; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-ico.is-amber { background: rgba(217, 119, 6, 0.12); color: #b45309; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-copy {
         display: flex;
         flex-direction: column;
         gap: 4px;
-        transition: border-color 0.14s, background 0.14s, transform 0.12s;
+        min-width: 0;
+        flex: 1 1 auto;
       }
-      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-preset-card:hover:not(:disabled) {
-        border-color: rgba(37, 99, 235, 0.45);
-        background: rgba(37, 99, 235, 0.05);
-        transform: translateY(-1px);
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-copy strong {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: var(--fill-primary, #0f172a);
+        line-height: 1.35;
       }
-      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-preset-card strong {
-        font-size: 13px;
-        color: var(--fill-primary, #111827);
-      }
-      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-preset-card span {
-        font-size: 11.5px;
-        line-height: 1.45;
-        color: var(--fill-secondary, #6b7280);
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-copy span {
+        font-size: 12px;
+        line-height: 1.48;
+        color: var(--fill-secondary, #64748b);
+        white-space: normal;
       }
 
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-user-msg {
         align-self: flex-end;
-        max-width: 80%;
-        padding: 9px 13px;
-        border-radius: 12px 12px 4px 12px;
-        background: rgba(37, 99, 235, 0.10);
-        color: var(--fill-primary, #111827);
+        max-width: 78%;
+        padding: 10px 14px;
+        border-radius: 14px 14px 4px 14px;
+        background: rgba(37, 99, 235, 0.11);
+        color: var(--fill-primary, #0f172a);
         line-height: 1.55;
         font-size: 13.5px;
         white-space: pre-wrap;
@@ -502,116 +736,115 @@
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-msg {
         display: flex;
         flex-direction: column;
-        gap: 7px;
+        gap: 8px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: var(--material-background, #ffffff);
+        border: 1px solid rgba(15, 23, 42, 0.07);
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-head {
         display: flex;
         align-items: center;
         gap: 6px;
-        font-size: 12px;
+        font-size: 12.5px;
         font-weight: 600;
-        color: var(--fill-primary, #1f2328);
+        color: var(--fill-primary, #0f172a);
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-sub {
         font-weight: 400;
-        color: var(--fill-secondary, #6b7280);
+        color: var(--fill-secondary, #64748b);
         font-size: 11.5px;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body {
         font-size: 13.5px;
-        line-height: 1.65;
-        color: var(--fill-primary, #1f2328);
+        line-height: 1.66;
+        color: var(--fill-primary, #1e293b);
         word-break: break-word;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body h4 {
         margin: 12px 0 6px;
-        font-size: 14px;
+        font-size: 14.5px;
         font-weight: 700;
       }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body p {
-        margin: 0 0 8px;
-      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body p { margin: 0 0 8px; }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body ul,
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body ol {
         margin: 4px 0 8px;
         padding-left: 20px;
       }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body li {
-        margin-bottom: 4px;
-      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body li { margin-bottom: 4px; }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body blockquote {
         margin: 8px 0;
-        padding: 6px 12px;
+        padding: 7px 12px;
         border-left: 3px solid var(--accent-blue, #2563eb);
         background: rgba(37, 99, 235, 0.05);
-        border-radius: 0 6px 6px 0;
+        border-radius: 0 7px 7px 0;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body .ms-cp-table-wrap {
         width: 100%;
         overflow-x: auto;
         margin: 8px 0 12px;
-        border: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.12));
-        border-radius: 8px;
+        border: 1px solid rgba(15, 23, 42, 0.11);
+        border-radius: 9px;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body table.ms-cp-table {
         width: 100%;
         border-collapse: collapse;
         font-size: 12.5px;
-        line-height: 1.5;
+        line-height: 1.52;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body table.ms-cp-table th {
-        background: var(--material-sidepane, #f3f4f6);
+        background: var(--material-sidepane, #f1f5f9);
         font-weight: 600;
-        padding: 7px 10px;
-        border-bottom: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.12));
-        border-right: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.06));
+        padding: 8px 11px;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.10);
+        border-right: 1px solid rgba(15, 23, 42, 0.05);
         white-space: nowrap;
         text-align: left;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body table.ms-cp-table td {
-        padding: 7px 10px;
-        border-bottom: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.07));
-        border-right: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.05));
+        padding: 8px 11px;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+        border-right: 1px solid rgba(15, 23, 42, 0.04);
         vertical-align: top;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body table.ms-cp-table tr:nth-child(even) td {
-        background: rgba(128, 128, 128, 0.03);
+        background: rgba(15, 23, 42, 0.02);
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body .ms-cp-cite {
-        display: inline-block;
-        white-space: nowrap;
-        border: none;
-        background: rgba(37, 99, 235, 0.12);
-        color: var(--accent-blue, #1d4ed8);
-        border-radius: 5px;
-        padding: 1px 6px;
-        font-size: 11.5px;
-        font-weight: 600;
+        display: inline-block !important;
+        white-space: nowrap !important;
+        height: auto !important;
+        border: none !important;
+        background: rgba(37, 99, 235, 0.11) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
+        border-radius: 5px !important;
+        padding: 1px 6px !important;
+        font-size: 11.5px !important;
+        font-weight: 600 !important;
         cursor: pointer;
-        margin: 0 2px;
+        margin: 0 2px !important;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body .ms-cp-cite:hover {
-        background: rgba(37, 99, 235, 0.24);
+        background: rgba(37, 99, 235, 0.22) !important;
       }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body .ms-cp-math-inline math {
-        font-size: 1.04em;
-      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body .ms-cp-math-inline math { font-size: 1.04em; }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-think {
-        border: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.10));
+        border: 1px solid rgba(15, 23, 42, 0.09);
         background: var(--material-sidepane, #f8fafc);
         border-radius: 8px;
         overflow: hidden;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-think-head {
-        appearance: none;
-        -moz-appearance: none;
-        width: 100%;
-        border: none;
-        background: transparent;
-        color: var(--fill-secondary, #4b5563);
-        padding: 6px 10px;
-        font-size: 12px;
-        display: flex;
+        width: 100% !important;
+        height: auto !important;
+        border: none !important;
+        background: transparent !important;
+        color: var(--fill-secondary, #475569) !important;
+        padding: 7px 11px !important;
+        font-size: 12px !important;
+        display: flex !important;
         align-items: center;
         gap: 6px;
         cursor: pointer;
@@ -619,33 +852,27 @@
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-think-body {
         display: none;
-        padding: 0 11px 9px;
+        padding: 0 12px 10px;
         font-size: 12px;
         line-height: 1.5;
-        color: var(--fill-secondary, #6b7280);
+        color: var(--fill-secondary, #64748b);
         white-space: pre-wrap;
         max-height: 160px;
         overflow-y: auto;
       }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-think.is-open .ms-mp-think-body {
-        display: block;
-      }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-acts {
-        display: flex;
-        gap: 6px;
-      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-think.is-open .ms-mp-think-body { display: block; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-acts { display: flex; gap: 6px; }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-err {
-        padding: 8px 12px;
-        border-radius: 8px;
-        background: rgba(220, 38, 38, 0.10);
+        padding: 9px 13px;
+        border-radius: 9px;
+        background: rgba(220, 38, 38, 0.09);
         color: #b91c1c;
         font-size: 12.5px;
       }
 
-      /* Bottom composer */
+      /* Floating rounded composer */
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-dock {
-        padding: 10px 16px 12px;
-        border-top: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.08));
+        padding: 10px 20px 14px;
         background: var(--material-sidepane, #f8fafc);
         display: flex;
         flex-direction: column;
@@ -658,64 +885,75 @@
         gap: 6px;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-qchip {
-        appearance: none;
-        -moz-appearance: none;
-        border: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.12));
-        background: var(--material-background, #ffffff);
-        color: var(--fill-primary, #374151);
-        border-radius: 999px;
-        padding: 3px 10px;
-        font-size: 11.5px;
+        height: 27px !important;
+        border: 1px solid rgba(15, 23, 42, 0.10) !important;
+        background: var(--material-background, #ffffff) !important;
+        color: var(--fill-primary, #334155) !important;
+        border-radius: 999px !important;
+        padding: 0 11px !important;
+        font-size: 11.5px !important;
+        font-weight: 500 !important;
         cursor: pointer;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-qchip:hover:not(:disabled) {
-        border-color: rgba(37, 99, 235, 0.45);
-        color: var(--accent-blue, #1d4ed8);
-        background: rgba(37, 99, 235, 0.06);
+        border-color: rgba(37, 99, 235, 0.45) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
+        background: rgba(37, 99, 235, 0.06) !important;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-input-box {
         display: flex;
         align-items: flex-end;
-        gap: 8px;
-        padding: 8px 10px;
-        border-radius: 11px;
-        border: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.16));
+        gap: 10px;
+        padding: 10px 12px 10px 14px;
+        border-radius: 14px;
+        border: 1px solid rgba(15, 23, 42, 0.13);
         background: var(--material-background, #ffffff);
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+        transition: border-color 0.14s, box-shadow 0.14s;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-input-box:focus-within {
+        border-color: rgba(37, 99, 235, 0.55);
+        box-shadow: 0 2px 12px rgba(37, 99, 235, 0.10), 0 0 0 3px rgba(37, 99, 235, 0.10);
       }
       #${MULTI_STUDIO_ROOT_ID} textarea.ms-mp-textarea {
+        appearance: none !important;
+        -moz-appearance: none !important;
         flex: 1 1 auto;
-        border: none;
-        outline: none;
-        background: transparent;
-        color: var(--fill-primary, #1f2328);
-        font-family: inherit;
-        font-size: 13px;
-        line-height: 1.48;
-        resize: none;
-        min-height: 38px;
-        max-height: 110px;
+        border: none !important;
+        outline: none !important;
+        box-shadow: none !important;
+        background: transparent !important;
+        color: var(--fill-primary, #0f172a) !important;
+        font-family: inherit !important;
+        font-size: 13.5px !important;
+        line-height: 1.5 !important;
+        resize: none !important;
+        padding: 2px 0 !important;
+        min-height: 40px !important;
+        max-height: 120px !important;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-send {
-        appearance: none;
-        -moz-appearance: none;
-        width: 32px;
-        height: 32px;
-        border-radius: 999px;
-        border: none;
-        background: var(--accent-blue, #2563eb);
-        color: #ffffff;
+        width: 34px !important;
+        height: 34px !important;
+        padding: 0 !important;
+        border-radius: 999px !important;
+        border: none !important;
+        background: var(--accent-blue, #2563eb) !important;
+        color: #ffffff !important;
         cursor: pointer;
-        flex: 0 0 32px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
+        flex: 0 0 34px;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-send.is-stop {
-        background: #dc2626;
+        background: #dc2626 !important;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-send:disabled {
-        opacity: 0.40;
+        opacity: 0.38;
         cursor: default;
+        box-shadow: none;
       }
     `;
   }
@@ -7868,6 +8106,97 @@
       }
     }
 
+    async _loadLibraryCandidatesForPicker({ hostWin = null, scope = "collection" } = {}) {
+      const win = hostWin || getHostWindow();
+      const zp = (win && win.ZoteroPane) || (Zotero && typeof Zotero.getActiveZoteroPane === "function" ? Zotero.getActiveZoteroPane() : null);
+      const col = zp && typeof zp.getSelectedCollection === "function" ? zp.getSelectedCollection() : null;
+      const libID = (col && col.libraryID) || (zp && typeof zp.getSelectedLibraryID === "function" ? zp.getSelectedLibraryID() : null) || (Zotero.Libraries && Zotero.Libraries.userLibraryID) || 1;
+
+      let rawItems = [];
+      let activeScope = scope;
+      if (scope === "collection" && col && typeof col.getChildItems === "function") {
+        try {
+          rawItems = col.getChildItems() || [];
+        } catch {}
+      } else {
+        activeScope = scope === "selected" ? "selected" : "library";
+        if (Zotero.Items && typeof Zotero.Items.getAll === "function") {
+          try {
+            const res = await Promise.resolve(Zotero.Items.getAll(libID, true, false));
+            rawItems = Array.isArray(res) ? res : [];
+          } catch {
+            try {
+              const res2 = await Promise.resolve(Zotero.Items.getAll(libID));
+              rawItems = Array.isArray(res2) ? res2 : [];
+            } catch {}
+          }
+        }
+      }
+
+      await this._ensurePersistedHistoryLoaded();
+      const storedPapers = (this._historyStore && this._historyStore.papers) || {};
+      const out = [];
+      const seen = new Set();
+      for (const it of rawItems) {
+        if (!it || (typeof it.isRegularItem === "function" && !it.isRegularItem())) continue;
+        const target = this._resolveCanonicalTarget(it);
+        if (!target || seen.has(target.canonicalKey)) continue;
+        seen.add(target.canonicalKey);
+        const ci = target.canonicalItem;
+        const title = (typeof ci.getField === "function" ? ci.getField("title") : "") || "未命名文献";
+        const yearRaw = (typeof ci.getField === "function" ? ci.getField("date") : "") || "";
+        const ym = String(yearRaw).match(/\b(19|20)\d{2}\b/);
+        const year = ym ? ym[0] : "";
+        const venue = typeof ci.getField === "function"
+          ? (ci.getField("publicationTitle") || ci.getField("proceedingsTitle") || ci.getField("conferenceName") || "")
+          : "";
+        let authors = "";
+        let shortLabel = title.slice(0, 22);
+        try {
+          const creators = typeof ci.getCreators === "function" ? ci.getCreators() : [];
+          const names = creators.map((c) => [c.firstName, c.lastName].filter(Boolean).join(" ") || c.name || "").filter(Boolean);
+          authors = names.slice(0, 4).join(", ");
+          if (this._copilotModule && typeof this._copilotModule.buildShortPaperPill === "function") {
+            shortLabel = this._copilotModule.buildShortPaperPill({ title, authors: names, date: yearRaw });
+          }
+        } catch {}
+        let tags = [];
+        try {
+          const rawTags = typeof ci.getTags === "function" ? ci.getTags() : [];
+          tags = rawTags.map((t) => (typeof t === "string" ? t : (t && t.tag) || "")).filter(Boolean);
+        } catch {}
+        let hasPdf = false;
+        try {
+          const attIds = typeof ci.getAttachments === "function" ? ci.getAttachments() : [];
+          hasPdf = Array.isArray(attIds) && attIds.length > 0;
+        } catch {}
+        const memSess = this._copilotSessions.get(target.canonicalKey);
+        const hasOutline = Boolean((memSess && memSess.outline) || (storedPapers[target.canonicalKey] && storedPapers[target.canonicalKey].outline));
+
+        out.push({
+          canonicalKey: target.canonicalKey,
+          canonicalItem: ci,
+          itemID: ci.id || 0,
+          itemKey: ci.key || "",
+          libraryID: ci.libraryID || libID,
+          title,
+          shortLabel,
+          authors,
+          year,
+          venue,
+          tags,
+          hasPdf,
+          hasOutline,
+        });
+      }
+      return {
+        items: out,
+        hasCollection: Boolean(col && col.name),
+        collectionName: (col && col.name) || "",
+        activeScope,
+      };
+    }
+
     async openMultiPaperStudioForItems(items, win = null, { customTitle = "", appendToExisting = false } = {}) {
       const hostWin = getHostWindow(win);
       const doc = hostWin && hostWin.document;
@@ -7907,6 +8236,15 @@
           errorMessage: "",
           docked: false,
           historyOpen: false,
+          pickerOpen: false,
+          pickerScope: "collection",
+          pickerQuery: "",
+          pickerLoading: false,
+          pickerCandidates: [],
+          pickerHasCollection: false,
+          pickerCollectionName: "",
+          pickerDraftKeys: null,
+          pickerDraftItemMap: new Map(),
           render: null,
         };
       }
@@ -7937,7 +8275,12 @@
         root.dataset.msEscBound = "1";
         doc.addEventListener("keydown", (ev) => {
           if (ev.key === "Escape" && root.classList.contains("is-open")) {
-            closeStudio();
+            if (this._multiPaperState && this._multiPaperState.pickerOpen) {
+              this._multiPaperState.pickerOpen = false;
+              if (typeof this._multiPaperState.render === "function") this._multiPaperState.render();
+            } else {
+              closeStudio();
+            }
           }
         });
       }
@@ -8216,28 +8559,51 @@
           chips.appendChild(chip);
         });
 
-        const addSelBtn = createHtmlEl(doc, "button", "ms-mp-add-btn", "+ 追加当前选中");
-        addSelBtn.type = "button";
-        addSelBtn.disabled = state.streaming || state.papers.length >= maxItems;
-        addSelBtn.title = "将 Zotero 文献列表里当前选中的条目加入本次多文献对比（最多 15 篇）";
-        addSelBtn.addEventListener("click", async () => {
-          const zp = (hostWin && hostWin.ZoteroPane) || Zotero.getActiveZoteroPane();
-          const sel = zp ? zp.getSelectedItems() : [];
-          if (!sel.length) return;
-          state.loadingContext = true;
-          render();
-          const existKeys = new Set(state.papers.map((x) => x.canonicalKey));
-          for (const it of sel) {
-            if (state.papers.length >= maxItems) break;
-            const entry = await this._resolveMultiPaperEntry(it);
-            if (entry && !existKeys.has(entry.canonicalKey)) {
-              existKeys.add(entry.canonicalKey);
-              state.papers.push(entry);
+        const openPicker = async (scope = null) => {
+          state.historyOpen = false;
+          state.pickerOpen = true;
+          state.pickerLoading = true;
+          if (!state.pickerDraftKeys) {
+            state.pickerDraftKeys = new Set(state.papers.map((x) => x.canonicalKey));
+            state.pickerDraftItemMap = new Map();
+            for (const p of state.papers) {
+              if (p.canonicalItem) state.pickerDraftItemMap.set(p.canonicalKey, p.canonicalItem);
             }
           }
-          rebuildPackedContext();
-          state.loadingContext = false;
+          const reqScope = scope || state.pickerScope || "collection";
           render();
+          let loaded = await this._loadLibraryCandidatesForPicker({ hostWin, scope: reqScope });
+          if (reqScope === "collection" && !loaded.hasCollection) {
+            loaded = await this._loadLibraryCandidatesForPicker({ hostWin, scope: "library" });
+          }
+          state.pickerHasCollection = loaded.hasCollection;
+          state.pickerCollectionName = loaded.collectionName;
+          state.pickerScope = loaded.hasCollection && reqScope === "collection" ? "collection" : (reqScope === "selected" ? "selected" : "library");
+          state.pickerCandidates = loaded.items;
+          for (const cand of loaded.items) {
+            if (cand.canonicalItem) state.pickerDraftItemMap.set(cand.canonicalKey, cand.canonicalItem);
+          }
+          state.pickerLoading = false;
+          render();
+          try {
+            const inp = root.querySelector("input.ms-mp-picker-input");
+            if (inp) inp.focus();
+          } catch {}
+        };
+
+        const addSelBtn = createHtmlEl(doc, "button", state.pickerOpen ? "ms-mp-add-btn is-active" : "ms-mp-add-btn", state.pickerOpen ? "返回综述" : "+ 添加文献");
+        addSelBtn.type = "button";
+        addSelBtn.disabled = state.streaming;
+        addSelBtn.title = "在弹窗内直接搜索并勾选 Zotero 文库中的其他论文加入对比（最多 15 篇）";
+        addSelBtn.addEventListener("click", () => {
+          if (state.pickerOpen) {
+            state.pickerOpen = false;
+            state.pickerDraftKeys = null;
+            render();
+          } else {
+            state.pickerDraftKeys = null;
+            void openPicker();
+          }
         });
         chips.appendChild(addSelBtn);
         pBar.appendChild(chips);
@@ -8258,33 +8624,255 @@
         pBar.appendChild(ctxMeta);
         root.appendChild(pBar);
 
+        // 2b. Built-in In-Modal Library Paper Picker view
+        if (state.pickerOpen) {
+          const draftKeys = state.pickerDraftKeys || new Set(state.papers.map((x) => x.canonicalKey));
+          state.pickerDraftKeys = draftKeys;
+          const pickerWrap = createHtmlEl(doc, "div", "ms-mp-picker");
+
+          const pTop = createHtmlEl(doc, "div", "ms-mp-picker-bar");
+          const sWrap = createHtmlEl(doc, "div", "ms-mp-picker-search-wrap");
+          sWrap.appendChild(createSvgIcon(doc, [
+            { tag: "circle", cx: 11, cy: 11, r: 7 },
+            { d: "M21 21l-4.35-4.35" },
+          ], 14));
+          const sInp = createHtmlEl(doc, "input", "ms-mp-picker-input");
+          sInp.type = "text";
+          sInp.placeholder = "按标题、作者、年份或标签搜索我的 Zotero 文库…";
+          sInp.value = state.pickerQuery || "";
+          sWrap.appendChild(sInp);
+          pTop.appendChild(sWrap);
+
+          const scopeSeg = createHtmlEl(doc, "div", "ms-mp-scope-seg");
+          if (state.pickerHasCollection) {
+            const colBtn = createHtmlEl(
+              doc,
+              "button",
+              state.pickerScope === "collection" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn",
+              state.pickerCollectionName ? `当前分类：${state.pickerCollectionName.slice(0, 10)}` : "当前分类"
+            );
+            colBtn.type = "button";
+            colBtn.addEventListener("click", () => void openPicker("collection"));
+            scopeSeg.appendChild(colBtn);
+          }
+          const libBtn = createHtmlEl(
+            doc,
+            "button",
+            state.pickerScope === "library" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn",
+            "全部文库"
+          );
+          libBtn.type = "button";
+          libBtn.addEventListener("click", () => void openPicker("library"));
+          scopeSeg.appendChild(libBtn);
+
+          const selOnlyBtn = createHtmlEl(
+            doc,
+            "button",
+            state.pickerScope === "selected" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn",
+            `已勾选 (${draftKeys.size})`
+          );
+          selOnlyBtn.type = "button";
+          selOnlyBtn.addEventListener("click", () => {
+            state.pickerScope = "selected";
+            render();
+          });
+          scopeSeg.appendChild(selOnlyBtn);
+          pTop.appendChild(scopeSeg);
+          pickerWrap.appendChild(pTop);
+
+          const listEl = createHtmlEl(doc, "div", "ms-mp-picker-list");
+          const renderPickerRows = () => {
+            while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+            if (state.pickerLoading) {
+              listEl.appendChild(createHtmlEl(doc, "div", "ms-mp-ctx-meta", "正在读取 Zotero 文库条目…"));
+              return;
+            }
+            // Merge current selected papers into pool when viewing "selected" scope
+            const poolMap = new Map();
+            for (const c of state.pickerCandidates) poolMap.set(c.canonicalKey, c);
+            for (const p of state.papers) {
+              if (!poolMap.has(p.canonicalKey)) {
+                poolMap.set(p.canonicalKey, {
+                  canonicalKey: p.canonicalKey,
+                  canonicalItem: p.canonicalItem,
+                  title: p.title,
+                  shortLabel: p.shortLabel,
+                  authors: p.authors,
+                  year: p.year,
+                  venue: p.venue,
+                  tags: [],
+                  hasPdf: p.modeLabel !== "题录",
+                  hasOutline: Boolean(p.outline),
+                });
+              }
+            }
+            const pool = [...poolMap.values()];
+            const filtered = copilotMod && typeof copilotMod.filterLibraryItemsForPicker === "function"
+              ? copilotMod.filterLibraryItemsForPicker(pool, {
+                  query: state.pickerQuery,
+                  selectedKeys: draftKeys,
+                  selectedOnly: state.pickerScope === "selected",
+                  limit: 80,
+                })
+              : pool.slice(0, 80);
+
+            if (!filtered.length) {
+              listEl.appendChild(createHtmlEl(doc, "div", "ms-mp-ctx-meta", state.pickerQuery ? `未找到匹配「${state.pickerQuery}」的文献，可尝试切换到「全部文库」。` : "当前视图下暂无常规文献条目。"));
+              return;
+            }
+            for (const cand of filtered) {
+              const isSel = draftKeys.has(cand.canonicalKey);
+              const row = createHtmlEl(doc, "div", isSel ? "ms-mp-picker-row is-selected" : "ms-mp-picker-row");
+              row.setAttribute("role", "checkbox");
+              row.setAttribute("aria-checked", isSel ? "true" : "false");
+              row.tabIndex = 0;
+
+              const chk = createHtmlEl(doc, "div", "ms-mp-chkbox", isSel ? "✓" : "");
+              const info = createHtmlEl(doc, "div", "ms-mp-picker-info");
+              info.appendChild(createHtmlEl(doc, "div", "ms-mp-picker-title", cand.title));
+              const metaBits = [cand.authors || cand.shortLabel, cand.year, cand.venue].filter(Boolean);
+              info.appendChild(createHtmlEl(doc, "div", "ms-mp-picker-meta", metaBits.join(" · ") || "常规文献"));
+
+              const tagsEl = createHtmlEl(doc, "div", "ms-mp-picker-tags");
+              if (cand.hasOutline) tagsEl.appendChild(createHtmlEl(doc, "span", "ms-mp-badge-ol", "已有大纲"));
+              if (cand.hasPdf) tagsEl.appendChild(createHtmlEl(doc, "span", "ms-mp-badge-pdf", "PDF"));
+
+              const toggleRow = () => {
+                if (draftKeys.has(cand.canonicalKey)) {
+                  draftKeys.delete(cand.canonicalKey);
+                } else {
+                  if (draftKeys.size >= maxItems) return;
+                  draftKeys.add(cand.canonicalKey);
+                  if (cand.canonicalItem) state.pickerDraftItemMap.set(cand.canonicalKey, cand.canonicalItem);
+                }
+                selOnlyBtn.textContent = `已勾选 (${draftKeys.size})`;
+                footInfo.textContent = `已勾选 ${draftKeys.size} / ${maxItems} 篇（可跨分类搜索添加，优先复用已缓存 AI 大纲）`;
+                confirmBtn.textContent = `确认并载入 (${draftKeys.size})`;
+                confirmBtn.disabled = draftKeys.size === 0;
+                renderPickerRows();
+              };
+              row.addEventListener("click", toggleRow);
+              row.addEventListener("keydown", (ev) => {
+                if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleRow(); }
+              });
+
+              row.appendChild(chk);
+              row.appendChild(info);
+              row.appendChild(tagsEl);
+              listEl.appendChild(row);
+            }
+          };
+
+          sInp.addEventListener("input", () => {
+            state.pickerQuery = sInp.value;
+            renderPickerRows();
+          });
+
+          pickerWrap.appendChild(listEl);
+
+          const pFoot = createHtmlEl(doc, "div", "ms-mp-picker-foot");
+          const footInfo = createHtmlEl(doc, "span", "ms-mp-ctx-meta", `已勾选 ${draftKeys.size} / ${maxItems} 篇（可跨分类搜索添加，优先复用已缓存 AI 大纲）`);
+          const footBtns = createHtmlEl(doc, "div", "ms-mp-hdr-acts");
+          const cancelPick = createHtmlEl(doc, "button", "ms-mp-hbtn", "取消");
+          cancelPick.type = "button";
+          cancelPick.addEventListener("click", () => {
+            state.pickerOpen = false;
+            state.pickerDraftKeys = null;
+            render();
+          });
+          const confirmBtn = createHtmlEl(doc, "button", "ms-mp-hbtn is-primary", `确认并载入 (${draftKeys.size})`);
+          confirmBtn.type = "button";
+          confirmBtn.disabled = draftKeys.size === 0;
+          confirmBtn.addEventListener("click", async () => {
+            const chosenKeys = [...draftKeys].slice(0, maxItems);
+            const existingMap = new Map(state.papers.map((p) => [p.canonicalKey, p]));
+            state.pickerOpen = false;
+            state.loadingContext = true;
+            render();
+            const nextPapers = [];
+            for (const key of chosenKeys) {
+              if (existingMap.has(key)) {
+                nextPapers.push(existingMap.get(key));
+              } else {
+                const itObj = state.pickerDraftItemMap.get(key);
+                if (itObj) {
+                  const entry = await this._resolveMultiPaperEntry(itObj);
+                  if (entry) nextPapers.push(entry);
+                }
+              }
+            }
+            state.papers = nextPapers;
+            state.pickerDraftKeys = null;
+            rebuildPackedContext();
+            state.loadingContext = false;
+            render();
+          });
+          footBtns.appendChild(cancelPick);
+          footBtns.appendChild(confirmBtn);
+          pFoot.appendChild(footInfo);
+          pFoot.appendChild(footBtns);
+          pickerWrap.appendChild(pFoot);
+
+          root.appendChild(pickerWrap);
+          renderPickerRows();
+          return;
+        }
+
         // 3. Messages canvas
         const msgWrap = createHtmlEl(doc, "div", "ms-mp-messages");
         if (state.errorMessage) {
           msgWrap.appendChild(createHtmlEl(doc, "div", "ms-mp-err", state.errorMessage));
         }
         const presets = (copilotMod && copilotMod.MULTI_PAPER_PRESETS) || [];
-        const presetDescs = {
-          compare_table: "一键输出 Markdown 横向对比矩阵（方法 / 数据集 / 指标 / 局限）",
-          related_work: "按技术路线分组撰写学术 Related Work 段落并提炼研究空白",
-          methods_math: "横向拆解算法结构、核心公式、复杂度与适用边界",
-          gaps_conflicts: "找出跨文献结论共识、实验分歧点与可切入的创新方向",
+        const presetMeta = {
+          compare_table: {
+            desc: "一键输出 Markdown 横向对比矩阵（方法 / 数据集 / 指标 / 局限）",
+            tone: "is-blue",
+            paths: [{ tag: "rect", x: 3, y: 4, width: 18, height: 16, rx: 2 }, { d: "M3 10h18M9 4v16" }],
+          },
+          related_work: {
+            desc: "按技术路线分组撰写学术 Related Work 段落并提炼研究空白",
+            tone: "is-indigo",
+            paths: [{ d: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" }],
+          },
+          methods_math: {
+            desc: "横向拆解算法结构、核心公式、复杂度与适用边界",
+            tone: "is-teal",
+            paths: [{ d: "M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" }],
+          },
+          gaps_conflicts: {
+            desc: "找出跨文献结论共识、实验分歧点与可切入的创新方向",
+            tone: "is-amber",
+            paths: [{ d: "M13 2L3 14h9l-1 8 10-12h-9l1-8z" }],
+          },
         };
 
         if (!state.turns.length) {
           const wel = createHtmlEl(doc, "div", "ms-mp-welcome");
-          wel.appendChild(createMingSeekLogoSvg(doc, 38));
+          wel.appendChild(createMingSeekLogoSvg(doc, 40));
           wel.appendChild(createHtmlEl(doc, "h3", "", `跨文献深度对比与综述（${state.papers.length} 篇）`));
           wel.appendChild(createHtmlEl(doc, "p", "", "支持自动生成多列对比表、撰写 Related Work、拆解方法公式与找研究空白；每条结论附 [文献# P页码] 点击直跳对应论文。"));
           const grid = createHtmlEl(doc, "div", "ms-mp-preset-grid");
+          const isDis = state.loadingContext || state.streaming || !state.papers.length;
           for (const pr of presets) {
-            const card = createHtmlEl(doc, "button", "ms-mp-preset-card");
-            card.type = "button";
-            card.disabled = state.loadingContext || state.streaming || !state.papers.length;
-            card.appendChild(createHtmlEl(doc, "strong", "", pr.label));
-            card.appendChild(createHtmlEl(doc, "span", "", presetDescs[pr.id] || pr.prompt.slice(0, 44)));
-            card.addEventListener("click", () => {
+            const pm = presetMeta[pr.id] || { desc: pr.prompt.slice(0, 44), tone: "is-blue", paths: [{ d: "M12 5v14M5 12h14" }] };
+            const card = createHtmlEl(doc, "div", isDis ? "ms-mp-preset-card is-disabled" : "ms-mp-preset-card");
+            card.setAttribute("role", "button");
+            card.tabIndex = isDis ? -1 : 0;
+            const ico = createHtmlEl(doc, "div", `ms-mp-preset-ico ${pm.tone}`);
+            ico.appendChild(createSvgIcon(doc, pm.paths, 17, { strokeWidth: 1.9 }));
+            const copy = createHtmlEl(doc, "div", "ms-mp-preset-copy");
+            copy.appendChild(createHtmlEl(doc, "strong", "", pr.label));
+            copy.appendChild(createHtmlEl(doc, "span", "", pm.desc));
+            card.appendChild(ico);
+            card.appendChild(copy);
+            const trigger = () => {
+              if (state.loadingContext || state.streaming || !state.papers.length) return;
               void sendMultiQuestion(pr.prompt, { displayQuestion: pr.label });
+            };
+            card.addEventListener("click", trigger);
+            card.addEventListener("keydown", (ev) => {
+              if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); trigger(); }
             });
             grid.appendChild(card);
           }
