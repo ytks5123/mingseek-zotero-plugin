@@ -14,7 +14,7 @@
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.5.2-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.6.5-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.6.6-mp-v1";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -1448,6 +1448,19 @@
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-mode-cnt {
         font-size: 10.5px;
         opacity: 0.78;
+      }
+      @keyframes msMpRunPulse {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.35; transform: scale(0.76); }
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-run-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--accent-blue, #2563eb);
+        flex: 0 0 6px;
+        margin-left: 2px;
+        animation: msMpRunPulse 1.2s ease-in-out infinite;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-mode-btn:hover,
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-win-btn:hover {
@@ -7175,19 +7188,23 @@
           }
         }
       }
-      // Keep Unified Workspace synced when open in single-paper mode for the same canonical paper
+      // Keep Unified Workspace synced when open in single-paper mode (or update running dot in background)
       const st = this._multiPaperState;
-      if (st && st.visible && st.contextMode === "single" && st.singleCanonicalKey === canonicalKey && !st.pickerOpen) {
-        const sess = this._copilotSessions.get(canonicalKey);
-        const lastTurn = sess && Array.isArray(sess.turns) ? sess.turns[sess.turns.length - 1] : null;
-        if (reasoningOnly && lastTurn && typeof st.patchLiveMultiReasoning === "function" && st.patchLiveMultiReasoning(lastTurn)) {
-          return;
-        }
-        if (bodyOnly && lastTurn && typeof st.patchLiveMultiBody === "function" && st.patchLiveMultiBody(lastTurn)) {
-          return;
-        }
-        if (typeof st.render === "function") {
-          st.render();
+      if (st && st.visible) {
+        if (st.contextMode === "single" && st.singleCanonicalKey === canonicalKey && !st.pickerOpen) {
+          const sess = this._copilotSessions.get(canonicalKey);
+          const lastTurn = sess && Array.isArray(sess.turns) ? sess.turns[sess.turns.length - 1] : null;
+          if (reasoningOnly && lastTurn && typeof st.patchLiveMultiReasoning === "function" && st.patchLiveMultiReasoning(lastTurn)) {
+            return;
+          }
+          if (bodyOnly && lastTurn && typeof st.patchLiveMultiBody === "function" && st.patchLiveMultiBody(lastTurn)) {
+            return;
+          }
+          if (typeof st.render === "function") {
+            st.render();
+          }
+        } else if (typeof st.syncModeRunningDots === "function") {
+          st.syncModeRunningDots();
         }
       }
     }
@@ -9305,10 +9322,14 @@
           includeNotes: false,
           clipboardText: "",
           attachedImage: null,
-          // UI & streaming state
+          // UI & per-mode concurrent streaming state (v0.6.6)
           loadingContext: false,
           streaming: false,
           abortController: null,
+          modeStreaming: { multi: false, radar: false, general: false },
+          modeAborts: { multi: null, radar: null, general: null },
+          modeErrors: { single: "", multi: "", radar: "", general: "" },
+          modeDrafts: { single: "", multi: "", radar: "", general: "" },
           errorMessage: "",
           historyOpen: false,
           openMenu: "",
@@ -9323,6 +9344,7 @@
           pickerDraftKeys: null,
           pickerDraftItemMap: new Map(),
           render: null,
+          syncModeRunningDots: null,
           patchLiveMultiReasoning: null,
           patchLiveMultiBody: null,
           showWorkspace: null,
@@ -9330,19 +9352,25 @@
         };
       } else {
         const st = this._multiPaperState;
+        if (!st.modeStreaming) st.modeStreaming = { multi: false, radar: false, general: false };
+        if (!st.modeAborts) st.modeAborts = { multi: null, radar: null, general: null };
+        if (!st.modeErrors) st.modeErrors = { single: "", multi: "", radar: "", general: "" };
+        if (!st.modeDrafts) st.modeDrafts = { single: "", multi: "", radar: "", general: "" };
         st.visible = true;
         st.contextMode = desiredMode;
         st.openMenu = "";
         if (customTitle && desiredMode === "multi") st.title = customTitle;
         if (radarScope && desiredMode === "radar") st.radarScope = radarScope;
         if (!appendToExisting && desiredMode === "multi" && rawTargets.length > 0) {
-          if (st.abortController) { try { st.abortController.abort(); } catch {} }
+          if (st.modeAborts.multi) { try { st.modeAborts.multi.abort(); } catch {} }
           st.sessionId = `ms-${Date.now().toString(36)}`;
           st.papers = [];
           st.turns = [];
           st.packed = null;
-          st.streaming = false;
-          st.abortController = null;
+          st.modeStreaming.multi = false;
+          st.modeAborts.multi = null;
+          st.modeErrors.multi = "";
+          st.streaming = Boolean(st.modeStreaming.multi || st.modeStreaming.radar || st.modeStreaming.general);
         }
       }
       const state = this._multiPaperState;
@@ -9563,22 +9591,25 @@
       const loadSinglePaper = async (itemObj) => {
         const target = this._resolveCanonicalTarget(itemObj);
         if (!target) return;
-        state.singleCanonicalKey = target.canonicalKey;
+        const reqKey = target.canonicalKey;
+        state.singleCanonicalKey = reqKey;
         state.singleItem = target.canonicalItem;
-        const sess = this._getCopilotSession(target.canonicalKey);
+        const sess = this._getCopilotSession(reqKey);
         state.singleLoading = true;
-        render();
+        if (state.contextMode === "single") render();
         if (!sess.contextInfo) {
           try { sess.contextInfo = await this._resolveCopilotContext(target.canonicalItem); } catch {}
         }
-        state.singleLoading = false;
-        render();
+        if (state.singleCanonicalKey === reqKey) {
+          state.singleLoading = false;
+          if (state.contextMode === "single") render();
+        }
       };
 
       const loadRadarScope = async (scopeName = null) => {
         const reqScope = scopeName || state.radarScope || "collection";
         state.radarLoading = true;
-        render();
+        if (state.contextMode === "radar") render();
         let loaded = await this._loadLibraryCandidatesForPicker({ hostWin, scope: reqScope });
         if (reqScope === "collection" && !loaded.hasCollection) {
           loaded = await this._loadLibraryCandidatesForPicker({ hostWin, scope: "library" });
@@ -9594,7 +9625,7 @@
           });
         }
         state.radarLoading = false;
-        render();
+        if (state.contextMode === "radar") render();
       };
 
       const getActiveTurns = () => {
@@ -9607,12 +9638,41 @@
         return state.turns;
       };
 
-      const isCurrentlyStreaming = () => {
-        if (state.contextMode === "single" && state.singleCanonicalKey) {
-          const sess = this._copilotSessions.get(state.singleCanonicalKey);
-          return Boolean(sess && sess.streaming);
+      const isModeStreaming = (modeId) => {
+        if (modeId === "single") {
+          if (state.singleCanonicalKey) {
+            const sess = this._copilotSessions.get(state.singleCanonicalKey);
+            if (sess && sess.streaming) return true;
+          }
+          return false;
         }
-        return Boolean(state.streaming);
+        return Boolean(state.modeStreaming && state.modeStreaming[modeId]);
+      };
+
+      const isCurrentlyStreaming = () => isModeStreaming(state.contextMode || "multi");
+
+      const getModeError = (modeId) => (state.modeErrors && state.modeErrors[modeId]) || "";
+      const setModeError = (modeId, msg) => {
+        if (!state.modeErrors) state.modeErrors = { single: "", multi: "", radar: "", general: "" };
+        state.modeErrors[modeId] = String(msg || "");
+        if ((state.contextMode || "multi") === modeId) state.errorMessage = state.modeErrors[modeId];
+      };
+
+      const syncModeRunningDots = () => {
+        if (!root || !root.isConnected || !state.visible) return;
+        for (const modeId of ["single", "multi", "radar", "general"]) {
+          const btn = root.querySelector(`button.ms-mp-mode-btn[data-ms-mode="${modeId}"]`);
+          if (!btn) continue;
+          const running = isModeStreaming(modeId);
+          const existingDot = btn.querySelector(".ms-mp-run-dot");
+          if (running && !existingDot) {
+            btn.appendChild(createHtmlEl(doc, "span", "ms-mp-run-dot"));
+            btn.title = "正在后台生成回答，随时可点击切回查看";
+          } else if (!running && existingDot) {
+            existingDot.remove();
+            btn.title = "";
+          }
+        }
       };
 
       const getCurrentSelectedRegularTargets = () => {
@@ -9658,27 +9718,27 @@
 
       const sendUnifiedQuestion = async (rawPrompt, { displayQuestion = "" } = {}) => {
         const question = String(rawPrompt || "").trim();
-        if (!question || isCurrentlyStreaming()) return;
+        const mode = state.contextMode || "multi";
+        if (!question || isModeStreaming(mode)) return;
         const cfg = this.getConfig();
         if (!cfg.apiToken) {
           this.openPreferences(hostWin);
           return;
         }
-        const mode = state.contextMode;
         if (mode === "single" && !state.singleItem) {
-          state.errorMessage = "当前未绑定论文，请先在文献列表点击一篇论文后点「同步当前选中」，或切换到「通用」模式直接对话。";
+          setModeError("single", "当前未绑定论文，请先在文献列表点击一篇论文后点「切到选中」，或切换到「通用」模式直接对话。");
           render();
           return;
         }
         if (mode === "multi" && !state.papers.length) {
-          state.errorMessage = "请先点「+ 添加文献」选择至少 1 篇文献，或切换到「单篇 / 分类快筛 / 通用」模式。";
+          setModeError("multi", "请先点「+ 添加」选择至少 1 篇文献，或切换到「单篇 / 分类快筛 / 通用」模式。");
           render();
           return;
         }
         if (mode === "radar" && (!state.radarPacked || !state.radarPapers.length)) {
           await loadRadarScope();
           if (!state.radarPapers.length) {
-            state.errorMessage = "当前范围内没有可筛查的常规文献条目。";
+            setModeError("radar", "当前范围内没有可筛查的常规文献条目。");
             render();
             return;
           }
@@ -9690,7 +9750,8 @@
         const imageLabel = imgAtt ? (imgAtt.label || "粘贴截图") : "";
         const imageSizeKb = imgAtt ? (imgAtt.sizeKb || 0) : 0;
 
-        state.errorMessage = "";
+        setModeError(mode, "");
+        if (state.modeDrafts) state.modeDrafts[mode] = "";
         state.openMenu = "";
         const ACCtor = getWinGlobal("AbortController", hostWin);
         const abortController = ACCtor ? new ACCtor() : null;
@@ -9725,9 +9786,10 @@
 
         if (mode === "single") {
           const cKey = state.singleCanonicalKey;
+          const itemSnapshot = state.singleItem;
           const sess = this._getCopilotSession(cKey);
           if (!sess.contextInfo) {
-            sess.contextInfo = await this._resolveCopilotContext(state.singleItem);
+            sess.contextInfo = await this._resolveCopilotContext(itemSnapshot);
           }
           const ctxInfo = sess.contextInfo;
           const historyPayload = (sess.turns || [])
@@ -9738,9 +9800,9 @@
           sess.turns.push(userTurn, assistantTurn);
           sess.streaming = true;
           sess.abortController = abortController;
-          state.abortController = abortController;
           this._notifyPanesForCanonicalKey(cKey);
-          render();
+          if (state.contextMode === "single" && state.singleCanonicalKey === cKey) render();
+          else syncModeRunningDots();
 
           let lastRenderAt = 0;
           try {
@@ -9800,23 +9862,22 @@
               if (!assistantTurn.content) sess.turns.pop();
             } else {
               if (!assistantTurn.content) sess.turns.pop();
-              state.errorMessage = (err && err.message) || String(err);
+              setModeError("single", (err && err.message) || String(err));
             }
           } finally {
             sess.streaming = false;
             sess.abortController = null;
-            state.abortController = null;
             this._notifyPanesForCanonicalKey(cKey);
-            render();
           }
           return;
         }
 
-        // Multi / Radar / General modes
+        // Multi / Radar / General modes (fully independent concurrent streams!)
         let reqTitle = "明识 AI 通用学术助手";
         let reqMeta = "通用学术科研问答模式：请以清晰、严谨、直接的中文（或用户指定语言）作答，公式使用标准 LaTeX ($...$ / $$...$$)。";
         let reqContext = "";
         let targetTurns = state.generalTurns;
+        const runMultiSessionId = mode === "multi" ? state.sessionId : "";
 
         if (mode === "multi") {
           if (!state.packed) rebuildPackedContext();
@@ -9840,10 +9901,12 @@
           .map((t) => ({ role: t.role, content: String(t.content).slice(0, 4000) }))
           .slice(-16);
 
-        state.streaming = true;
-        state.abortController = abortController;
+        state.modeStreaming[mode] = true;
+        state.modeAborts[mode] = abortController;
+        state.streaming = Boolean(state.modeStreaming.multi || state.modeStreaming.radar || state.modeStreaming.general);
         targetTurns.push(userTurn, assistantTurn);
-        render();
+        if ((state.contextMode || "multi") === mode) render();
+        else syncModeRunningDots();
 
         let lastRenderAt = 0;
         try {
@@ -9862,7 +9925,7 @@
               if (!assistantTurn.reasoningStartedAt) assistantTurn.reasoningStartedAt = now;
               assistantTurn.reasoning = fullReasoning;
               assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
-              if (now - lastRenderAt >= 85) {
+              if ((state.contextMode || "multi") === mode && now - lastRenderAt >= 85) {
                 lastRenderAt = now;
                 if (!patchLiveMultiReasoning(assistantTurn)) render();
               }
@@ -9875,12 +9938,14 @@
                 assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
                 if (!assistantTurn.reasoningUserToggled) assistantTurn.reasoningOpen = false;
               }
-              if (firstChunk) {
-                lastRenderAt = now;
-                render();
-              } else if (now - lastRenderAt >= 70) {
-                lastRenderAt = now;
-                if (!patchLiveMultiBody(assistantTurn)) render();
+              if ((state.contextMode || "multi") === mode) {
+                if (firstChunk) {
+                  lastRenderAt = now;
+                  render();
+                } else if (now - lastRenderAt >= 70) {
+                  lastRenderAt = now;
+                  if (!patchLiveMultiBody(assistantTurn)) render();
+                }
               }
             },
           });
@@ -9891,7 +9956,7 @@
           assistantTurn.model = (result.doneEvent && result.doneEvent.model) || "deepseek-flash";
           assistantTurn.visionUsed = Boolean(result.doneEvent && result.doneEvent.vision_used);
           try {
-            if (mode === "multi") this._persistMultiSession(state);
+            if (mode === "multi" && state.sessionId === runMultiSessionId) this._persistMultiSession(state);
             else if (mode === "general") this._persistGeneralHistory(state.generalTurns);
           } catch (persistErr) {
             log(`Persist workspace history failed: ${persistErr}`);
@@ -9903,12 +9968,17 @@
             if (!assistantTurn.content) targetTurns.pop();
           } else {
             targetTurns.pop();
-            state.errorMessage = (err && err.message) || String(err);
+            setModeError(mode, (err && err.message) || String(err));
           }
         } finally {
-          state.streaming = false;
-          state.abortController = null;
-          render();
+          state.modeStreaming[mode] = false;
+          if (state.modeAborts[mode] === abortController) state.modeAborts[mode] = null;
+          state.streaming = Boolean(state.modeStreaming.multi || state.modeStreaming.radar || state.modeStreaming.general);
+          if ((state.contextMode || "multi") === mode) {
+            render();
+          } else {
+            syncModeRunningDots();
+          }
         }
       };
 
@@ -9964,17 +10034,22 @@
         applyFloatRect();
         this._syncToolbarLogoState(hostWin, true);
 
+        const activeMode = state.contextMode || "multi";
         const prevInput = root.querySelector("textarea.ms-mp-textarea");
-        const draftVal = prevInput ? prevInput.value : "";
+        const prevInputMode = (prevInput && prevInput.dataset && prevInput.dataset.msDraftMode) || activeMode;
+        if (prevInput && state.modeDrafts) {
+          state.modeDrafts[prevInputMode] = prevInput.value;
+        }
+        const draftVal = (state.modeDrafts && state.modeDrafts[activeMode]) || "";
         const prevMsgEl = root.querySelector(".ms-mp-messages");
         const wasNearBottom = !prevMsgEl || (prevMsgEl.scrollHeight - prevMsgEl.scrollTop - prevMsgEl.clientHeight < 90);
         const prevScrollTop = prevMsgEl ? prevMsgEl.scrollTop : 0;
 
         while (root.firstChild) root.removeChild(root.firstChild);
 
-        const activeMode = state.contextMode || "multi";
         const streamingNow = isCurrentlyStreaming();
         const activeTurns = getActiveTurns();
+        const activeError = getModeError(activeMode);
 
         // 1. Unified Minimalist Header Bar (v0.6.5 Plan A: 4 mode tabs + compact icon actions)
         const hdr = createHtmlEl(doc, "div", "ms-mp-header");
@@ -9992,10 +10067,12 @@
           { id: "general", label: "通用" },
         ];
         for (const md of modeDefs) {
+          const isRunningBg = isModeStreaming(md.id);
           const mb = createHtmlEl(doc, "button", activeMode === md.id ? "ms-mp-mode-btn is-active" : "ms-mp-mode-btn");
           mb.type = "button";
           mb.dataset.msMode = md.id;
-          mb.disabled = streamingNow;
+          // Always allow free switching between modes even while an agent is streaming!
+          if (isRunningBg) mb.title = "正在后台生成回答，随时可点击切回查看";
           if (md.narrowPrefix) {
             mb.appendChild(createHtmlEl(doc, "span", "ms-mp-narrow-hide", md.narrowPrefix));
           }
@@ -10003,12 +10080,16 @@
           if (md.count) {
             mb.appendChild(createHtmlEl(doc, "span", "ms-mp-mode-cnt", `(${md.count})`));
           }
+          if (isRunningBg) {
+            mb.appendChild(createHtmlEl(doc, "span", "ms-mp-run-dot"));
+          }
           mb.addEventListener("click", async () => {
-            if (streamingNow || state.contextMode === md.id) return;
+            if (state.contextMode === md.id) return;
+            const curTa = root.querySelector("textarea.ms-mp-textarea");
+            if (curTa && state.modeDrafts) state.modeDrafts[activeMode] = curTa.value;
             state.pickerOpen = false;
             state.historyOpen = false;
             state.openMenu = "";
-            state.errorMessage = "";
             state.contextMode = md.id;
             if (md.id === "single" && !state.singleItem) {
               const selT = getCurrentSelectedRegularTargets();
@@ -10064,7 +10145,7 @@
           { d: "M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" },
         ], 15));
         newBtn.addEventListener("click", () => {
-          state.errorMessage = "";
+          setModeError(activeMode, "");
           state.openMenu = "";
           state.papersExpanded = null;
           if (activeMode === "single" && state.singleCanonicalKey) {
@@ -10221,8 +10302,10 @@
               const row = createHtmlEl(doc, "div", "ms-mp-hist-row");
               const loadBtn = createHtmlEl(doc, "button", "ms-mp-hist-load");
               loadBtn.type = "button";
+              loadBtn.disabled = streamingNow;
               loadBtn.appendChild(createHtmlEl(doc, "span", "", `${rec.title}（${rec.papers.length} 篇 · ${Math.max(1, Math.floor(rec.turns.length / 2))} 轮）`));
               loadBtn.addEventListener("click", async () => {
+                if (isModeStreaming("multi")) return;
                 state.sessionId = rec.id;
                 state.title = rec.title;
                 state.turns = rec.turns.map((t) => ({ ...t, pending: false, reasoningOpen: false }));
@@ -10333,19 +10416,17 @@
           if (selTargets.length === 1 && selTargets[0].canonicalKey !== state.singleCanonicalKey) {
             const syncBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn is-accent", "↻ 切到选中");
             syncBtn.type = "button";
-            syncBtn.disabled = streamingNow;
             syncBtn.addEventListener("click", () => void loadSinglePaper(selTargets[0].canonicalItem));
             right.appendChild(syncBtn);
           } else if (selTargets.length >= 2) {
             const syncM = createHtmlEl(doc, "button", "ms-mp-mini-btn is-accent", `↻ 对比 ${selTargets.length} 篇`);
             syncM.type = "button";
-            syncM.disabled = streamingNow;
+            syncM.disabled = isModeStreaming("multi");
             syncM.addEventListener("click", () => void this.openMultiPaperStudioForItems(selTargets.map((x) => x.canonicalItem), hostWin, { contextMode: "multi" }));
             right.appendChild(syncM);
           }
           const pickBtn = createHtmlEl(doc, "button", state.pickerOpen ? "ms-mp-mini-btn is-active" : "ms-mp-mini-btn", state.pickerOpen ? "返回" : "换篇");
           pickBtn.type = "button";
-          pickBtn.disabled = streamingNow;
           pickBtn.title = "从文库切换单篇论文或勾选多篇对比";
           pickBtn.addEventListener("click", () => {
             state.openMenu = "";
@@ -10675,8 +10756,8 @@
 
         // 3. Messages canvas
         const msgWrap = createHtmlEl(doc, "div", "ms-mp-messages");
-        if (state.errorMessage) {
-          msgWrap.appendChild(createHtmlEl(doc, "div", "ms-mp-err", state.errorMessage));
+        if (activeError) {
+          msgWrap.appendChild(createHtmlEl(doc, "div", "ms-mp-err", activeError));
         }
 
         const presetsByMode = () => {
@@ -10880,7 +10961,7 @@
                   saveLbl.textContent = "已存 ✓";
                   saveBtn.classList.add("is-done");
                 } catch (err) {
-                  state.errorMessage = (err && err.message) || "保存笔记失败";
+                  setModeError(activeMode, (err && err.message) || "保存笔记失败");
                   render();
                 } finally {
                   saveBtn.disabled = false;
@@ -10907,7 +10988,7 @@
                     saLbl.textContent = "已存全篇 ✓";
                     saveAllBtn.classList.add("is-done");
                   } catch (err) {
-                    state.errorMessage = (err && err.message) || "保存笔记失败";
+                    setModeError(activeMode, (err && err.message) || "保存笔记失败");
                     render();
                   } finally {
                     saveAllBtn.disabled = false;
@@ -10966,9 +11047,9 @@
           if (!f) return;
           try {
             state.attachedImage = await this._encodeImageBlobToAttachment(f, { hostWin, source: "upload", label: f.name || "上传截图" });
-            state.errorMessage = "";
+            setModeError(activeMode, "");
           } catch (err) {
-            state.errorMessage = (err && err.message) || "读取图片失败";
+            setModeError(activeMode, (err && err.message) || "读取图片失败");
           }
           render();
         });
@@ -11042,6 +11123,7 @@
           general: "输入问题、润色或互译文本，Ctrl+V 可直接粘贴截图…",
         };
         ta.placeholder = phMap[activeMode] || phMap.multi;
+        ta.dataset.msDraftMode = activeMode;
         ta.value = draftVal;
         ta.disabled = streamingNow;
 
@@ -11056,9 +11138,9 @@
                 ev.preventDefault();
                 try {
                   state.attachedImage = await this._encodeImageBlobToAttachment(blob, { hostWin, source: "paste", label: "剪贴板截图" });
-                  state.errorMessage = "";
+                  setModeError(activeMode, "");
                 } catch (err) {
-                  state.errorMessage = (err && err.message) || "粘贴图片失败";
+                  setModeError(activeMode, (err && err.message) || "粘贴图片失败");
                 }
                 render();
                 return;
@@ -11166,11 +11248,11 @@
             }
             const txt = await this._readClipboardText(hostWin);
             if (!txt) {
-              state.errorMessage = "当前系统剪贴板中没有可读文本，请先复制文字后再试。";
+              setModeError(activeMode, "当前系统剪贴板中没有可读文本，请先复制文字后再试。");
               render();
               return;
             }
-            state.errorMessage = "";
+            setModeError(activeMode, "");
             state.clipboardText = txt;
             render();
           });
@@ -11278,10 +11360,13 @@
         };
         const fireSend = () => {
           if (streamingNow) {
-            if (state.abortController) { try { state.abortController.abort(); } catch {} }
-            if (activeMode === "single" && state.singleCanonicalKey) {
-              const sess = this._copilotSessions.get(state.singleCanonicalKey);
-              if (sess && sess.abortController) { try { sess.abortController.abort(); } catch {} }
+            if (activeMode === "single") {
+              if (state.singleCanonicalKey) {
+                const sess = this._copilotSessions.get(state.singleCanonicalKey);
+                if (sess && sess.abortController) { try { sess.abortController.abort(); } catch {} }
+              }
+            } else if (state.modeAborts && state.modeAborts[activeMode]) {
+              try { state.modeAborts[activeMode].abort(); } catch {}
             }
             return;
           }
@@ -11412,6 +11497,7 @@
       };
 
       state.render = render;
+      state.syncModeRunningDots = syncModeRunningDots;
       state.patchLiveMultiReasoning = patchLiveMultiReasoning;
       state.patchLiveMultiBody = patchLiveMultiBody;
 
@@ -13669,6 +13755,11 @@
       if (this._multiPaperState) {
         if (this._multiPaperState.abortController) {
           try { this._multiPaperState.abortController.abort(); } catch {}
+        }
+        if (this._multiPaperState.modeAborts) {
+          for (const ac of Object.values(this._multiPaperState.modeAborts)) {
+            if (ac) { try { ac.abort(); } catch {} }
+          }
         }
         if (this._multiPaperState.tabID) {
           try {
