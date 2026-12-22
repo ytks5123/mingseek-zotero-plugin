@@ -3443,26 +3443,29 @@ ${parts.join("\n")}
   }
 
   function parseStudioRect(rawJson, { viewportW = 1280, viewportH = 800 } = {}) {
-    const vw = Math.max(640, Number(viewportW) || 1280);
-    const vh = Math.max(480, Number(viewportH) || 800);
-    const defW = Math.min(860, Math.max(540, Math.round(vw * 0.66)));
-    const defH = Math.min(640, Math.max(440, Math.round(vh * 0.76)));
+    const vw = Math.max(520, Number(viewportW) || 1280);
+    const vh = Math.max(420, Number(viewportH) || 800);
+    const minTop = 74; // Always strictly below Zotero OS titlebar/menu strip to prevent accidental window unmaximize!
+    const maxW = Math.max(460, vw - 24);
+    const maxH = Math.max(360, vh - minTop - 16);
+    const defW = Math.min(maxW, Math.min(820, Math.max(520, Math.round(vw * 0.64))));
+    const defH = Math.min(maxH, Math.min(600, Math.max(420, Math.round(vh * 0.72))));
     const defRect = {
       width: defW,
       height: defH,
-      left: Math.max(16, Math.round((vw - defW) / 2)),
-      top: Math.max(48, Math.round((vh - defH) / 2)),
+      left: Math.max(12, Math.round((vw - defW) / 2)),
+      top: Math.max(minTop, Math.round((vh - defH) / 2)),
     };
     if (!rawJson) return defRect;
     try {
       const obj = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
       if (!obj || typeof obj !== "object") return defRect;
-      const width = Math.max(500, Math.min(vw - 24, Math.round(Number(obj.width) || defW)));
-      const height = Math.max(400, Math.min(vh - 24, Math.round(Number(obj.height) || defH)));
+      const width = Math.max(460, Math.min(maxW, Math.round(Number(obj.width) || defW)));
+      const height = Math.max(360, Math.min(maxH, Math.round(Number(obj.height) || defH)));
       const rawLeft = Number.isFinite(Number(obj.left)) ? Math.round(Number(obj.left)) : defRect.left;
       const rawTop = Number.isFinite(Number(obj.top)) ? Math.round(Number(obj.top)) : defRect.top;
-      const left = Math.max(12 - width + 200, Math.min(vw - 200, rawLeft));
-      const top = Math.max(8, Math.min(vh - 80, rawTop));
+      const left = Math.max(12, Math.min(Math.max(12, vw - width - 12), rawLeft));
+      const top = Math.max(minTop, Math.min(Math.max(minTop, vh - height - 12), rawTop));
       return { left, top, width, height };
     } catch {
       return defRect;

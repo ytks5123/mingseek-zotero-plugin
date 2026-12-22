@@ -10,11 +10,11 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.6.1-v1";
+  const COPILOT_CSS_VERSION = "0.6.2-v1";
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.5.2-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.6.1-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.6.2-mp-v1";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -139,20 +139,26 @@
         position: fixed !important;
         top: 56px;
         left: 160px;
-        width: min(860px, 82vw);
-        height: min(640px, 82vh);
+        width: min(820px, 68vw);
+        height: min(600px, 74vh);
         background: var(--material-sidepane, #f8fafc);
         color: var(--fill-primary, #1f2328);
-        border: 1px solid rgba(15, 23, 42, 0.14);
+        border: 1px solid rgba(15, 23, 42, 0.15);
         border-radius: 15px;
         box-shadow: 0 20px 54px rgba(15, 23, 42, 0.22), 0 2px 10px rgba(15, 23, 42, 0.08);
         z-index: 99981;
         display: none;
         flex-direction: column;
         overflow: hidden;
+        -moz-window-dragging: no-drag !important;
+        app-region: no-drag !important;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
         font-size: 13.5px;
         line-height: 1.5;
+      }
+      #${MULTI_STUDIO_ROOT_ID} * {
+        -moz-window-dragging: no-drag !important;
+        app-region: no-drag !important;
       }
       #${MULTI_STUDIO_ROOT_ID}.is-open { display: flex; }
       #${MULTI_STUDIO_ROOT_ID}.is-docked {
@@ -204,26 +210,31 @@
       #${MULTI_STUDIO_ROOT_ID}.is-float.is-dragging .ms-mp-header {
         cursor: grabbing;
       }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-resize-se {
+      /* Full 8-direction desktop window resize handles (all 4 edges + all 4 corners) */
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz {
         display: none;
         position: absolute;
-        right: 2px;
-        bottom: 2px;
-        width: 18px;
-        height: 18px;
-        cursor: nwse-resize;
-        z-index: 25;
-        color: rgba(100, 116, 139, 0.65);
-        align-items: center;
-        justify-content: center;
-        border-radius: 4px;
+        z-index: 30;
+        user-select: none;
+        -moz-window-dragging: no-drag !important;
       }
-      #${MULTI_STUDIO_ROOT_ID}.is-float .ms-mp-resize-se {
-        display: inline-flex;
+      #${MULTI_STUDIO_ROOT_ID}.is-float .ms-mp-rsz { display: block; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-n { top: 0; left: 14px; right: 14px; height: 7px; cursor: ns-resize; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-s { bottom: 0; left: 14px; right: 14px; height: 7px; cursor: ns-resize; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-w { left: 0; top: 14px; bottom: 14px; width: 7px; cursor: ew-resize; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-e { right: 0; top: 14px; bottom: 14px; width: 7px; cursor: ew-resize; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-nw { top: 0; left: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 32; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-ne { top: 0; right: 0; width: 16px; height: 16px; cursor: nesw-resize; z-index: 32; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-sw { bottom: 0; left: 0; width: 16px; height: 16px; cursor: nesw-resize; z-index: 32; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-se {
+        bottom: 0; right: 0; width: 20px; height: 20px; cursor: nwse-resize; z-index: 32;
+        color: rgba(100, 116, 139, 0.72);
+        align-items: center; justify-content: center; border-radius: 4px 0 12px 0;
       }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-resize-se:hover {
+      #${MULTI_STUDIO_ROOT_ID}.is-float .ms-mp-rsz-se { display: inline-flex; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-se:hover {
         color: var(--accent-blue, #2563eb);
-        background: rgba(37, 99, 235, 0.08);
+        background: rgba(37, 99, 235, 0.10);
       }
       #${MULTI_STUDIO_ROOT_ID} * {
         box-sizing: border-box;
@@ -1764,6 +1775,27 @@
         width: 18px !important;
         height: 18px !important;
         flex: 0 0 18px !important;
+      }
+      /* Native Zotero 7 Tab Strip MingSeek Logo (exact TabBar.jsx data-id & CSSItemTypeIcon data-item-type!) */
+      #tab-bar-container .tab[data-id="mingseek-ai-workspace-tab"] .tab-icon,
+      .tabs .tab[data-id="mingseek-ai-workspace-tab"] .tab-icon,
+      .icon-item-type[data-item-type="mingseek"] {
+        background: url("chrome://mingseek/content/icons/icon-16.svg") center / 16px 16px no-repeat !important;
+        background-image: url("chrome://mingseek/content/icons/icon-16.svg") !important;
+        -moz-context-properties: none !important;
+        mask-image: none !important;
+        -webkit-mask-image: none !important;
+        width: 16px !important;
+        height: 16px !important;
+        flex: 0 0 16px !important;
+        display: inline-block !important;
+      }
+      #tab-bar-container .tab[data-id="mingseek-ai-workspace-tab"] .tab-icon::before,
+      #tab-bar-container .tab[data-id="mingseek-ai-workspace-tab"] .tab-icon::after,
+      .icon-item-type[data-item-type="mingseek"]::before,
+      .icon-item-type[data-item-type="mingseek"]::after {
+        content: none !important;
+        display: none !important;
       }
 
       /* Ensure right sidenav & section header MingSeek icons always scale cleanly at 20x20 / 16x16 across hot-reloads & HiDPI */
@@ -8820,7 +8852,7 @@
       const vw = Number(hostWin.innerWidth) || (doc.documentElement && doc.documentElement.clientWidth) || 1280;
       const vh = Number(hostWin.innerHeight) || (doc.documentElement && doc.documentElement.clientHeight) || 800;
       const savedRect = copilotMod && typeof copilotMod.parseStudioRect === "function"
-        ? copilotMod.parseStudioRect(getPref("studioRectJson", ""), { viewportW: vw, viewportH: vh })
+        ? copilotMod.parseStudioRect(getPref("studioRectV2Json", ""), { viewportW: vw, viewportH: vh })
         : { left: 160, top: 56, width: 840, height: 620 };
 
       const prevViewMode = (this._multiPaperState && this._multiPaperState.viewMode) || "float";
@@ -8967,9 +8999,10 @@
               try {
                 state.prevTabID = ZTabs.selectedID || "zotero-pane";
                 const added = ZTabs.add({
+                  id: "mingseek-ai-workspace-tab",
                   type: "mingseek",
                   title: "明识 AI 工作台",
-                  data: {},
+                  data: { icon: "mingseek" },
                   select: true,
                   onClose: () => {
                     if (!state.tabID) return; // programmatic close when switching to float/dock
@@ -9053,9 +9086,21 @@
       state.hideWorkspace = hideWorkspace;
       state.showWorkspace = showWorkspace;
 
-      // Bind Esc once per host window
+      // Bind Esc, OS-titlebar drag shield & host window resize auto-reclamp once per root
       if (!root.dataset.msEscBound) {
         root.dataset.msEscBound = "1";
+        // Prevent any mousedown/dblclick inside floating workspace from bubbling to Zotero's frameless window drag/unmaximize handler!
+        root.addEventListener("mousedown", (ev) => {
+          if (state.viewMode === "float" || state.viewMode === "dock") ev.stopPropagation();
+        });
+        root.addEventListener("dblclick", (ev) => {
+          if (state.viewMode === "float" || state.viewMode === "dock") ev.stopPropagation();
+        });
+        hostWin.addEventListener("resize", () => {
+          if (state.visible && state.viewMode === "float") {
+            applyFloatRect();
+          }
+        });
         doc.addEventListener("keydown", (ev) => {
           if (ev.key === "Escape" && state.visible && root.classList.contains("is-open")) {
             if (state.pickerOpen) {
@@ -9629,11 +9674,19 @@
         if (state.viewMode !== "tab") hdrR.appendChild(closeBtn);
         hdr.appendChild(hdrR);
 
-        // Bind drag-to-move on header in float mode
+        // Shield double-click on floating header so it never triggers Zotero window unmaximize
+        hdr.addEventListener("dblclick", (ev) => {
+          if (state.viewMode === "float") {
+            ev.preventDefault();
+            ev.stopPropagation();
+          }
+        });
+        // Bind drag-to-move on header in float mode (strictly clamped below Zotero OS titlebar!)
         hdr.addEventListener("mousedown", (ev) => {
           if (state.viewMode !== "float" || ev.button !== 0) return;
           if (ev.target && ev.target.closest && ev.target.closest("button, input, textarea, select, [role='button']")) return;
           ev.preventDefault();
+          ev.stopPropagation();
           const startX = ev.clientX;
           const startY = ev.clientY;
           const origL = state.floatRect.left;
@@ -9642,8 +9695,8 @@
           const onMove = (mv) => {
             const curVw = Number(hostWin.innerWidth) || 1280;
             const curVh = Number(hostWin.innerHeight) || 800;
-            const nl = Math.max(12 - state.floatRect.width + 200, Math.min(curVw - 200, origL + (mv.clientX - startX)));
-            const nt = Math.max(8, Math.min(curVh - 80, origT + (mv.clientY - startY)));
+            const nl = Math.max(12, Math.min(Math.max(12, curVw - state.floatRect.width - 12), origL + (mv.clientX - startX)));
+            const nt = Math.max(74, Math.min(Math.max(74, curVh - 80), origT + (mv.clientY - startY)));
             state.floatRect = { ...state.floatRect, left: Math.round(nl), top: Math.round(nt) };
             root.style.left = `${state.floatRect.left}px`;
             root.style.top = `${state.floatRect.top}px`;
@@ -9652,7 +9705,7 @@
             root.classList.remove("is-dragging");
             doc.removeEventListener("mousemove", onMove, true);
             doc.removeEventListener("mouseup", onUp, true);
-            try { setPref("studioRectJson", JSON.stringify(state.floatRect)); } catch {}
+            try { setPref("studioRectV2Json", JSON.stringify(state.floatRect)); } catch {}
           };
           doc.addEventListener("mousemove", onMove, true);
           doc.addEventListener("mouseup", onUp, true);
@@ -10472,38 +10525,67 @@
         dock.appendChild(box);
         root.appendChild(dock);
 
-        // 5. Bottom-right diagonal resize grip (visible in float mode!)
-        const resizeHandle = createHtmlEl(doc, "div", "ms-mp-resize-se");
-        resizeHandle.title = "拖动调整窗口大小";
-        resizeHandle.appendChild(createSvgIcon(doc, [
-          { d: "M16 20L20 16M11 20L20 11M6 20L20 6" },
-        ], 12, { strokeWidth: 2 }));
-        resizeHandle.addEventListener("mousedown", (ev) => {
-          if (state.viewMode !== "float" || ev.button !== 0) return;
-          ev.preventDefault();
-          ev.stopPropagation();
-          const startX = ev.clientX;
-          const startY = ev.clientY;
-          const origW = state.floatRect.width;
-          const origH = state.floatRect.height;
-          const onMove = (mv) => {
-            const curVw = Number(hostWin.innerWidth) || 1280;
-            const curVh = Number(hostWin.innerHeight) || 800;
-            const nw = Math.max(500, Math.min(curVw - 24, origW + (mv.clientX - startX)));
-            const nh = Math.max(400, Math.min(curVh - 24, origH + (mv.clientY - startY)));
-            state.floatRect = { ...state.floatRect, width: Math.round(nw), height: Math.round(nh) };
-            root.style.width = `${state.floatRect.width}px`;
-            root.style.height = `${state.floatRect.height}px`;
-          };
-          const onUp = () => {
-            doc.removeEventListener("mousemove", onMove, true);
-            doc.removeEventListener("mouseup", onUp, true);
-            try { setPref("studioRectJson", JSON.stringify(state.floatRect)); } catch {}
-          };
-          doc.addEventListener("mousemove", onMove, true);
-          doc.addEventListener("mouseup", onUp, true);
-        });
-        root.appendChild(resizeHandle);
+        // 5. Full 8-direction desktop window resize handles (all 4 edges + all 4 corners!)
+        for (const dir of ["n", "s", "w", "e", "nw", "ne", "sw", "se"]) {
+          const handle = createHtmlEl(doc, "div", `ms-mp-rsz ms-mp-rsz-${dir}`);
+          handle.dataset.rszDir = dir;
+          if (dir === "se") {
+            handle.title = "拖动任意边缘或四角调整浮空窗大小";
+            handle.appendChild(createSvgIcon(doc, [
+              { d: "M16 20L20 16M11 20L20 11M6 20L20 6" },
+            ], 12, { strokeWidth: 2 }));
+          }
+          handle.addEventListener("mousedown", (ev) => {
+            if (state.viewMode !== "float" || ev.button !== 0) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            const startX = ev.clientX;
+            const startY = ev.clientY;
+            const orig = { ...state.floatRect };
+            const onMove = (mv) => {
+              const curVw = Number(hostWin.innerWidth) || 1280;
+              const curVh = Number(hostWin.innerHeight) || 800;
+              const minW = 460;
+              const minH = 360;
+              const minTop = 74;
+              const dx = mv.clientX - startX;
+              const dy = mv.clientY - startY;
+              let l = orig.left;
+              let t = orig.top;
+              let w = orig.width;
+              let h = orig.height;
+              if (dir.includes("e")) {
+                w = Math.max(minW, Math.min(curVw - orig.left - 12, orig.width + dx));
+              }
+              if (dir.includes("s")) {
+                h = Math.max(minH, Math.min(curVh - orig.top - 12, orig.height + dy));
+              }
+              if (dir.includes("w")) {
+                const maxLeft = orig.left + orig.width - minW;
+                l = Math.max(12, Math.min(maxLeft, orig.left + dx));
+                w = orig.left + orig.width - l;
+              }
+              if (dir.includes("n")) {
+                const maxTop = orig.top + orig.height - minH;
+                t = Math.max(minTop, Math.min(maxTop, orig.top + dy));
+                h = orig.top + orig.height - t;
+              }
+              state.floatRect = { left: Math.round(l), top: Math.round(t), width: Math.round(w), height: Math.round(h) };
+              root.style.left = `${state.floatRect.left}px`;
+              root.style.top = `${state.floatRect.top}px`;
+              root.style.width = `${state.floatRect.width}px`;
+              root.style.height = `${state.floatRect.height}px`;
+            };
+            const onUp = () => {
+              doc.removeEventListener("mousemove", onMove, true);
+              doc.removeEventListener("mouseup", onUp, true);
+              try { setPref("studioRectV2Json", JSON.stringify(state.floatRect)); } catch {}
+            };
+            doc.addEventListener("mousemove", onMove, true);
+            doc.addEventListener("mouseup", onUp, true);
+          });
+          root.appendChild(handle);
+        }
 
         if (wasNearBottom) {
           msgWrap.scrollTop = msgWrap.scrollHeight;

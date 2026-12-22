@@ -1066,10 +1066,12 @@ test("v0.6.0 context capsules (annotations/notes/clipboard), Library Radar 120-p
   const cited = copilot.extractCitedPaperIndices("推荐 [文献3]、[文献12 P4] 与 [文献3] 还有 [文献999] 和 [文献7]。", 120);
   assert.deepEqual(cited, [3, 12, 7]);
 
-  // 4. Studio rect clamping protects off-screen coordinates
+  // 4. Studio rect clamping keeps window strictly below OS titlebar (top >= 46) and inside shrunk viewport
   const rect = copilot.parseStudioRect(JSON.stringify({ left: 5000, top: -200, width: 300, height: 200 }), { viewportW: 1280, viewportH: 800 });
-  assert.ok(rect.width >= 500 && rect.height >= 400);
-  assert.ok(rect.top >= 8 && rect.left <= 1280 - 200);
+  assert.ok(rect.width >= 460 && rect.height >= 360);
+  assert.ok(rect.top >= 74 && rect.left + rect.width <= 1280 - 12);
+  const shrunk = copilot.parseStudioRect(JSON.stringify({ left: 20, top: 44, width: 1850, height: 950 }), { viewportW: 960, viewportH: 640 });
+  assert.ok(shrunk.width <= 960 - 24 && shrunk.height <= 640 - 74 - 16 && shrunk.top >= 74);
 
   // 5. General chat history persistence & empty omission
   const emptyStore = copilot.parsePersistedHistoryStore("");
