@@ -8059,7 +8059,7 @@
           now: Date.now(),
         }
       );
-      this._scheduleHistoryFlush();
+      void this._schedulePersistHistoryWrite();
     }
 
     async _resolveMultiPaperEntry(item) {
@@ -8482,7 +8482,11 @@
           if (assistantTurn.reasoning && !assistantTurn.reasoningUserToggled) assistantTurn.reasoningOpen = false;
           assistantTurn.pending = false;
           assistantTurn.model = (result.doneEvent && result.doneEvent.model) || "deepseek-flash";
-          this._persistMultiSession(state);
+          try {
+            this._persistMultiSession(state);
+          } catch (persistErr) {
+            log(`Persist multi-paper session failed: ${persistErr}`);
+          }
         } catch (err) {
           const aborted = err && (err.name === "AbortError" || (abortController && abortController.signal.aborted));
           if (aborted) {
@@ -8665,7 +8669,7 @@
               delBtn.addEventListener("click", () => {
                 if (copilotMod && typeof copilotMod.deletePersistedMultiSession === "function") {
                   this._historyStore = copilotMod.deletePersistedMultiSession(this._historyStore, rec.id);
-                  this._scheduleHistoryFlush();
+                  void this._schedulePersistHistoryWrite();
                   render();
                 }
               });

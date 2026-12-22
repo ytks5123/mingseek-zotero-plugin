@@ -973,3 +973,26 @@ test("v0.5.1 filterLibraryItemsForPicker filters multi-keyword queries across ti
   const capped = copilot.filterLibraryItemsForPicker(pool, { limit: 2 });
   assert.equal(capped.length, 2);
 });
+
+test("v0.5.3 static integrity: every this.method() and copilotMod.method() call in mingseek.js exists", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const msSrc = fs.readFileSync(path.join(dir, "../content/mingseek.js"), "utf8");
+  const defs = new Set();
+  for (const m of msSrc.matchAll(/^\s+(?:async\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(/gm)) {
+    defs.add(m[1]);
+  }
+  const missingThis = [];
+  for (const m of msSrc.matchAll(/\bthis\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
+    if (!defs.has(m[1])) missingThis.push(m[1]);
+  }
+  assert.deepEqual([...new Set(missingThis)], []);
+
+  const missingCopilot = [];
+  for (const m of msSrc.matchAll(/(?:copilotMod|this\._copilotModule)\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
+    if (typeof copilot[m[1]] !== "function") missingCopilot.push(m[1]);
+  }
+  assert.deepEqual([...new Set(missingCopilot)], []);
+});
