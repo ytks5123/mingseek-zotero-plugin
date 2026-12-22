@@ -10,11 +10,11 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.6.0-v1";
+  const COPILOT_CSS_VERSION = "0.6.1-v1";
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.5.2-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.6.0-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.6.1-mp-v1";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -173,13 +173,29 @@
         bottom: auto !important;
         width: 100% !important;
         height: 100% !important;
+        min-height: 0 !important;
         max-width: none !important;
         max-height: none !important;
         border: none !important;
         border-radius: 0 !important;
         box-shadow: none !important;
         z-index: 1 !important;
-        flex: 1 1 auto !important;
+        flex: 1 1 0 !important;
+      }
+      tab-content.ms-zotero-tab-host {
+        display: flex !important;
+        flex-direction: column !important;
+        width: 100% !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+      }
+      #tab-bar-container .tab[data-type="mingseek"] .tab-icon,
+      .tabs .tab[data-type="mingseek"] .tab-icon {
+        background-image: url("chrome://mingseek/content/icons/icon-16.svg") !important;
+        background-size: 16px 16px !important;
+        background-repeat: no-repeat !important;
+        background-position: center !important;
       }
       #${MULTI_STUDIO_ROOT_ID}.is-float .ms-mp-header {
         cursor: grab;
@@ -8550,8 +8566,12 @@
       const regTargets = [];
       const seen = new Set();
       for (const it of selected) {
+        if (!it || (typeof it.isNote === "function" && it.isNote())) continue;
         const t = this._resolveCanonicalTarget(it);
-        if (t && !seen.has(t.canonicalKey)) {
+        if (!t || !t.canonicalItem) continue;
+        if (typeof t.canonicalItem.isNote === "function" && t.canonicalItem.isNote()) continue;
+        if (typeof t.canonicalItem.isRegularItem === "function" && !t.canonicalItem.isRegularItem() && t.canonicalItem.attachmentContentType !== "application/pdf") continue;
+        if (!seen.has(t.canonicalKey)) {
           seen.add(t.canonicalKey);
           regTargets.push(t.canonicalItem);
         }
@@ -8781,8 +8801,12 @@
       const rawTargets = [];
       const seen = new Set();
       for (const it of Array.isArray(items) ? items : []) {
+        if (!it || (typeof it.isNote === "function" && it.isNote())) continue;
         const t = this._resolveCanonicalTarget(it);
-        if (t && !seen.has(t.canonicalKey)) {
+        if (!t || !t.canonicalItem) continue;
+        if (typeof t.canonicalItem.isNote === "function" && t.canonicalItem.isNote()) continue;
+        if (typeof t.canonicalItem.isRegularItem === "function" && !t.canonicalItem.isRegularItem() && t.canonicalItem.attachmentContentType !== "application/pdf") continue;
+        if (!seen.has(t.canonicalKey)) {
           seen.add(t.canonicalKey);
           rawTargets.push(t);
           if (rawTargets.length >= maxItems) break;
@@ -8929,7 +8953,7 @@
           state.tabID = null;
           state.tabContainer = null;
           if (ZTabs && typeof ZTabs.close === "function") {
-            try { ZTabs.close(closingId); } catch {}
+            try { ZTabs.close(closingId, { skipHistory: true }); } catch {}
           }
         }
       };
@@ -8943,8 +8967,9 @@
               try {
                 state.prevTabID = ZTabs.selectedID || "zotero-pane";
                 const added = ZTabs.add({
-                  type: "mingseek-ai",
+                  type: "mingseek",
                   title: "明识 AI 工作台",
+                  data: {},
                   select: true,
                   onClose: () => {
                     if (!state.tabID) return; // programmatic close when switching to float/dock
@@ -8962,10 +8987,13 @@
                 if (added && added.id && added.container) {
                   state.tabID = added.id;
                   state.tabContainer = added.container;
+                  added.container.classList.add("ms-zotero-tab-host");
                   added.container.style.display = "flex";
                   added.container.style.flexDirection = "column";
+                  added.container.style.flex = "1 1 0";
                   added.container.style.width = "100%";
                   added.container.style.height = "100%";
+                  added.container.style.minHeight = "0";
                   added.container.style.overflow = "hidden";
                   added.container.appendChild(root);
                   state.viewMode = "tab";
@@ -8989,11 +9017,11 @@
               return;
             }
           }
-          // Fallback if Zotero_Tabs unavailable: expand floating rect gracefully
+          // Fallback if Zotero_Tabs truly unavailable: stay cleanly below tab strip (top: 82px)
           state.viewMode = "float";
           const curVw = Number(hostWin.innerWidth) || 1280;
           const curVh = Number(hostWin.innerHeight) || 800;
-          state.floatRect = { left: 20, top: 44, width: Math.max(640, curVw - 40), height: Math.max(480, curVh - 60) };
+          state.floatRect = { left: 24, top: 82, width: Math.max(640, curVw - 48), height: Math.max(440, curVh - 104) };
           state.visible = true;
           render();
           return;
@@ -9109,8 +9137,12 @@
         const out = [];
         const seenKeys = new Set();
         for (const it of sel) {
+          if (!it || (typeof it.isNote === "function" && it.isNote())) continue;
           const t = this._resolveCanonicalTarget(it);
-          if (t && !seenKeys.has(t.canonicalKey)) {
+          if (!t || !t.canonicalItem) continue;
+          if (typeof t.canonicalItem.isNote === "function" && t.canonicalItem.isNote()) continue;
+          if (typeof t.canonicalItem.isRegularItem === "function" && !t.canonicalItem.isRegularItem() && t.canonicalItem.attachmentContentType !== "application/pdf") continue;
+          if (!seenKeys.has(t.canonicalKey)) {
             seenKeys.add(t.canonicalKey);
             out.push(t);
           }
