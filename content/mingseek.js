@@ -14,7 +14,7 @@
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.5.2-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.6.3-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.6.5-mp-v1";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -266,26 +266,39 @@
         box-shadow: none;
       }
 
-      /* Header */
+      /* Header (v0.6.5 Plan A: clean single-row chrome even at 360px docked width) */
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-header {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         align-items: center;
         justify-content: space-between;
-        gap: 8px 10px;
-        padding: 10px 16px;
+        gap: 8px;
+        padding: 8px 14px;
         border-bottom: 1px solid rgba(15, 23, 42, 0.07);
         background: var(--material-background, #ffffff);
         flex: 0 0 auto;
+        position: relative;
+        z-index: 40;
+      }
+      #${MULTI_STUDIO_ROOT_ID}.is-narrow .ms-mp-header {
+        padding: 7px 10px;
+        gap: 4px;
+      }
+      #${MULTI_STUDIO_ROOT_ID}.is-narrow .ms-mp-narrow-hide {
+        display: none !important;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-hdr-left {
         display: flex;
         align-items: center;
-        gap: 9px;
+        gap: 8px;
         min-width: 0;
+        flex: 1 1 auto;
+      }
+      #${MULTI_STUDIO_ROOT_ID}.is-narrow .ms-mp-hdr-left {
+        gap: 6px;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-title {
-        font-size: 15px;
+        font-size: 14.5px;
         font-weight: 700;
         letter-spacing: -0.01em;
         color: var(--fill-primary, #0f172a);
@@ -303,9 +316,174 @@
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-hdr-acts {
         display: flex;
         align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
+        gap: 4px;
+        flex: 0 0 auto;
         justify-content: flex-end;
+      }
+      #${MULTI_STUDIO_ROOT_ID}.is-narrow .ms-mp-hdr-acts {
+        gap: 2px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-icon-btn {
+        position: relative;
+        width: 28px !important;
+        height: 28px !important;
+        padding: 0 !important;
+        border: none !important;
+        border-radius: 8px !important;
+        background: transparent !important;
+        color: var(--fill-secondary, #475569) !important;
+        cursor: pointer;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        transition: background 0.12s, color 0.12s;
+      }
+      #${MULTI_STUDIO_ROOT_ID}.is-narrow button.ms-mp-icon-btn {
+        width: 26px !important;
+        height: 26px !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-icon-btn:hover:not(:disabled) {
+        background: rgba(15, 23, 42, 0.06) !important;
+        color: var(--fill-primary, #0f172a) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-icon-btn.is-active {
+        background: rgba(37, 99, 235, 0.10) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-icon-btn.is-close:hover:not(:disabled) {
+        background: rgba(220, 38, 38, 0.10) !important;
+        color: #dc2626 !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-icon-btn:disabled {
+        opacity: 0.34;
+        cursor: default;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-icon-badge {
+        position: absolute;
+        top: 1px;
+        right: 1px;
+        min-width: 13px;
+        height: 13px;
+        padding: 0 3px;
+        border-radius: 999px;
+        background: var(--accent-blue, #2563eb);
+        color: #ffffff;
+        font-size: 9px;
+        font-weight: 700;
+        line-height: 13px;
+        text-align: center;
+        pointer-events: none;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-menu-wrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-popover {
+        position: absolute;
+        z-index: 65;
+        background: var(--material-background, #ffffff);
+        border: 1px solid rgba(15, 23, 42, 0.11);
+        border-radius: 12px;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.06);
+        padding: 5px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-popover.is-down {
+        top: calc(100% + 6px);
+        right: 0;
+        min-width: 196px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-popover.is-up {
+        bottom: calc(100% + 8px);
+        left: 0;
+        min-width: 244px;
+        max-width: min(312px, calc(100vw - 44px));
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-menu-hdr {
+        font-size: 10.5px;
+        font-weight: 600;
+        color: var(--fill-secondary, #94a3b8);
+        padding: 4px 9px 2px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-menu-sep {
+        height: 1px;
+        margin: 3px 6px;
+        background: rgba(15, 23, 42, 0.07);
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-menu-item {
+        width: 100% !important;
+        height: auto !important;
+        min-height: 34px !important;
+        border: none !important;
+        background: transparent !important;
+        color: var(--fill-primary, #1e293b) !important;
+        border-radius: 8px !important;
+        padding: 6px 9px !important;
+        font-size: 12.5px !important;
+        font-weight: 500 !important;
+        text-align: left !important;
+        cursor: pointer;
+        display: flex !important;
+        align-items: center !important;
+        gap: 9px;
+        transition: background 0.12s, color 0.12s;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-menu-item:hover:not(:disabled) {
+        background: rgba(37, 99, 235, 0.07) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-menu-item.is-selected {
+        background: rgba(37, 99, 235, 0.09) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
+        font-weight: 600 !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-menu-item:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-menu-ico {
+        width: 18px;
+        height: 18px;
+        flex: 0 0 18px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--fill-secondary, #64748b);
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-menu-item.is-selected .ms-mp-menu-ico,
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-menu-item:hover:not(:disabled) .ms-mp-menu-ico {
+        color: var(--accent-blue, #2563eb);
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-menu-copy {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-menu-copy strong {
+        font-size: 12.5px;
+        font-weight: 600;
+        line-height: 1.3;
+        color: inherit;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-menu-copy span {
+        font-size: 11px;
+        font-weight: 400;
+        line-height: 1.35;
+        color: var(--fill-secondary, #64748b);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-menu-tail {
+        flex: 0 0 auto;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--accent-blue, #2563eb);
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-hbtn {
         height: 30px !important;
@@ -411,15 +589,110 @@
         color: var(--accent-blue, #2563eb) !important;
       }
 
-      /* Papers strip */
+      /* Collapsible context summary strip (v0.6.5) */
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-papers-bar {
-        padding: 10px 18px 9px;
-        border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+        padding: 6px 14px;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.06);
         background: var(--material-background, #ffffff);
         display: flex;
         flex-direction: column;
         gap: 7px;
         flex: 0 0 auto;
+      }
+      #${MULTI_STUDIO_ROOT_ID}.is-narrow .ms-mp-papers-bar {
+        padding: 6px 10px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ctx-summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 26px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ctx-left {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        flex: 1 1 auto;
+        color: var(--fill-secondary, #64748b);
+        font-size: 12px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ctx-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 500;
+        color: var(--fill-primary, #1e293b);
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-ctx-link {
+        border: none !important;
+        background: transparent !important;
+        padding: 0 !important;
+        height: auto !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        color: var(--fill-primary, #1e293b) !important;
+        cursor: pointer;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+        text-align: left;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-ctx-link:hover {
+        color: var(--accent-blue, #2563eb) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ctx-sub {
+        font-size: 11px;
+        color: var(--fill-secondary, #64748b);
+        white-space: nowrap;
+        flex: 0 0 auto;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ctx-right {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex: 0 0 auto;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-mini-btn {
+        height: 24px !important;
+        border: 1px solid rgba(15, 23, 42, 0.09) !important;
+        background: transparent !important;
+        color: var(--fill-secondary, #475569) !important;
+        border-radius: 7px !important;
+        padding: 0 8px !important;
+        font-size: 11.5px !important;
+        font-weight: 500 !important;
+        cursor: pointer;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 3px;
+        white-space: nowrap;
+        transition: background 0.12s, border-color 0.12s, color 0.12s;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-mini-btn:hover:not(:disabled) {
+        background: rgba(15, 23, 42, 0.05) !important;
+        color: var(--fill-primary, #0f172a) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-mini-btn.is-accent {
+        border-color: rgba(37, 99, 235, 0.30) !important;
+        background: rgba(37, 99, 235, 0.06) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
+        font-weight: 600 !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-mini-btn.is-accent:hover:not(:disabled) {
+        background: rgba(37, 99, 235, 0.13) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-mini-btn.is-active {
+        border-color: var(--accent-blue, #2563eb) !important;
+        background: var(--accent-blue, #2563eb) !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-mini-btn:disabled {
+        opacity: 0.42;
+        cursor: default;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-chips {
         display: flex;
@@ -943,7 +1216,43 @@
         scrollbar-gutter: stable;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-think.is-open .ms-mp-think-body { display: block; }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-acts { display: flex; gap: 6px; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-acts {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 2px;
+        padding-top: 6px;
+        border-top: 1px solid rgba(15, 23, 42, 0.05);
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-msg-btn {
+        height: 26px !important;
+        border: none !important;
+        background: transparent !important;
+        color: var(--fill-secondary, #64748b) !important;
+        border-radius: 7px !important;
+        padding: 0 8px !important;
+        font-size: 11.5px !important;
+        font-weight: 500 !important;
+        cursor: pointer;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 4px;
+        white-space: nowrap;
+        transition: background 0.12s, color 0.12s;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-msg-btn:hover:not(:disabled) {
+        background: rgba(15, 23, 42, 0.06) !important;
+        color: var(--fill-primary, #0f172a) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-msg-btn.is-done {
+        color: #047857 !important;
+        background: rgba(16, 185, 129, 0.09) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-msg-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-err {
         padding: 9px 13px;
         border-radius: 9px;
@@ -952,42 +1261,57 @@
         font-size: 12.5px;
       }
 
-      /* Floating rounded composer */
+      /* Unified ChatGPT/Gemini rounded composer (v0.6.5) */
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-dock {
-        padding: 10px 20px 14px;
+        padding: 8px 14px 12px;
         background: var(--material-sidepane, #f8fafc);
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 6px;
         flex: 0 0 auto;
+        position: relative;
+        z-index: 35;
       }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-quick-row {
+      #${MULTI_STUDIO_ROOT_ID}.is-narrow .ms-mp-dock {
+        padding: 6px 10px 10px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-attached-row {
         display: flex;
+        align-items: center;
         flex-wrap: wrap;
         gap: 6px;
       }
-      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-qchip {
-        height: 27px !important;
-        border: 1px solid rgba(15, 23, 42, 0.10) !important;
-        background: var(--material-background, #ffffff) !important;
-        color: var(--fill-primary, #334155) !important;
-        border-radius: 999px !important;
-        padding: 0 11px !important;
-        font-size: 11.5px !important;
-        font-weight: 500 !important;
-        cursor: pointer;
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-attached-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 24px;
+        padding: 0 5px 0 9px;
+        border-radius: 999px;
+        border: 1px solid rgba(37, 99, 235, 0.28);
+        background: rgba(37, 99, 235, 0.08);
+        color: #1d4ed8;
+        font-size: 11.5px;
+        font-weight: 500;
+        max-width: 240px;
       }
-      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-qchip:hover:not(:disabled) {
-        border-color: rgba(37, 99, 235, 0.45) !important;
-        color: var(--accent-blue, #1d4ed8) !important;
-        background: rgba(37, 99, 235, 0.06) !important;
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-attached-pill.is-green {
+        border-color: rgba(16, 185, 129, 0.34);
+        background: rgba(16, 185, 129, 0.10);
+        color: #047857;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-attached-pill span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-input-box {
         display: flex;
-        align-items: flex-end;
-        gap: 10px;
-        padding: 10px 12px 10px 14px;
-        border-radius: 14px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 5px;
+        padding: 10px 10px 8px 12px;
+        border-radius: 16px;
         border: 1px solid rgba(15, 23, 42, 0.13);
         background: var(--material-background, #ffffff);
         box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
@@ -1000,7 +1324,7 @@
       #${MULTI_STUDIO_ROOT_ID} textarea.ms-mp-textarea {
         appearance: none !important;
         -moz-appearance: none !important;
-        flex: 1 1 auto;
+        width: 100%;
         border: none !important;
         outline: none !important;
         box-shadow: none !important;
@@ -1010,20 +1334,72 @@
         font-size: 13.5px !important;
         line-height: 1.5 !important;
         resize: none !important;
-        padding: 2px 0 !important;
-        min-height: 40px !important;
+        padding: 0 2px !important;
+        min-height: 36px !important;
         max-height: 120px !important;
       }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-composer-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 2px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-composer-left {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-cbtn {
+        position: relative;
+        height: 28px !important;
+        min-width: 28px !important;
+        padding: 0 7px !important;
+        border-radius: 8px !important;
+        border: none !important;
+        background: transparent !important;
+        color: var(--fill-secondary, #475569) !important;
+        font-size: 12px !important;
+        font-weight: 500 !important;
+        cursor: pointer;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 4px;
+        transition: background 0.12s, color 0.12s;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-cbtn:hover:not(:disabled) {
+        background: rgba(15, 23, 42, 0.06) !important;
+        color: var(--fill-primary, #0f172a) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-cbtn.is-open,
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-cbtn.has-active {
+        background: rgba(37, 99, 235, 0.10) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-cbtn:disabled {
+        opacity: 0.38;
+        cursor: default;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-cbtn-dot {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--accent-blue, #2563eb);
+      }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-send {
-        width: 34px !important;
-        height: 34px !important;
+        width: 30px !important;
+        height: 30px !important;
         padding: 0 !important;
         border-radius: 999px !important;
         border: none !important;
         background: var(--accent-blue, #2563eb) !important;
         color: #ffffff !important;
         cursor: pointer;
-        flex: 0 0 34px;
+        flex: 0 0 30px;
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
@@ -1060,7 +1436,18 @@
         font-weight: 500 !important;
         cursor: pointer;
         white-space: nowrap;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 2px;
         transition: background 0.12s, color 0.12s, box-shadow 0.12s;
+      }
+      #${MULTI_STUDIO_ROOT_ID}.is-narrow button.ms-mp-mode-btn {
+        padding: 0 6.5px !important;
+        font-size: 11.5px !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-mode-cnt {
+        font-size: 10.5px;
+        opacity: 0.78;
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-mode-btn:hover,
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-win-btn:hover {
@@ -8673,12 +9060,14 @@
       });
     }
 
-    async saveMultiPaperReviewAsNote(state, hostWin = null) {
+    async saveMultiPaperReviewAsNote(state, hostWin = null, { turnsOverride = null } = {}) {
       if (!state || !this._copilotModule) throw new Error("无法保存综述笔记");
       const activeMode = state.contextMode || "multi";
+      const hasOverride = Array.isArray(turnsOverride) && turnsOverride.length > 0;
       if (activeMode === "single" && state.singleItem) {
         const sess = this._getCopilotSession(state.singleCanonicalKey);
-        const doneTurns = (sess && sess.turns ? sess.turns : []).filter((t) => !t.pending && String(t.content || "").trim());
+        const rawSingle = hasOverride ? turnsOverride : (sess && sess.turns ? sess.turns : []);
+        const doneTurns = rawSingle.filter((t) => !t.pending && String(t.content || "").trim());
         if (!doneTurns.length) throw new Error("暂无可保存的对话内容");
         return this.saveTurnsAsNote(state.singleItem, {
           title: (sess.contextInfo && sess.contextInfo.title) || "",
@@ -8686,7 +9075,9 @@
           turns: doneTurns,
         });
       }
-      const srcTurns = activeMode === "radar" ? state.radarTurns : (activeMode === "general" ? state.generalTurns : state.turns);
+      const srcTurns = hasOverride
+        ? turnsOverride
+        : (activeMode === "radar" ? state.radarTurns : (activeMode === "general" ? state.generalTurns : state.turns));
       const srcPapers = activeMode === "radar" ? state.radarPapers : (activeMode === "general" ? [] : state.papers);
       const doneTurns = (srcTurns || []).filter((t) => !t.pending && String(t.content || "").trim());
       if (!doneTurns.length) throw new Error("暂无可保存的内容");
@@ -8920,6 +9311,8 @@
           abortController: null,
           errorMessage: "",
           historyOpen: false,
+          openMenu: "",
+          papersExpanded: null,
           pickerOpen: false,
           pickerScope: "collection",
           pickerQuery: "",
@@ -8939,6 +9332,7 @@
         const st = this._multiPaperState;
         st.visible = true;
         st.contextMode = desiredMode;
+        st.openMenu = "";
         if (customTitle && desiredMode === "multi") st.title = customTitle;
         if (radarScope && desiredMode === "radar") st.radarScope = radarScope;
         if (!appendToExisting && desiredMode === "multi" && rawTargets.length > 0) {
@@ -8982,6 +9376,7 @@
           root.style.top = "";
           root.style.height = "";
           root.style.width = `${dw}px`;
+          root.classList.toggle("is-narrow", dw < 560);
           return;
         }
         if (state.viewMode !== "float") {
@@ -8989,6 +9384,7 @@
           root.style.top = "";
           root.style.width = "";
           root.style.height = "";
+          root.classList.toggle("is-narrow", curVw < 560);
           return;
         }
         const r = copilotMod && typeof copilotMod.parseStudioRect === "function"
@@ -8999,6 +9395,7 @@
         root.style.top = `${r.top}px`;
         root.style.width = `${r.width}px`;
         root.style.height = `${r.height}px`;
+        root.classList.toggle("is-narrow", r.width < 560);
       };
 
       const closeNativeTabKeepRoot = () => {
@@ -9118,18 +9515,34 @@
         // Prevent any mousedown/dblclick inside floating workspace from bubbling to Zotero's frameless window drag/unmaximize handler!
         root.addEventListener("mousedown", (ev) => {
           if (state.viewMode === "float" || state.viewMode === "dock") ev.stopPropagation();
+          if (state.openMenu && (!ev.target || !ev.target.closest || !ev.target.closest(".ms-mp-popover, .ms-mp-menu-trigger"))) {
+            state.openMenu = "";
+            if (typeof state.render === "function") state.render();
+          }
+        });
+        doc.addEventListener("mousedown", (ev) => {
+          if (state.visible && state.openMenu && (!ev.target || !ev.target.closest || !ev.target.closest(".ms-mp-popover, .ms-mp-menu-trigger"))) {
+            state.openMenu = "";
+            if (typeof state.render === "function") state.render();
+          }
         });
         root.addEventListener("dblclick", (ev) => {
           if (state.viewMode === "float" || state.viewMode === "dock") ev.stopPropagation();
         });
         hostWin.addEventListener("resize", () => {
-          if (state.visible && (state.viewMode === "float" || state.viewMode === "dock")) {
+          if (state.visible) {
             applyFloatRect();
           }
         });
         doc.addEventListener("keydown", (ev) => {
           if (ev.key === "Escape" && state.visible && root.classList.contains("is-open")) {
-            if (state.pickerOpen) {
+            if (state.openMenu) {
+              state.openMenu = "";
+              if (typeof state.render === "function") state.render();
+            } else if (state.historyOpen) {
+              state.historyOpen = false;
+              if (typeof state.render === "function") state.render();
+            } else if (state.pickerOpen) {
               state.pickerOpen = false;
               if (typeof state.render === "function") state.render();
             } else if (state.viewMode !== "tab") {
@@ -9278,6 +9691,7 @@
         const imageSizeKb = imgAtt ? (imgAtt.sizeKb || 0) : 0;
 
         state.errorMessage = "";
+        state.openMenu = "";
         const ACCtor = getWinGlobal("AbortController", hostWin);
         const abortController = ACCtor ? new ACCtor() : null;
 
@@ -9562,28 +9976,38 @@
         const streamingNow = isCurrentlyStreaming();
         const activeTurns = getActiveTurns();
 
-        // 1. Unified Header Bar (draggable in float mode!)
+        // 1. Unified Minimalist Header Bar (v0.6.5 Plan A: 4 mode tabs + compact icon actions)
         const hdr = createHtmlEl(doc, "div", "ms-mp-header");
         const hdrL = createHtmlEl(doc, "div", "ms-mp-hdr-left");
-        hdrL.appendChild(createMingSeekLogoSvg(doc, 22));
-        hdrL.appendChild(createHtmlEl(doc, "span", "ms-mp-title", "明识 AI"));
+        const logoEl = createMingSeekLogoSvg(doc, 20);
+        hdrL.appendChild(logoEl);
+        hdrL.appendChild(createHtmlEl(doc, "span", "ms-mp-title ms-mp-narrow-hide", "明识 AI"));
 
-        // 4-Mode Context Switcher
+        // 4-Mode Context Switcher (Plan A: kept directly accessible on 1 line)
         const modeSeg = createHtmlEl(doc, "div", "ms-mp-mode-seg");
         const modeDefs = [
           { id: "single", label: "单篇" },
-          { id: "multi", label: state.papers.length ? `多文献 (${state.papers.length})` : "多文献" },
-          { id: "radar", label: "分类快筛" },
+          { id: "multi", label: "多文献", count: state.papers.length },
+          { id: "radar", narrowPrefix: "分类", label: "快筛" },
           { id: "general", label: "通用" },
         ];
         for (const md of modeDefs) {
-          const mb = createHtmlEl(doc, "button", activeMode === md.id ? "ms-mp-mode-btn is-active" : "ms-mp-mode-btn", md.label);
+          const mb = createHtmlEl(doc, "button", activeMode === md.id ? "ms-mp-mode-btn is-active" : "ms-mp-mode-btn");
           mb.type = "button";
+          mb.dataset.msMode = md.id;
           mb.disabled = streamingNow;
+          if (md.narrowPrefix) {
+            mb.appendChild(createHtmlEl(doc, "span", "ms-mp-narrow-hide", md.narrowPrefix));
+          }
+          mb.appendChild(doc.createTextNode(md.label));
+          if (md.count) {
+            mb.appendChild(createHtmlEl(doc, "span", "ms-mp-mode-cnt", `(${md.count})`));
+          }
           mb.addEventListener("click", async () => {
             if (streamingNow || state.contextMode === md.id) return;
             state.pickerOpen = false;
             state.historyOpen = false;
+            state.openMenu = "";
             state.errorMessage = "";
             state.contextMode = md.id;
             if (md.id === "single" && !state.singleItem) {
@@ -9609,54 +10033,40 @@
         const hdrR = createHtmlEl(doc, "div", "ms-mp-hdr-acts");
         const savedMap = (this._historyStore && this._historyStore.multiSessions) || {};
         const savedList = Object.values(savedMap).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
         if (activeMode === "multi") {
-          const histBtn = createHtmlEl(doc, "button", "ms-mp-hbtn", `历史${savedList.length ? ` (${savedList.length})` : ""}`);
+          const histBtn = createHtmlEl(doc, "button", state.historyOpen ? "ms-mp-icon-btn is-active" : "ms-mp-icon-btn");
           histBtn.type = "button";
-          histBtn.title = "查看与恢复已保存的多文献综述历史";
-          histBtn.addEventListener("click", () => { state.historyOpen = !state.historyOpen; render(); });
+          histBtn.dataset.msAct = "history";
+          histBtn.title = savedList.length ? `多文献综述历史（${savedList.length} 条）` : "多文献综述历史";
+          histBtn.appendChild(createSvgIcon(doc, [
+            { tag: "circle", cx: 12, cy: 12, r: 9 },
+            { d: "M12 7v5l3 2" },
+          ], 15));
+          if (savedList.length) {
+            histBtn.appendChild(createHtmlEl(doc, "span", "ms-mp-icon-badge", savedList.length > 9 ? "9+" : String(savedList.length)));
+          }
+          histBtn.addEventListener("click", () => {
+            state.openMenu = "";
+            state.historyOpen = !state.historyOpen;
+            render();
+          });
           hdrR.appendChild(histBtn);
         }
 
-        const hasDoneTurns = activeTurns.some((t) => t.role === "assistant" && !t.pending && t.content);
-        const copyAllBtn = createHtmlEl(doc, "button", "ms-mp-hbtn", "复制");
-        copyAllBtn.type = "button";
-        copyAllBtn.title = "复制当前对话全部 Markdown";
-        copyAllBtn.disabled = !hasDoneTurns || streamingNow;
-        copyAllBtn.addEventListener("click", () => {
-          if (!copilotMod) return;
-          const papersRef = activeMode === "multi" ? state.papers : (activeMode === "radar" ? state.radarPapers : []);
-          const md = copilotMod.buildMultiPaperPlainMarkdown({
-            title: activeMode === "multi" ? state.title : (activeMode === "radar" ? ((state.radarPacked && state.radarPacked.title) || "分类快筛") : "明识 AI 对话"),
-            papers: papersRef,
-            turns: activeTurns.filter((t) => !t.pending),
-          });
-          const ok = this._copyTextToClipboard(md, hostWin);
-          copyAllBtn.textContent = ok ? "已复制 ✓" : "失败";
-        });
-
-        const saveNoteBtn = createHtmlEl(doc, "button", "ms-mp-hbtn is-primary", "存笔记");
-        saveNoteBtn.type = "button";
-        saveNoteBtn.title = activeMode === "single" ? "存为当前论文的 Zotero 子笔记" : "存为 Zotero 独立综述笔记（含文献直跳链接）";
-        saveNoteBtn.disabled = !hasDoneTurns || streamingNow;
-        saveNoteBtn.addEventListener("click", async () => {
-          saveNoteBtn.disabled = true;
-          try {
-            await this.saveMultiPaperReviewAsNote(state, hostWin);
-            saveNoteBtn.textContent = "已存 ✓";
-          } catch (err) {
-            state.errorMessage = (err && err.message) || "保存笔记失败";
-            render();
-          } finally {
-            saveNoteBtn.disabled = false;
-          }
-        });
-
-        const newBtn = createHtmlEl(doc, "button", "ms-mp-hbtn", "清空");
+        const newBtn = createHtmlEl(doc, "button", "ms-mp-icon-btn");
         newBtn.type = "button";
+        newBtn.dataset.msAct = "new-chat";
         newBtn.title = "开始新对话";
         newBtn.disabled = streamingNow || !activeTurns.length;
+        newBtn.appendChild(createSvgIcon(doc, [
+          { d: "M12 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" },
+          { d: "M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" },
+        ], 15));
         newBtn.addEventListener("click", () => {
           state.errorMessage = "";
+          state.openMenu = "";
+          state.papersExpanded = null;
           if (activeMode === "single" && state.singleCanonicalKey) {
             const sess = this._getCopilotSession(state.singleCanonicalKey);
             sess.turns = [];
@@ -9673,31 +10083,94 @@
           }
           render();
         });
-
-        // 3-Mode Window Shape Switcher: 浮空 | 页签 | 停靠
-        const winSeg = createHtmlEl(doc, "div", "ms-mp-win-seg");
-        for (const wd of [
-          { id: "float", label: "浮空", tip: "无遮罩可拖动、可缩放悬浮窗（不挡底层文库）" },
-          { id: "tab", label: "页签", tip: "转为 Zotero 顶部原生标签页（全屏大视野看对比表）" },
-          { id: "dock", label: "停靠", tip: "贴靠窗口右侧边栏，边看 PDF 边看综述" },
-        ]) {
-          const wb = createHtmlEl(doc, "button", state.viewMode === wd.id ? "ms-mp-win-btn is-active" : "ms-mp-win-btn", wd.label);
-          wb.type = "button";
-          wb.title = wd.tip;
-          wb.addEventListener("click", () => setViewMode(wd.id));
-          winSeg.appendChild(wb);
-        }
-
-        const closeBtn = createHtmlEl(doc, "button", "ms-mp-close", "✕");
-        closeBtn.type = "button";
-        closeBtn.title = "隐藏工作台（Esc 或再点顶部明识 Logo 即可恢复）";
-        closeBtn.addEventListener("click", hideWorkspace);
-
-        hdrR.appendChild(copyAllBtn);
-        hdrR.appendChild(saveNoteBtn);
         hdrR.appendChild(newBtn);
-        hdrR.appendChild(winSeg);
-        if (state.viewMode !== "tab") hdrR.appendChild(closeBtn);
+
+        // Single Window Shape Switcher Icon -> Popover (浮空 / 页签 / 停靠)
+        const viewShapeDefs = [
+          {
+            id: "float",
+            label: "浮空窗口",
+            desc: "可自由拖动与调整大小",
+            paths: [
+              { tag: "rect", x: 3, y: 4, width: 18, height: 16, rx: 2.5 },
+              { d: "M3 9h18" },
+            ],
+          },
+          {
+            id: "tab",
+            label: "独立页签",
+            desc: "全屏大视野看多文献对比表",
+            paths: [
+              { tag: "rect", x: 3, y: 5, width: 18, height: 15, rx: 2 },
+              { d: "M3 9h18M9 5v4" },
+            ],
+          },
+          {
+            id: "dock",
+            label: "右侧停靠",
+            desc: "贴靠右侧边栏，边看 PDF 边聊",
+            paths: [
+              { tag: "rect", x: 3, y: 4, width: 18, height: 16, rx: 2.5 },
+              { d: "M14 4v16" },
+            ],
+          },
+        ];
+        const curShapeDef = viewShapeDefs.find((d) => d.id === state.viewMode) || viewShapeDefs[0];
+        const shapeWrap = createHtmlEl(doc, "div", "ms-mp-menu-wrap");
+        const shapeBtn = createHtmlEl(
+          doc,
+          "button",
+          state.openMenu === "viewMode" ? "ms-mp-icon-btn ms-mp-menu-trigger is-active" : "ms-mp-icon-btn ms-mp-menu-trigger"
+        );
+        shapeBtn.type = "button";
+        shapeBtn.dataset.msAct = "view-mode";
+        shapeBtn.title = `切换窗口形态（当前：${curShapeDef.label}）`;
+        shapeBtn.appendChild(createSvgIcon(doc, curShapeDef.paths, 15));
+        shapeBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          state.historyOpen = false;
+          state.openMenu = state.openMenu === "viewMode" ? "" : "viewMode";
+          render();
+        });
+        shapeWrap.appendChild(shapeBtn);
+
+        if (state.openMenu === "viewMode") {
+          const pop = createHtmlEl(doc, "div", "ms-mp-popover is-down");
+          pop.dataset.msMenu = "viewMode";
+          pop.appendChild(createHtmlEl(doc, "div", "ms-mp-menu-hdr", "窗口形态"));
+          for (const wd of viewShapeDefs) {
+            const isCur = state.viewMode === wd.id;
+            const itemBtn = createHtmlEl(doc, "button", isCur ? "ms-mp-menu-item is-selected" : "ms-mp-menu-item");
+            itemBtn.type = "button";
+            itemBtn.dataset.msViewOption = wd.id;
+            const ico = createHtmlEl(doc, "span", "ms-mp-menu-ico");
+            ico.appendChild(createSvgIcon(doc, wd.paths, 15));
+            const cp = createHtmlEl(doc, "div", "ms-mp-menu-copy");
+            cp.appendChild(createHtmlEl(doc, "strong", "", wd.label));
+            cp.appendChild(createHtmlEl(doc, "span", "", wd.desc));
+            itemBtn.appendChild(ico);
+            itemBtn.appendChild(cp);
+            if (isCur) itemBtn.appendChild(createHtmlEl(doc, "span", "ms-mp-menu-tail", "✓"));
+            itemBtn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              state.openMenu = "";
+              setViewMode(wd.id);
+            });
+            pop.appendChild(itemBtn);
+          }
+          shapeWrap.appendChild(pop);
+        }
+        hdrR.appendChild(shapeWrap);
+
+        if (state.viewMode !== "tab") {
+          const closeBtn = createHtmlEl(doc, "button", "ms-mp-icon-btn is-close");
+          closeBtn.type = "button";
+          closeBtn.dataset.msAct = "close";
+          closeBtn.title = "隐藏工作台（Esc 或再点顶部明识 Logo 即可恢复）";
+          closeBtn.appendChild(createSvgIcon(doc, [{ d: "M18 6L6 18M6 6l12 12" }], 15));
+          closeBtn.addEventListener("click", hideWorkspace);
+          hdrR.appendChild(closeBtn);
+        }
         hdr.appendChild(hdrR);
 
         // Shield double-click on floating header so it never triggers Zotero window unmaximize
@@ -9829,115 +10302,163 @@
           } catch {}
         };
 
-        // 2. Context Bar (adapts cleanly to Single / Multi / Radar / General)
-        const pBar = createHtmlEl(doc, "div", "ms-mp-papers-bar");
-        const chips = createHtmlEl(doc, "div", "ms-mp-chips");
+        // 2. Collapsible 1-Line Context Summary Strip (v0.6.5 Plan A)
         const selTargets = getCurrentSelectedRegularTargets();
 
         if (activeMode === "single") {
+          const pBar = createHtmlEl(doc, "div", "ms-mp-papers-bar");
+          const sumRow = createHtmlEl(doc, "div", "ms-mp-ctx-summary");
+          const left = createHtmlEl(doc, "div", "ms-mp-ctx-left");
+          left.appendChild(createSvgIcon(doc, [
+            { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" },
+            { d: "M14 2v6h6" },
+          ], 14));
           const sess = state.singleCanonicalKey ? this._getCopilotSession(state.singleCanonicalKey) : null;
           const ctxInfo = sess && sess.contextInfo;
-          if (state.singleItem) {
-            const chip = createHtmlEl(doc, "div", "ms-mp-chip");
-            chip.appendChild(createHtmlEl(doc, "span", "ms-mp-idx", "当前篇"));
-            const lbl = createHtmlEl(doc, "button", "ms-mp-chip-lbl", (ctxInfo && ctxInfo.shortPaperLabel) || (state.singleItem.getField && state.singleItem.getField("title")) || "当前文献");
-            lbl.type = "button";
-            lbl.title = "点击打开该论文 PDF";
-            lbl.addEventListener("click", () => { void this.navigateToPaperPage(state.singleItem, 1, hostWin); });
-            chip.appendChild(lbl);
-            if (ctxInfo && ctxInfo.modeLabel) chip.appendChild(createHtmlEl(doc, "span", "ms-mp-src-tag", ctxInfo.modeLabel));
-            chips.appendChild(chip);
+          if (state.singleLoading) {
+            left.appendChild(createHtmlEl(doc, "span", "ms-mp-ctx-text", "正在读取本地全文…"));
+          } else if (state.singleItem) {
+            const pTitle = (ctxInfo && ctxInfo.shortPaperLabel) || (state.singleItem.getField && state.singleItem.getField("title")) || "当前文献";
+            const linkBtn = createHtmlEl(doc, "button", "ms-mp-ctx-link", pTitle);
+            linkBtn.type = "button";
+            linkBtn.title = `${(state.singleItem.getField && state.singleItem.getField("title")) || pTitle}（点击打开 PDF，与右侧栏历史实时互通）`;
+            linkBtn.addEventListener("click", () => { void this.navigateToPaperPage(state.singleItem, 1, hostWin); });
+            left.appendChild(linkBtn);
+            if (ctxInfo && ctxInfo.modeLabel) left.appendChild(createHtmlEl(doc, "span", "ms-mp-src-tag", ctxInfo.modeLabel));
+          } else {
+            left.appendChild(createHtmlEl(doc, "span", "ms-mp-ctx-sub", "未选择文献"));
           }
+
+          const right = createHtmlEl(doc, "div", "ms-mp-ctx-right");
           if (selTargets.length === 1 && selTargets[0].canonicalKey !== state.singleCanonicalKey) {
-            const syncBtn = createHtmlEl(doc, "button", "ms-mp-sync-btn", "↻ 切到当前选中论文");
+            const syncBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn is-accent", "↻ 切到选中");
             syncBtn.type = "button";
             syncBtn.disabled = streamingNow;
             syncBtn.addEventListener("click", () => void loadSinglePaper(selTargets[0].canonicalItem));
-            chips.appendChild(syncBtn);
+            right.appendChild(syncBtn);
           } else if (selTargets.length >= 2) {
-            const syncM = createHtmlEl(doc, "button", "ms-mp-sync-btn", `↻ 载入已选 ${selTargets.length} 篇做多文献对比`);
+            const syncM = createHtmlEl(doc, "button", "ms-mp-mini-btn is-accent", `↻ 对比 ${selTargets.length} 篇`);
             syncM.type = "button";
             syncM.disabled = streamingNow;
             syncM.addEventListener("click", () => void this.openMultiPaperStudioForItems(selTargets.map((x) => x.canonicalItem), hostWin, { contextMode: "multi" }));
-            chips.appendChild(syncM);
+            right.appendChild(syncM);
           }
-          const pickBtn = createHtmlEl(doc, "button", state.pickerOpen ? "ms-mp-add-btn is-active" : "ms-mp-add-btn", state.pickerOpen ? "返回对话" : "+ 换篇 / 添加多篇");
+          const pickBtn = createHtmlEl(doc, "button", state.pickerOpen ? "ms-mp-mini-btn is-active" : "ms-mp-mini-btn", state.pickerOpen ? "返回" : "换篇");
           pickBtn.type = "button";
           pickBtn.disabled = streamingNow;
+          pickBtn.title = "从文库切换单篇论文或勾选多篇对比";
           pickBtn.addEventListener("click", () => {
+            state.openMenu = "";
             if (state.pickerOpen) { state.pickerOpen = false; state.pickerDraftKeys = null; render(); }
             else { state.pickerDraftKeys = null; void openPicker(); }
           });
-          chips.appendChild(pickBtn);
-          pBar.appendChild(chips);
-
-          const metaTxt = state.singleLoading
-            ? "正在读取本地 PDF 全文与上下文（无需先打开 PDF）…"
-            : (state.singleItem
-              ? `单篇精读 · 与 PDF 右侧「明识 AI 研读」实时同步历史 · 无需打开 PDF 即可读全文`
-              : "请在文库列表点击一篇文献，或点「+ 换篇 / 添加多篇」选择论文。");
-          pBar.appendChild(createHtmlEl(doc, "div", "ms-mp-ctx-meta", metaTxt));
+          right.appendChild(pickBtn);
+          sumRow.appendChild(left);
+          sumRow.appendChild(right);
+          pBar.appendChild(sumRow);
           root.appendChild(pBar);
         } else if (activeMode === "multi") {
-          state.papers.forEach((p, idx) => {
-            const chip = createHtmlEl(doc, "div", "ms-mp-chip");
-            chip.appendChild(createHtmlEl(doc, "span", "ms-mp-idx", `文献${idx + 1}`));
-            const lbl = createHtmlEl(doc, "button", "ms-mp-chip-lbl", p.shortLabel || p.title);
-            lbl.type = "button";
-            lbl.title = `${p.title}（点击定位原文）`;
-            lbl.addEventListener("click", () => { void this._jumpToMultiPaperCitation(state, idx + 1, 0, hostWin); });
-            chip.appendChild(lbl);
-            if (p.modeLabel) chip.appendChild(createHtmlEl(doc, "span", "ms-mp-src-tag", p.modeLabel));
-            const rm = createHtmlEl(doc, "button", "ms-mp-chip-x", "×");
-            rm.type = "button";
-            rm.title = "移除";
-            rm.addEventListener("click", () => {
-              if (streamingNow) return;
-              state.papers = state.papers.filter((_, j) => j !== idx);
-              rebuildPackedContext();
-              render();
-            });
-            chip.appendChild(rm);
-            chips.appendChild(chip);
-          });
+          const pBar = createHtmlEl(doc, "div", "ms-mp-papers-bar");
+          const sumRow = createHtmlEl(doc, "div", "ms-mp-ctx-summary");
+          const left = createHtmlEl(doc, "div", "ms-mp-ctx-left");
+          left.appendChild(createSvgIcon(doc, [
+            { d: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20" },
+            { d: "M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" },
+          ], 14));
 
-          const addSelBtn = createHtmlEl(doc, "button", state.pickerOpen ? "ms-mp-add-btn is-active" : "ms-mp-add-btn", state.pickerOpen ? "返回综述" : "+ 添加文献");
-          addSelBtn.type = "button";
-          addSelBtn.disabled = streamingNow;
-          addSelBtn.addEventListener("click", () => {
-            if (state.pickerOpen) { state.pickerOpen = false; state.pickerDraftKeys = null; render(); }
-            else { state.pickerDraftKeys = null; void openPicker(); }
-          });
-          chips.appendChild(addSelBtn);
+          const outlineCnt = state.papers.filter((p) => p.outline).length;
+          const charsK = state.packed ? (state.packed.totalChars / 1000).toFixed(1) : "0";
+          const sumLabel = state.loadingContext
+            ? `正在提取 ${state.papers.length || rawTargets.length} 篇上下文…`
+            : (state.papers.length
+              ? `已选 ${state.papers.length} 篇文献 · ${charsK}k 字`
+              : "尚未选择文献");
+          const sumSpan = createHtmlEl(doc, "span", "ms-mp-ctx-text", sumLabel);
+          sumSpan.title = outlineCnt
+            ? `已复用 ${outlineCnt} 篇 AI 大纲 · 点击回答中 [文献# P页码] 直跳原文`
+            : "点击回答中 [文献# P页码] 直跳原文";
+          left.appendChild(sumSpan);
+
+          const right = createHtmlEl(doc, "div", "ms-mp-ctx-right");
           if (selTargets.length >= 2) {
             const curSet = new Set(state.papers.map((x) => x.canonicalKey));
-            const diffSel = selTargets.some((t) => !curSet.has(t.canonicalKey));
-            if (diffSel) {
-              const syncBtn = createHtmlEl(doc, "button", "ms-mp-sync-btn", `↻ 载入当前已选 (${selTargets.length}篇)`);
+            if (selTargets.some((t) => !curSet.has(t.canonicalKey))) {
+              const syncBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn is-accent", `↻ 载入选定(${selTargets.length})`);
               syncBtn.type = "button";
               syncBtn.disabled = streamingNow;
               syncBtn.addEventListener("click", () => void this.openMultiPaperStudioForItems(selTargets.map((x) => x.canonicalItem), hostWin, { contextMode: "multi" }));
-              chips.appendChild(syncBtn);
+              right.appendChild(syncBtn);
             }
           }
-          pBar.appendChild(chips);
+          const addSelBtn = createHtmlEl(doc, "button", state.pickerOpen ? "ms-mp-mini-btn is-active" : "ms-mp-mini-btn is-accent", state.pickerOpen ? "返回综述" : "+ 添加");
+          addSelBtn.type = "button";
+          addSelBtn.dataset.msAct = "add-papers";
+          addSelBtn.disabled = streamingNow;
+          addSelBtn.title = "从文库新增或勾选对比文献（最多 15 篇）";
+          addSelBtn.addEventListener("click", () => {
+            state.openMenu = "";
+            if (state.pickerOpen) { state.pickerOpen = false; state.pickerDraftKeys = null; render(); }
+            else { state.pickerDraftKeys = null; void openPicker(); }
+          });
+          right.appendChild(addSelBtn);
 
-          const ctxMeta = createHtmlEl(doc, "div", "ms-mp-ctx-meta");
-          if (state.loadingContext) {
-            ctxMeta.textContent = `正在提取 ${state.papers.length || rawTargets.length} 篇文献上下文（优先复用已缓存 AI 大纲）…`;
-          } else {
-            const outlineCnt = state.papers.filter((p) => p.outline).length;
-            const charsK = state.packed ? (state.packed.totalChars / 1000).toFixed(1) : "0";
-            ctxMeta.textContent = `已就绪：${state.papers.length} 篇文献 · ${charsK}k 字${outlineCnt ? `（已复用 ${outlineCnt} 篇 AI 大纲）` : ""} · 点击回答中 [文献# P页码] 直跳原文`;
+          // Auto-collapse paper chips once conversation has started; user can toggle anytime!
+          const isPapersExpanded = state.papersExpanded !== null
+            ? Boolean(state.papersExpanded)
+            : (!activeTurns.length && state.papers.length > 0);
+
+          if (state.papers.length > 0 && !state.pickerOpen) {
+            const expBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", isPapersExpanded ? "收起 ▴" : "展开 ▾");
+            expBtn.type = "button";
+            expBtn.dataset.msAct = "toggle-papers";
+            expBtn.title = isPapersExpanded ? "收起文献清单，腾出更多阅读空间" : "展开查看或移除已选文献";
+            expBtn.addEventListener("click", () => {
+              state.papersExpanded = !isPapersExpanded;
+              render();
+            });
+            right.appendChild(expBtn);
           }
-          pBar.appendChild(ctxMeta);
+
+          sumRow.appendChild(left);
+          sumRow.appendChild(right);
+          pBar.appendChild(sumRow);
+
+          if (isPapersExpanded && state.papers.length > 0 && !state.pickerOpen) {
+            const chips = createHtmlEl(doc, "div", "ms-mp-chips");
+            state.papers.forEach((p, idx) => {
+              const chip = createHtmlEl(doc, "div", "ms-mp-chip");
+              chip.appendChild(createHtmlEl(doc, "span", "ms-mp-idx", `文献${idx + 1}`));
+              const lbl = createHtmlEl(doc, "button", "ms-mp-chip-lbl", p.shortLabel || p.title);
+              lbl.type = "button";
+              lbl.title = `${p.title}（点击定位原文）`;
+              lbl.addEventListener("click", () => { void this._jumpToMultiPaperCitation(state, idx + 1, 0, hostWin); });
+              chip.appendChild(lbl);
+              if (p.modeLabel) chip.appendChild(createHtmlEl(doc, "span", "ms-mp-src-tag", p.modeLabel));
+              const rm = createHtmlEl(doc, "button", "ms-mp-chip-x", "×");
+              rm.type = "button";
+              rm.title = "移除";
+              rm.addEventListener("click", () => {
+                if (streamingNow) return;
+                state.papers = state.papers.filter((_, j) => j !== idx);
+                rebuildPackedContext();
+                render();
+              });
+              chip.appendChild(rm);
+              chips.appendChild(chip);
+            });
+            pBar.appendChild(chips);
+          }
           root.appendChild(pBar);
         } else if (activeMode === "radar") {
+          const pBar = createHtmlEl(doc, "div", "ms-mp-papers-bar");
+          const sumRow = createHtmlEl(doc, "div", "ms-mp-ctx-summary");
+          const left = createHtmlEl(doc, "div", "ms-mp-ctx-left");
           const scopeSeg = createHtmlEl(doc, "div", "ms-mp-scope-seg");
           if (state.radarHasCollection) {
-            const cBtn = createHtmlEl(doc, "button", state.radarScope === "collection" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn", `当前分类：${(state.radarCollectionName || "分类").slice(0, 14)}`);
+            const cBtn = createHtmlEl(doc, "button", state.radarScope === "collection" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn", `${(state.radarCollectionName || "当前分类").slice(0, 12)}`);
             cBtn.type = "button";
             cBtn.disabled = streamingNow;
+            cBtn.title = `扫描当前分类：${state.radarCollectionName || "当前分类"}`;
             cBtn.addEventListener("click", () => void loadRadarScope("collection"));
             scopeSeg.appendChild(cBtn);
           }
@@ -9946,26 +10467,22 @@
           lBtn.disabled = streamingNow;
           lBtn.addEventListener("click", () => void loadRadarScope("library"));
           scopeSeg.appendChild(lBtn);
-          chips.appendChild(scopeSeg);
+          left.appendChild(scopeSeg);
+          left.appendChild(createHtmlEl(doc, "span", "ms-mp-ctx-sub", state.radarLoading ? "扫描中…" : `${state.radarPapers.length} 篇`));
 
-          const refBtn = createHtmlEl(doc, "button", "ms-mp-sync-btn", "↻ 重新扫描");
+          const right = createHtmlEl(doc, "div", "ms-mp-ctx-right");
+          const refBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "↻ 刷新");
           refBtn.type = "button";
           refBtn.disabled = streamingNow;
+          refBtn.title = "重新扫描当前范围的文献题录与摘要";
           refBtn.addEventListener("click", () => void loadRadarScope(state.radarScope));
-          chips.appendChild(refBtn);
-          pBar.appendChild(chips);
-
-          const rMeta = state.radarLoading
-            ? "正在快速扫描文库题录与摘要…"
-            : `已纳入 ${state.radarPapers.length} 篇题录与摘要（${state.radarPacked ? (state.radarPacked.totalChars / 1000).toFixed(1) : "0"}k 字）· 筛选后可一键将提及论文拉入「多文献」深读`;
-          pBar.appendChild(createHtmlEl(doc, "div", "ms-mp-ctx-meta", rMeta));
-          root.appendChild(pBar);
-        } else {
-          // General mode compact strip
-          const gMeta = createHtmlEl(doc, "div", "ms-mp-ctx-meta", "通用学术 AI 模式 · 不绑定论文，随时润色英语、精准互译、推导公式，或用下方「剪贴板 / 贴图」直接提问");
-          pBar.appendChild(gMeta);
+          right.appendChild(refBtn);
+          sumRow.appendChild(left);
+          sumRow.appendChild(right);
+          pBar.appendChild(sumRow);
           root.appendChild(pBar);
         }
+        // General mode intentionally renders no context strip (pure clean chat canvas!)
 
         // 2b. Built-in In-Modal Library Paper Picker view
         if (state.pickerOpen) {
@@ -10234,7 +10751,13 @@
           wel.appendChild(grid);
           msgWrap.appendChild(wel);
         } else {
-          activeTurns.forEach((turn) => {
+          const doneAsstIndices = [];
+          activeTurns.forEach((t, ti) => {
+            if (t.role === "assistant" && !t.pending && t.content) doneAsstIndices.push(ti);
+          });
+          const lastDoneAsstIdx = doneAsstIndices.length ? doneAsstIndices[doneAsstIndices.length - 1] : -1;
+
+          activeTurns.forEach((turn, turnIdx) => {
             if (turn.role === "user") {
               const uBox = createHtmlEl(doc, "div", "ms-mp-user-msg");
               if (turn.imageDataUrl || (Array.isArray(turn.extraBadges) && turn.extraBadges.length)) {
@@ -10316,13 +10839,82 @@
 
             if (!turn.pending && turn.content) {
               const acts = createHtmlEl(doc, "div", "ms-mp-acts");
-              const cpBtn = createHtmlEl(doc, "button", "ms-mp-hbtn", "复制本条");
+
+              const cpBtn = createHtmlEl(doc, "button", "ms-mp-msg-btn");
               cpBtn.type = "button";
+              cpBtn.dataset.msAct = "copy-turn";
+              cpBtn.title = "复制本条回答（Markdown）";
+              cpBtn.appendChild(createSvgIcon(doc, [
+                { tag: "rect", x: 9, y: 9, width: 13, height: 13, rx: 2 },
+                { d: "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" },
+              ], 13));
+              const cpLbl = createHtmlEl(doc, "span", "", "复制");
+              cpBtn.appendChild(cpLbl);
               cpBtn.addEventListener("click", () => {
                 const ok = this._copyTextToClipboard(copilotMod ? copilotMod.formatCitationsPlain(turn.content) : turn.content, hostWin);
-                cpBtn.textContent = ok ? "已复制 ✓" : "失败";
+                cpLbl.textContent = ok ? "已复制 ✓" : "失败";
+                if (ok) cpBtn.classList.add("is-done");
               });
               acts.appendChild(cpBtn);
+
+              const saveBtn = createHtmlEl(doc, "button", "ms-mp-msg-btn");
+              saveBtn.type = "button";
+              saveBtn.dataset.msAct = "save-turn";
+              saveBtn.disabled = streamingNow;
+              saveBtn.title = activeMode === "single" ? "将本条问答存为 Zotero 子笔记" : "将本条回答存为 Zotero 笔记（含文献直跳链接）";
+              saveBtn.appendChild(createSvgIcon(doc, [
+                { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" },
+                { d: "M14 2v6h6M12 18v-6M9 15h6" },
+              ], 13));
+              const saveLbl = createHtmlEl(doc, "span", "", "存笔记");
+              saveBtn.appendChild(saveLbl);
+              saveBtn.addEventListener("click", async () => {
+                saveBtn.disabled = true;
+                try {
+                  const pair = [];
+                  if (turnIdx > 0 && activeTurns[turnIdx - 1] && activeTurns[turnIdx - 1].role === "user") {
+                    pair.push(activeTurns[turnIdx - 1]);
+                  }
+                  pair.push(turn);
+                  await this.saveMultiPaperReviewAsNote(state, hostWin, { turnsOverride: pair });
+                  saveLbl.textContent = "已存 ✓";
+                  saveBtn.classList.add("is-done");
+                } catch (err) {
+                  state.errorMessage = (err && err.message) || "保存笔记失败";
+                  render();
+                } finally {
+                  saveBtn.disabled = false;
+                }
+              });
+              acts.appendChild(saveBtn);
+
+              if (doneAsstIndices.length >= 2 && turnIdx === lastDoneAsstIdx) {
+                const saveAllBtn = createHtmlEl(doc, "button", "ms-mp-msg-btn");
+                saveAllBtn.type = "button";
+                saveAllBtn.dataset.msAct = "save-all";
+                saveAllBtn.disabled = streamingNow;
+                saveAllBtn.title = "将本次全部多轮对话合并存为一条 Zotero 笔记";
+                saveAllBtn.appendChild(createSvgIcon(doc, [
+                  { d: "M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" },
+                  { d: "M17 21v-8H7v8M7 3v5h8" },
+                ], 13));
+                const saLbl = createHtmlEl(doc, "span", "", "存全篇");
+                saveAllBtn.appendChild(saLbl);
+                saveAllBtn.addEventListener("click", async () => {
+                  saveAllBtn.disabled = true;
+                  try {
+                    await this.saveMultiPaperReviewAsNote(state, hostWin);
+                    saLbl.textContent = "已存全篇 ✓";
+                    saveAllBtn.classList.add("is-done");
+                  } catch (err) {
+                    state.errorMessage = (err && err.message) || "保存笔记失败";
+                    render();
+                  } finally {
+                    saveAllBtn.disabled = false;
+                  }
+                });
+                acts.appendChild(saveAllBtn);
+              }
 
               // Killer Radar workflow: one-click promote cited papers straight into deep Multi-Paper comparison!
               if (activeMode === "radar" && state.radarPapers.length && copilotMod && typeof copilotMod.extractCitedPaperIndices === "function") {
@@ -10349,63 +10941,21 @@
         }
         root.appendChild(msgWrap);
 
-        // 4. Bottom Dock: Context Capsules (Step 2) + Quick Row + Floating Composer
+        // 4. Bottom Dock: Active Attachments Only + Unified ChatGPT/Gemini Rounded Composer (v0.6.5)
         const dock = createHtmlEl(doc, "div", "ms-mp-dock");
 
-        // Context Capsules Bar: Annotations | Notes | Clipboard | Image
-        const capBar = createHtmlEl(doc, "div", "ms-mp-cap-bar");
-        if (activeMode === "single" || activeMode === "multi") {
+        const hasPaperCaps = activeMode === "single" || activeMode === "multi";
+        let annCnt = 0;
+        let noteCnt = 0;
+        if (hasPaperCaps) {
           const capItems = activeMode === "single"
             ? (state.singleItem ? [{ canonicalItem: state.singleItem }] : [])
             : state.papers;
-          const annCnt = capItems.length ? this._collectAnnotationsForItems(capItems).length : 0;
-          const noteCnt = capItems.length ? this._collectChildNotesForItems(capItems).length : 0;
-
-          const annBtn = createHtmlEl(doc, "button", state.includeAnnotations ? "ms-mp-cap-chip is-on" : "ms-mp-cap-chip", annCnt ? `高亮批注 (${annCnt})` : "高亮批注");
-          annBtn.type = "button";
-          annBtn.disabled = streamingNow;
-          annBtn.title = "开启后提问时自动附带论文里的 PDF 高亮与批注评论";
-          annBtn.addEventListener("click", () => { state.includeAnnotations = !state.includeAnnotations; render(); });
-          capBar.appendChild(annBtn);
-
-          const noteBtn = createHtmlEl(doc, "button", state.includeNotes ? "ms-mp-cap-chip is-on" : "ms-mp-cap-chip", noteCnt ? `子笔记 (${noteCnt})` : "子笔记");
-          noteBtn.type = "button";
-          noteBtn.disabled = streamingNow;
-          noteBtn.title = "开启后提问时自动附带你在 Zotero 中撰写的子笔记";
-          noteBtn.addEventListener("click", () => { state.includeNotes = !state.includeNotes; render(); });
-          capBar.appendChild(noteBtn);
+          annCnt = capItems.length ? this._collectAnnotationsForItems(capItems).length : 0;
+          noteCnt = capItems.length ? this._collectChildNotesForItems(capItems).length : 0;
         }
 
-        if (state.clipboardText) {
-          const cPill = createHtmlEl(doc, "div", "ms-mp-clip-pill");
-          cPill.title = state.clipboardText.slice(0, 300);
-          cPill.appendChild(createHtmlEl(doc, "span", "", `剪贴板 · ${state.clipboardText.length}字`));
-          const cRm = createHtmlEl(doc, "button", "ms-mp-chip-x", "×");
-          cRm.type = "button";
-          cRm.title = "移除附带的剪贴板文本";
-          cRm.addEventListener("click", () => { state.clipboardText = ""; render(); });
-          cPill.appendChild(cRm);
-          capBar.appendChild(cPill);
-        } else {
-          const clipBtn = createHtmlEl(doc, "button", "ms-mp-cap-chip", "+ 剪贴板");
-          clipBtn.type = "button";
-          clipBtn.disabled = streamingNow;
-          clipBtn.title = "读取当前系统剪贴板文本作为提问上下文（适合润色/翻译/改审稿回复）";
-          clipBtn.addEventListener("click", async () => {
-            const txt = await this._readClipboardText(hostWin);
-            if (!txt) {
-              state.errorMessage = "当前系统剪贴板中没有可读文本，请先复制文字后再点「+ 剪贴板」。";
-              render();
-              return;
-            }
-            state.errorMessage = "";
-            state.clipboardText = txt;
-            render();
-          });
-          capBar.appendChild(clipBtn);
-        }
-
-        // Hidden file input + Upload/Paste Image capsule
+        // Hidden file input for image upload
         const fileIn = createHtmlEl(doc, "input");
         fileIn.type = "file";
         fileIn.accept = "image/png,image/jpeg,image/webp";
@@ -10422,61 +10972,74 @@
           }
           render();
         });
-        capBar.appendChild(fileIn);
+        dock.appendChild(fileIn);
 
-        const imgBtn = createHtmlEl(doc, "button", state.attachedImage ? "ms-mp-cap-chip is-on" : "ms-mp-cap-chip", state.attachedImage ? "已附截图 ✓" : "+ 贴图");
-        imgBtn.type = "button";
-        imgBtn.disabled = streamingNow;
-        imgBtn.title = "上传图片，或在下方输入框直接按 Ctrl+V 粘贴截图";
-        imgBtn.addEventListener("click", () => fileIn.click());
-        capBar.appendChild(imgBtn);
-        dock.appendChild(capBar);
-
-        if (activeTurns.length) {
-          const qRow = createHtmlEl(doc, "div", "ms-mp-quick-row");
-          for (const pr of activePresets) {
-            const qc = createHtmlEl(doc, "button", "ms-mp-qchip", pr.label);
-            qc.type = "button";
-            qc.disabled = streamingNow || state.loadingContext || state.singleLoading || state.radarLoading;
-            qc.addEventListener("click", () => {
-              if (pr.autoEnableAnns) {
-                state.includeAnnotations = true;
-                state.includeNotes = true;
-              }
-              void sendUnifiedQuestion(pr.prompt, { displayQuestion: pr.label });
-            });
-            qRow.appendChild(qc);
+        // Render attached pills ONLY when user actually enabled/attached something!
+        const hasAnyActiveCap = Boolean(
+          (hasPaperCaps && (state.includeAnnotations || state.includeNotes))
+          || state.clipboardText
+          || (state.attachedImage && state.attachedImage.dataUrl)
+        );
+        if (hasAnyActiveCap) {
+          const attRow = createHtmlEl(doc, "div", "ms-mp-attached-row");
+          if (hasPaperCaps && state.includeAnnotations) {
+            const p = createHtmlEl(doc, "div", "ms-mp-attached-pill");
+            p.appendChild(createHtmlEl(doc, "span", "", annCnt ? `高亮批注 (${annCnt})` : "高亮批注"));
+            const x = createHtmlEl(doc, "button", "ms-mp-chip-x", "×");
+            x.type = "button";
+            x.title = "取消附带高亮批注";
+            x.addEventListener("click", () => { state.includeAnnotations = false; render(); });
+            p.appendChild(x);
+            attRow.appendChild(p);
           }
-          dock.appendChild(qRow);
-        }
-
-        if (state.attachedImage && state.attachedImage.dataUrl) {
-          const tray = createHtmlEl(doc, "div", "ms-mp-img-tray");
-          const tile = createHtmlEl(doc, "div", "ms-mp-img-tile");
-          const th = createHtmlEl(doc, "img", "ms-mp-img-thumb");
-          th.src = state.attachedImage.dataUrl;
-          th.alt = state.attachedImage.label || "附图";
-          bindInteractiveImageThumb(th, doc, hostWin, () => state.attachedImage);
-          const rmI = createHtmlEl(doc, "button", "ms-mp-img-rm", "×");
-          rmI.type = "button";
-          rmI.addEventListener("click", (ev) => {
-            ev.stopPropagation();
-            state.attachedImage = null;
-            render();
-          });
-          tile.appendChild(th);
-          tile.appendChild(rmI);
-          tray.appendChild(tile);
-          dock.appendChild(tray);
+          if (hasPaperCaps && state.includeNotes) {
+            const p = createHtmlEl(doc, "div", "ms-mp-attached-pill");
+            p.appendChild(createHtmlEl(doc, "span", "", noteCnt ? `子笔记 (${noteCnt})` : "子笔记"));
+            const x = createHtmlEl(doc, "button", "ms-mp-chip-x", "×");
+            x.type = "button";
+            x.title = "取消附带子笔记";
+            x.addEventListener("click", () => { state.includeNotes = false; render(); });
+            p.appendChild(x);
+            attRow.appendChild(p);
+          }
+          if (state.clipboardText) {
+            const p = createHtmlEl(doc, "div", "ms-mp-attached-pill is-green");
+            p.title = state.clipboardText.slice(0, 300);
+            p.appendChild(createHtmlEl(doc, "span", "", `剪贴板 · ${state.clipboardText.length}字`));
+            const x = createHtmlEl(doc, "button", "ms-mp-chip-x", "×");
+            x.type = "button";
+            x.title = "移除附带的剪贴板文本";
+            x.addEventListener("click", () => { state.clipboardText = ""; render(); });
+            p.appendChild(x);
+            attRow.appendChild(p);
+          }
+          if (state.attachedImage && state.attachedImage.dataUrl) {
+            const tile = createHtmlEl(doc, "div", "ms-mp-img-tile");
+            const th = createHtmlEl(doc, "img", "ms-mp-img-thumb");
+            th.src = state.attachedImage.dataUrl;
+            th.alt = state.attachedImage.label || "附图";
+            bindInteractiveImageThumb(th, doc, hostWin, () => state.attachedImage);
+            const rmI = createHtmlEl(doc, "button", "ms-mp-img-rm", "×");
+            rmI.type = "button";
+            rmI.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              state.attachedImage = null;
+              render();
+            });
+            tile.appendChild(th);
+            tile.appendChild(rmI);
+            attRow.appendChild(tile);
+          }
+          dock.appendChild(attRow);
         }
 
         const box = createHtmlEl(doc, "div", "ms-mp-input-box");
         const ta = createHtmlEl(doc, "textarea", "ms-mp-textarea");
         const phMap = {
-          single: "就这篇论文提问（无需打开 PDF），支持 Ctrl+V 粘贴截图…（Enter 发送）",
-          multi: "向这批文献综合提问，如：对比数据集与局限、写一段 Related Work…（Enter 发送）",
-          radar: "在当前分类/文库题录中快速检索、聚类或挑选最相关论文…（Enter 发送）",
-          general: "直接输入问题、粘贴一段待润色的文字，或 Ctrl+V 粘贴公式/图表截图…（Enter 发送）",
+          single: "就这篇论文提问（无需打开 PDF），Enter 发送，Ctrl+V 贴图…",
+          multi: "向这批文献综合提问，Enter 发送，Ctrl+V 贴图…",
+          radar: "快速检索、聚类或挑选最相关论文，Enter 发送…",
+          general: "输入问题、润色或互译文本，Ctrl+V 可直接粘贴截图…",
         };
         ta.placeholder = phMap[activeMode] || phMap.multi;
         ta.value = draftVal;
@@ -10504,12 +11067,206 @@
           }
         });
 
+        const cBar = createHtmlEl(doc, "div", "ms-mp-composer-bar");
+        const cLeft = createHtmlEl(doc, "div", "ms-mp-composer-left");
+
+        // '+' Context Attachment Popover Menu
+        const attWrap = createHtmlEl(doc, "div", "ms-mp-menu-wrap");
+        const attBtnCls = [
+          "ms-mp-cbtn",
+          "ms-mp-menu-trigger",
+          state.openMenu === "attach" ? "is-open" : "",
+          hasAnyActiveCap ? "has-active" : "",
+        ].filter(Boolean).join(" ");
+        const attBtn = createHtmlEl(doc, "button", attBtnCls);
+        attBtn.type = "button";
+        attBtn.dataset.msAct = "attach-menu";
+        attBtn.disabled = streamingNow;
+        attBtn.title = "附加上下文（高亮批注 / 子笔记 / 剪贴板 / 贴图）";
+        attBtn.appendChild(createSvgIcon(doc, [{ d: "M12 5v14M5 12h14" }], 16, { strokeWidth: 2 }));
+        if (hasAnyActiveCap) attBtn.appendChild(createHtmlEl(doc, "span", "ms-mp-cbtn-dot"));
+        attBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          state.historyOpen = false;
+          state.openMenu = state.openMenu === "attach" ? "" : "attach";
+          render();
+        });
+        attWrap.appendChild(attBtn);
+
+        if (state.openMenu === "attach") {
+          const pop = createHtmlEl(doc, "div", "ms-mp-popover is-up");
+          pop.dataset.msMenu = "attach";
+          pop.appendChild(createHtmlEl(doc, "div", "ms-mp-menu-hdr", "附加上下文"));
+
+          if (hasPaperCaps) {
+            const annItem = createHtmlEl(doc, "button", state.includeAnnotations ? "ms-mp-menu-item is-selected" : "ms-mp-menu-item");
+            annItem.type = "button";
+            annItem.dataset.msAttachOpt = "annotations";
+            const aIco = createHtmlEl(doc, "span", "ms-mp-menu-ico");
+            aIco.appendChild(createSvgIcon(doc, [{ d: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" }], 14));
+            const aCopy = createHtmlEl(doc, "div", "ms-mp-menu-copy");
+            aCopy.appendChild(createHtmlEl(doc, "strong", "", annCnt ? `高亮批注 (${annCnt})` : "高亮批注"));
+            aCopy.appendChild(createHtmlEl(doc, "span", "", "附带 PDF 高亮与批注评论"));
+            annItem.appendChild(aIco);
+            annItem.appendChild(aCopy);
+            if (state.includeAnnotations) annItem.appendChild(createHtmlEl(doc, "span", "ms-mp-menu-tail", "✓"));
+            annItem.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              state.includeAnnotations = !state.includeAnnotations;
+              state.openMenu = "";
+              render();
+            });
+            pop.appendChild(annItem);
+
+            const noteItem = createHtmlEl(doc, "button", state.includeNotes ? "ms-mp-menu-item is-selected" : "ms-mp-menu-item");
+            noteItem.type = "button";
+            noteItem.dataset.msAttachOpt = "notes";
+            const nIco = createHtmlEl(doc, "span", "ms-mp-menu-ico");
+            nIco.appendChild(createSvgIcon(doc, [
+              { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" },
+              { d: "M14 2v6h6M8 13h8M8 17h5" },
+            ], 14));
+            const nCopy = createHtmlEl(doc, "div", "ms-mp-menu-copy");
+            nCopy.appendChild(createHtmlEl(doc, "strong", "", noteCnt ? `子笔记 (${noteCnt})` : "子笔记"));
+            nCopy.appendChild(createHtmlEl(doc, "span", "", "附带已撰写的 Zotero 笔记"));
+            noteItem.appendChild(nIco);
+            noteItem.appendChild(nCopy);
+            if (state.includeNotes) noteItem.appendChild(createHtmlEl(doc, "span", "ms-mp-menu-tail", "✓"));
+            noteItem.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              state.includeNotes = !state.includeNotes;
+              state.openMenu = "";
+              render();
+            });
+            pop.appendChild(noteItem);
+            pop.appendChild(createHtmlEl(doc, "div", "ms-mp-menu-sep"));
+          }
+
+          const clipItem = createHtmlEl(doc, "button", state.clipboardText ? "ms-mp-menu-item is-selected" : "ms-mp-menu-item");
+          clipItem.type = "button";
+          clipItem.dataset.msAttachOpt = "clipboard";
+          const cIco = createHtmlEl(doc, "span", "ms-mp-menu-ico");
+          cIco.appendChild(createSvgIcon(doc, [
+            { tag: "rect", x: 9, y: 2, width: 6, height: 4, rx: 1 },
+            { d: "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" },
+          ], 14));
+          const cCopy = createHtmlEl(doc, "div", "ms-mp-menu-copy");
+          cCopy.appendChild(createHtmlEl(doc, "strong", "", state.clipboardText ? `移除剪贴板 (${state.clipboardText.length}字)` : "附带剪贴板文本"));
+          cCopy.appendChild(createHtmlEl(doc, "span", "", "适合润色、翻译或改审稿回复"));
+          clipItem.appendChild(cIco);
+          clipItem.appendChild(cCopy);
+          if (state.clipboardText) clipItem.appendChild(createHtmlEl(doc, "span", "ms-mp-menu-tail", "✓"));
+          clipItem.addEventListener("click", async (ev) => {
+            ev.stopPropagation();
+            state.openMenu = "";
+            if (state.clipboardText) {
+              state.clipboardText = "";
+              render();
+              return;
+            }
+            const txt = await this._readClipboardText(hostWin);
+            if (!txt) {
+              state.errorMessage = "当前系统剪贴板中没有可读文本，请先复制文字后再试。";
+              render();
+              return;
+            }
+            state.errorMessage = "";
+            state.clipboardText = txt;
+            render();
+          });
+          pop.appendChild(clipItem);
+
+          const imgItem = createHtmlEl(doc, "button", state.attachedImage ? "ms-mp-menu-item is-selected" : "ms-mp-menu-item");
+          imgItem.type = "button";
+          imgItem.dataset.msAttachOpt = "image";
+          const iIco = createHtmlEl(doc, "span", "ms-mp-menu-ico");
+          iIco.appendChild(createSvgIcon(doc, [
+            { tag: "rect", x: 3, y: 3, width: 18, height: 18, rx: 2 },
+            { tag: "circle", cx: 8.5, cy: 8.5, r: 1.5 },
+            { d: "M21 15l-5-5L5 21" },
+          ], 14));
+          const iCopy = createHtmlEl(doc, "div", "ms-mp-menu-copy");
+          iCopy.appendChild(createHtmlEl(doc, "strong", "", state.attachedImage ? "更换图片 / 截图" : "上传图片 / 截图"));
+          iCopy.appendChild(createHtmlEl(doc, "span", "", "或在输入框直接按 Ctrl+V 粘贴"));
+          imgItem.appendChild(iIco);
+          imgItem.appendChild(iCopy);
+          if (state.attachedImage) imgItem.appendChild(createHtmlEl(doc, "span", "ms-mp-menu-tail", "✓"));
+          imgItem.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            state.openMenu = "";
+            render();
+            fileIn.click();
+          });
+          pop.appendChild(imgItem);
+          attWrap.appendChild(pop);
+        }
+        cLeft.appendChild(attWrap);
+
+        // '✨' Quick Presets Popover Menu (keeps quick prompts 1 click away after conversation starts!)
+        if (activePresets.length > 0) {
+          const prWrap = createHtmlEl(doc, "div", "ms-mp-menu-wrap");
+          const prBtn = createHtmlEl(
+            doc,
+            "button",
+            state.openMenu === "presets" ? "ms-mp-cbtn ms-mp-menu-trigger is-open" : "ms-mp-cbtn ms-mp-menu-trigger"
+          );
+          prBtn.type = "button";
+          prBtn.dataset.msAct = "preset-menu";
+          const presetReady = !streamingNow && !state.loadingContext && !state.singleLoading && !state.radarLoading
+            && !(activeMode === "multi" && !state.papers.length)
+            && !(activeMode === "single" && !state.singleItem);
+          prBtn.disabled = !presetReady;
+          prBtn.title = "快捷指令";
+          prBtn.appendChild(createSvgIcon(doc, [
+            { d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" },
+            { d: "M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" },
+          ], 15));
+          prBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            state.historyOpen = false;
+            state.openMenu = state.openMenu === "presets" ? "" : "presets";
+            render();
+          });
+          prWrap.appendChild(prBtn);
+
+          if (state.openMenu === "presets") {
+            const pop = createHtmlEl(doc, "div", "ms-mp-popover is-up");
+            pop.dataset.msMenu = "presets";
+            pop.appendChild(createHtmlEl(doc, "div", "ms-mp-menu-hdr", "快捷指令"));
+            activePresets.forEach((pr, idx) => {
+              const pv = presetVisuals[idx % presetVisuals.length];
+              const pItem = createHtmlEl(doc, "button", "ms-mp-menu-item");
+              pItem.type = "button";
+              pItem.dataset.msPresetId = pr.id || String(idx);
+              const ico = createHtmlEl(doc, "span", "ms-mp-menu-ico");
+              ico.appendChild(createSvgIcon(doc, pv.paths, 14));
+              const cp = createHtmlEl(doc, "div", "ms-mp-menu-copy");
+              cp.appendChild(createHtmlEl(doc, "strong", "", pr.label));
+              if (pr.desc) cp.appendChild(createHtmlEl(doc, "span", "", pr.desc));
+              pItem.appendChild(ico);
+              pItem.appendChild(cp);
+              pItem.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                state.openMenu = "";
+                if (pr.autoEnableAnns) {
+                  state.includeAnnotations = true;
+                  state.includeNotes = true;
+                }
+                void sendUnifiedQuestion(pr.prompt, { displayQuestion: pr.label });
+              });
+              pop.appendChild(pItem);
+            });
+            prWrap.appendChild(pop);
+          }
+          cLeft.appendChild(prWrap);
+        }
+
         const sendBtn = createHtmlEl(doc, "button", streamingNow ? "ms-mp-send is-stop" : "ms-mp-send");
         sendBtn.type = "button";
         sendBtn.title = streamingNow ? "停止生成" : "发送（Enter）";
         sendBtn.appendChild(createSvgIcon(doc, streamingNow
           ? [{ tag: "rect", x: 7, y: 7, width: 10, height: 10, rx: 1.5, fill: "currentColor" }]
-          : [{ d: "M12 19V5M5 12l7-7 7 7" }], 15, { strokeWidth: 2.2 }));
+          : [{ d: "M12 19V5M5 12l7-7 7 7" }], 14, { strokeWidth: 2.2 }));
 
         const syncSend = () => {
           const canSendPayload = Boolean(ta.value.trim() || state.attachedImage || state.clipboardText);
@@ -10546,8 +11303,10 @@
         });
         sendBtn.addEventListener("click", fireSend);
         syncSend();
+        cBar.appendChild(cLeft);
+        cBar.appendChild(sendBtn);
         box.appendChild(ta);
-        box.appendChild(sendBtn);
+        box.appendChild(cBar);
         dock.appendChild(box);
         root.appendChild(dock);
 
@@ -10577,6 +11336,7 @@
                 const nw = Math.max(360, Math.min(maxW, origW - (mv.clientX - startX)));
                 state.dockWidth = Math.round(nw);
                 root.style.width = `${state.dockWidth}px`;
+                root.classList.toggle("is-narrow", state.dockWidth < 560);
               };
               const onUp = () => {
                 root.classList.remove("is-resizing-dock");
@@ -10627,6 +11387,7 @@
               root.style.top = `${state.floatRect.top}px`;
               root.style.width = `${state.floatRect.width}px`;
               root.style.height = `${state.floatRect.height}px`;
+              root.classList.toggle("is-narrow", state.floatRect.width < 560);
             };
             const onUp = () => {
               doc.removeEventListener("mousemove", onMove, true);
