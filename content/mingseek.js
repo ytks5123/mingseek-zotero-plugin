@@ -10,11 +10,11 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.5.0-v1";
+  const COPILOT_CSS_VERSION = "0.5.2-v1";
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
-  const LEFT_OUTLINE_CSS_VERSION = "0.4.1-lo-v1";
+  const LEFT_OUTLINE_CSS_VERSION = "0.5.2-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.5.1-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.5.2-mp-v1";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -854,11 +854,13 @@
         display: none;
         padding: 0 12px 10px;
         font-size: 12px;
-        line-height: 1.5;
+        line-height: 1.55;
         color: var(--fill-secondary, #64748b);
         white-space: pre-wrap;
-        max-height: 160px;
+        max-height: 220px;
         overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-gutter: stable;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-think.is-open .ms-mp-think-body { display: block; }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-acts { display: flex; gap: 6px; }
@@ -1465,8 +1467,10 @@
         line-height: 1.48;
         color: var(--fill-secondary, #6b7280);
         white-space: pre-wrap;
-        max-height: 140px;
+        max-height: 180px;
         overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-gutter: stable;
       }
       #mingseek-lo-pane .ms-lo-think.is-open .ms-lo-think-body {
         display: block;
@@ -1885,6 +1889,8 @@
         word-break: break-word;
         max-height: 220px;
         overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-gutter: stable;
       }
       .ms-cp-root .ms-cp-think.is-open .ms-cp-think-body {
         display: block;
@@ -3393,6 +3399,71 @@
       }
     }
     return el;
+  }
+
+  function updateLiveThinkText(bodyEl, nextText) {
+    if (!bodyEl) return;
+    const str = String(nextText || "");
+    const fc = bodyEl.firstChild;
+    if (fc && fc.nodeType === 3 && bodyEl.childNodes.length === 1) {
+      const cur = fc.data || "";
+      if (cur === str) return;
+      if (str.length > cur.length && str.startsWith(cur)) {
+        fc.appendData(str.slice(cur.length));
+      } else {
+        fc.data = str;
+      }
+    } else {
+      bodyEl.textContent = str;
+    }
+  }
+
+  function bindThinkBodySmartScroll(bodyEl) {
+    if (!bodyEl || bodyEl.dataset.msScrollBound) return;
+    bodyEl.dataset.msScrollBound = "1";
+    bodyEl.dataset.msThinkStick = "1";
+    bodyEl.dataset.msThinkPointer = "0";
+    const recomputeStick = () => {
+      const dist = bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight;
+      bodyEl.dataset.msThinkStick = dist <= 24 ? "1" : "0";
+    };
+    const onPointerStart = () => {
+      bodyEl.dataset.msThinkPointer = "1";
+      const d = bodyEl.ownerDocument;
+      const onEnd = () => {
+        bodyEl.dataset.msThinkPointer = "0";
+        recomputeStick();
+        if (d) {
+          d.removeEventListener("pointerup", onEnd, true);
+          d.removeEventListener("mouseup", onEnd, true);
+          d.removeEventListener("pointercancel", onEnd, true);
+        }
+      };
+      if (d) {
+        d.addEventListener("pointerup", onEnd, true);
+        d.addEventListener("mouseup", onEnd, true);
+        d.addEventListener("pointercancel", onEnd, true);
+      }
+    };
+    bodyEl.addEventListener("pointerdown", onPointerStart, { passive: true });
+    bodyEl.addEventListener("mousedown", onPointerStart, { passive: true });
+    bodyEl.addEventListener("wheel", (ev) => {
+      if (ev && ev.deltaY < 0) {
+        bodyEl.dataset.msThinkStick = "0";
+      }
+    }, { passive: true });
+    bodyEl.addEventListener("scroll", () => {
+      if (bodyEl.dataset.msThinkPointer === "1") return;
+      recomputeStick();
+    }, { passive: true });
+  }
+
+  function syncThinkBodyScroll(bodyEl, isOpen) {
+    if (!bodyEl || !isOpen) return;
+    if (bodyEl.dataset.msThinkPointer === "1") return;
+    if (bodyEl.dataset.msThinkStick !== "0") {
+      try { bodyEl.scrollTop = bodyEl.scrollHeight; } catch {}
+    }
   }
 
   function createRenderedMathElement(doc, latex, copilotMod, { displayMode = false } = {}) {
@@ -6366,26 +6437,39 @@
       }
     }
 
-    _notifyPanesForCanonicalKey(canonicalKey, { messagesOnly = false } = {}) {
+    _notifyPanesForCanonicalKey(canonicalKey, { messagesOnly = false, reasoningOnly = false, bodyOnly = false, outlineReasoningOnly = false } = {}) {
       for (const binding of [...this._paneBindings]) {
         if (!binding || !binding.body || !binding.body.isConnected) {
           this._paneBindings.delete(binding);
           continue;
         }
         if (binding.canonicalKey !== canonicalKey) continue;
-        if (messagesOnly && typeof binding.renderMessages === "function") {
+        if (reasoningOnly && typeof binding.patchLiveReasoning === "function" && binding.patchLiveReasoning()) {
+          continue;
+        }
+        if (bodyOnly && typeof binding.patchLiveBody === "function" && binding.patchLiveBody()) {
+          continue;
+        }
+        if (outlineReasoningOnly && typeof binding.patchLiveOutlineReasoning === "function" && binding.patchLiveOutlineReasoning()) {
+          continue;
+        }
+        if ((messagesOnly || reasoningOnly || bodyOnly) && typeof binding.renderMessages === "function") {
           binding.renderMessages();
         } else if (typeof binding.syncUi === "function") {
           binding.syncUi();
         }
       }
-      if (!messagesOnly && this._leftOutlineBindings) {
+      if (!messagesOnly && !reasoningOnly && !bodyOnly && this._leftOutlineBindings) {
         for (const lo of [...this._leftOutlineBindings]) {
           if (!lo || !lo.pane || !lo.pane.isConnected) {
             this._leftOutlineBindings.delete(lo);
             continue;
           }
-          if (lo.canonicalKey === canonicalKey && typeof lo.render === "function") {
+          if (lo.canonicalKey !== canonicalKey) continue;
+          if (outlineReasoningOnly && typeof lo.patchLiveReasoning === "function" && lo.patchLiveReasoning()) {
+            continue;
+          }
+          if (typeof lo.render === "function") {
             lo.render();
           }
         }
@@ -7158,7 +7242,7 @@
             session.outlineReasoningDurationMs = Math.max(100, now - session.outlineReasoningStartedAt);
             if (now - lastRenderAt >= 90) {
               lastRenderAt = now;
-              this._notifyPanesForCanonicalKey(canonicalKey);
+              this._notifyPanesForCanonicalKey(canonicalKey, { outlineReasoningOnly: true });
             }
           },
           onDelta: () => {
@@ -7744,21 +7828,25 @@
           if (session.outlineReasoning) {
             const isOpen = Boolean(session.outlineReasoningOpen);
             const tBox = createHtmlEl(rDoc, "div", isOpen ? "ms-lo-think is-open" : "ms-lo-think");
+            tBox.dataset.msLiveLoThink = "1";
             const tHead = createHtmlEl(rDoc, "button", "ms-lo-think-head");
             tHead.type = "button";
             tHead.appendChild(createHtmlEl(rDoc, "span", "ms-lo-think-dot"));
             const secVal = session.outlineReasoningDurationMs > 0 ? (session.outlineReasoningDurationMs / 1000).toFixed(1) : "";
-            tHead.appendChild(createHtmlEl(rDoc, "span", "", secVal ? `深度思考中… ${secVal}s` : "深度思考中…"));
+            const lblSpan = createHtmlEl(rDoc, "span", "ms-lo-think-lbl", secVal ? `深度思考中… ${secVal}s` : "深度思考中…");
+            tHead.appendChild(lblSpan);
             const tBody = createHtmlEl(rDoc, "div", "ms-lo-think-body", session.outlineReasoning);
+            bindThinkBodySmartScroll(tBody);
             tHead.addEventListener("click", () => {
               session.outlineReasoningOpen = !session.outlineReasoningOpen;
               session.outlineReasoningUserToggled = true;
               tBox.className = session.outlineReasoningOpen ? "ms-lo-think is-open" : "ms-lo-think";
+              syncThinkBodyScroll(tBody, session.outlineReasoningOpen);
             });
             tBox.appendChild(tHead);
             tBox.appendChild(tBody);
             pane.appendChild(tBox);
-            if (isOpen) { try { tBody.scrollTop = tBody.scrollHeight; } catch {} }
+            syncThinkBodyScroll(tBody, isOpen);
           }
           const ld = createHtmlEl(rDoc, "div", "ms-lo-empty");
           ld.appendChild(createMingSeekLogoSvg(rDoc, 30));
@@ -7939,6 +8027,19 @@
         pane,
         setMode,
         render,
+        patchLiveReasoning: () => {
+          if (!pane.isConnected || !session.outlineStreaming || !session.outlineReasoning) return false;
+          const tBox = pane.querySelector('[data-ms-live-lo-think="1"]');
+          if (!tBox) return false;
+          const lblSpan = tBox.querySelector(".ms-lo-think-lbl");
+          const tBody = tBox.querySelector(".ms-lo-think-body");
+          if (!lblSpan || !tBody) return false;
+          const secVal = session.outlineReasoningDurationMs > 0 ? (session.outlineReasoningDurationMs / 1000).toFixed(1) : "";
+          lblSpan.textContent = secVal ? `深度思考中… ${secVal}s` : "深度思考中…";
+          updateLiveThinkText(tBody, session.outlineReasoning);
+          syncThinkBodyScroll(tBody, Boolean(session.outlineReasoningOpen));
+          return true;
+        },
       };
       this._leftOutlineBindings.add(binding);
       return true;
@@ -8352,7 +8453,9 @@
               assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
               if (now - lastRenderAt >= 85) {
                 lastRenderAt = now;
-                render();
+                if (!patchLiveMultiReasoning(assistantTurn)) {
+                  render();
+                }
               }
             },
             onDelta: (_piece, fullText) => {
@@ -8363,9 +8466,14 @@
                 assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
                 if (!assistantTurn.reasoningUserToggled) assistantTurn.reasoningOpen = false;
               }
-              if (firstChunk || now - lastRenderAt >= 70) {
+              if (firstChunk) {
                 lastRenderAt = now;
                 render();
+              } else if (now - lastRenderAt >= 70) {
+                lastRenderAt = now;
+                if (!patchLiveMultiBody(assistantTurn)) {
+                  render();
+                }
               }
             },
           });
@@ -8389,6 +8497,43 @@
           state.abortController = null;
           render();
         }
+      };
+
+      const patchLiveMultiReasoning = (turn) => {
+        if (!turn || !root.isConnected || state.pickerOpen) return false;
+        const tBox = root.querySelector('[data-ms-live-mp-think="1"]');
+        if (!tBox) return false;
+        const lblEl = tBox.querySelector(".ms-mp-think-lbl");
+        const bodyEl = tBox.querySelector(".ms-mp-think-body");
+        if (!lblEl || !bodyEl) return false;
+        const isOpen = Boolean(turn.reasoningOpen);
+        const secVal = turn.reasoningDurationMs > 0 ? Math.max(0.1, turn.reasoningDurationMs / 1000).toFixed(1) : "";
+        const lbl = secVal ? `深度思考中… ${secVal}s` : "深度思考中…";
+        lblEl.textContent = `${lbl} ${isOpen ? "▾" : "▸"}`;
+        updateLiveThinkText(bodyEl, turn.reasoning || "");
+        syncThinkBodyScroll(bodyEl, isOpen);
+        return true;
+      };
+
+      const patchLiveMultiBody = (turn) => {
+        if (!turn || !root.isConnected || state.pickerOpen) return false;
+        const bodyEl = root.querySelector('[data-ms-live-mp-body="1"]');
+        if (!bodyEl) return false;
+        const msgEl = root.querySelector(".ms-mp-messages");
+        const nearBottom = !msgEl || (msgEl.scrollHeight - msgEl.scrollTop - msgEl.clientHeight < 90);
+        const rawText = turn.content || "正在综合分析多篇文献…";
+        const normText = copilotMod && typeof copilotMod.normalizeBareMathInText === "function"
+          ? copilotMod.normalizeBareMathInText(rawText)
+          : rawText;
+        renderMarkdownToElement(doc, bodyEl, normText, copilotMod, {
+          onPaperCiteClick: (pIdx, pPage) => {
+            void this._jumpToMultiPaperCitation(state, pIdx, pPage, hostWin);
+          },
+        });
+        if (msgEl && nearBottom) {
+          try { msgEl.scrollTop = msgEl.scrollHeight; } catch {}
+        }
+        return true;
       };
 
       const render = () => {
@@ -8895,16 +9040,24 @@
               const isLive = Boolean(turn.pending && !turn.content);
               const isOpen = Boolean(turn.reasoningOpen);
               const tBox = createHtmlEl(doc, "div", isOpen ? "ms-mp-think is-open" : "ms-mp-think");
+              if (isLive) tBox.dataset.msLiveMpThink = "1";
               const tHead = createHtmlEl(doc, "button", "ms-mp-think-head");
               tHead.type = "button";
               const secVal = turn.reasoningDurationMs > 0 ? Math.max(0.1, turn.reasoningDurationMs / 1000).toFixed(1) : "";
               const lbl = isLive ? (secVal ? `深度思考中… ${secVal}s` : "深度思考中…") : (secVal ? `已深度思考 ${secVal}s` : "已深度思考");
-              tHead.appendChild(createHtmlEl(doc, "span", "", `${lbl} ${isOpen ? "▾" : "▸"}`));
+              const lblEl = createHtmlEl(doc, "span", "ms-mp-think-lbl", `${lbl} ${isOpen ? "▾" : "▸"}`);
+              tHead.appendChild(lblEl);
               const tBody = createHtmlEl(doc, "div", "ms-mp-think-body", turn.reasoning);
+              bindThinkBodySmartScroll(tBody);
               tHead.addEventListener("click", () => {
                 turn.reasoningOpen = !turn.reasoningOpen;
                 turn.reasoningUserToggled = true;
-                render();
+                tBox.className = turn.reasoningOpen ? "ms-mp-think is-open" : "ms-mp-think";
+                const curSec = turn.reasoningDurationMs > 0 ? Math.max(0.1, turn.reasoningDurationMs / 1000).toFixed(1) : "";
+                const curLive = Boolean(turn.pending && !turn.content);
+                const curLbl = curLive ? (curSec ? `深度思考中… ${curSec}s` : "深度思考中…") : (curSec ? `已深度思考 ${curSec}s` : "已深度思考");
+                lblEl.textContent = `${curLbl} ${turn.reasoningOpen ? "▾" : "▸"}`;
+                if (curLive) syncThinkBodyScroll(tBody, turn.reasoningOpen);
               });
               tBox.appendChild(tHead);
               tBox.appendChild(tBody);
@@ -8913,6 +9066,7 @@
 
             if (turn.content || !turn.reasoning) {
               const bodyEl = createHtmlEl(doc, "div", "ms-mp-ai-body");
+              if (turn.pending) bodyEl.dataset.msLiveMpBody = "1";
               const rawText = turn.content || (turn.pending ? "正在综合分析多篇文献…" : "");
               const normText = copilotMod && typeof copilotMod.normalizeBareMathInText === "function"
                 ? copilotMod.normalizeBareMathInText(rawText)
@@ -9003,9 +9157,15 @@
         } else {
           msgWrap.scrollTop = prevScrollTop;
         }
+        const liveThinkBox = msgWrap.querySelector('[data-ms-live-mp-think="1"].is-open');
+        if (liveThinkBox) {
+          syncThinkBodyScroll(liveThinkBox.querySelector(".ms-mp-think-body"), true);
+        }
       };
 
       state.render = render;
+      state.patchLiveMultiReasoning = patchLiveMultiReasoning;
+      state.patchLiveMultiBody = patchLiveMultiBody;
 
       // Load newly selected items asynchronously with immediate responsive studio open
       if (rawTargets.length) {
@@ -9453,6 +9613,8 @@
 
       const renderMessages = () => {
         if (!root.isConnected) return;
+        const prevNearBottom = (msgList.scrollHeight - msgList.scrollTop - msgList.clientHeight) < 90;
+        const prevScrollTop = msgList.scrollTop;
         while (msgList.firstChild) msgList.removeChild(msgList.firstChild);
         if (!session.turns.length) {
           msgList.appendChild(renderWelcomeView());
@@ -9508,6 +9670,7 @@
             const isThinkingLive = Boolean(turn.pending && !turn.content);
             const isOpen = Boolean(turn.reasoningOpen);
             const thinkBox = createHtmlEl(doc, "div", isOpen ? "ms-cp-think is-open" : "ms-cp-think");
+            if (isThinkingLive) thinkBox.dataset.msLiveCpThink = "1";
             const thinkHead = createHtmlEl(doc, "button", "ms-cp-think-head");
             thinkHead.type = "button";
             thinkHead.appendChild(createHtmlEl(doc, "span", isThinkingLive ? "ms-cp-think-dot is-live" : "ms-cp-think-dot"));
@@ -9515,26 +9678,26 @@
             const headLabel = isThinkingLive
               ? (secVal ? `深度思考中… ${secVal}s` : "深度思考中…")
               : (secVal ? `已深度思考 ${secVal}s` : "已深度思考");
-            thinkHead.appendChild(createHtmlEl(doc, "span", "", headLabel));
+            thinkHead.appendChild(createHtmlEl(doc, "span", "ms-cp-think-lbl", headLabel));
             const chevEl = createHtmlEl(doc, "span", "ms-cp-think-chev", isOpen ? "▾" : "▸");
             thinkHead.appendChild(chevEl);
             const thinkBody = createHtmlEl(doc, "div", "ms-cp-think-body", turn.reasoning);
+            bindThinkBodySmartScroll(thinkBody);
             thinkHead.addEventListener("click", () => {
               turn.reasoningOpen = !turn.reasoningOpen;
               turn.reasoningUserToggled = true;
               thinkBox.className = turn.reasoningOpen ? "ms-cp-think is-open" : "ms-cp-think";
               chevEl.textContent = turn.reasoningOpen ? "▾" : "▸";
+              if (isThinkingLive) syncThinkBodyScroll(thinkBody, turn.reasoningOpen);
             });
             thinkBox.appendChild(thinkHead);
             thinkBox.appendChild(thinkBody);
             aEl.appendChild(thinkBox);
-            if (isThinkingLive && isOpen) {
-              try { thinkBody.scrollTop = thinkBody.scrollHeight; } catch {}
-            }
           }
 
           if (turn.content || !turn.reasoning) {
             const bodyEl = createHtmlEl(doc, "div", "ms-cp-msg-body");
+            if (turn.pending) bodyEl.dataset.msLiveCpBody = "1";
             renderMarkdownToElement(doc, bodyEl, turn.content || (turn.pending ? "思考中…" : ""), copilotMod, {
               onCiteClick: (pageNum) => {
                 void this.navigateToPaperPage(canonicalItem, pageNum, hostWin);
@@ -9682,7 +9845,15 @@
 
           msgList.appendChild(aEl);
         });
-        msgList.scrollTop = msgList.scrollHeight;
+        if (prevNearBottom) {
+          msgList.scrollTop = msgList.scrollHeight;
+        } else {
+          msgList.scrollTop = prevScrollTop;
+        }
+        const liveCpThink = msgList.querySelector('[data-ms-live-cp-think="1"].is-open');
+        if (liveCpThink) {
+          syncThinkBodyScroll(liveCpThink.querySelector(".ms-cp-think-body"), true);
+        }
       };
 
       const syncUi = () => {
@@ -9921,24 +10092,27 @@
             if (session.outlineReasoning) {
               const isOpen = Boolean(session.outlineReasoningOpen);
               const tBox = createHtmlEl(doc, "div", isOpen ? "ms-cp-think is-open" : "ms-cp-think");
+              tBox.dataset.msLiveCpOlThink = "1";
               const tHead = createHtmlEl(doc, "button", "ms-cp-think-head");
               tHead.type = "button";
               tHead.appendChild(createHtmlEl(doc, "span", "ms-cp-think-dot is-live"));
               const secVal = session.outlineReasoningDurationMs > 0 ? (session.outlineReasoningDurationMs / 1000).toFixed(1) : "";
-              tHead.appendChild(createHtmlEl(doc, "span", "", secVal ? `深度思考中… ${secVal}s` : "深度思考中…"));
+              tHead.appendChild(createHtmlEl(doc, "span", "ms-cp-think-lbl", secVal ? `深度思考中… ${secVal}s` : "深度思考中…"));
               const chev = createHtmlEl(doc, "span", "ms-cp-think-chev", isOpen ? "▾" : "▸");
               tHead.appendChild(chev);
               const tBody = createHtmlEl(doc, "div", "ms-cp-think-body", session.outlineReasoning);
+              bindThinkBodySmartScroll(tBody);
               tHead.addEventListener("click", () => {
                 session.outlineReasoningOpen = !session.outlineReasoningOpen;
                 session.outlineReasoningUserToggled = true;
                 tBox.className = session.outlineReasoningOpen ? "ms-cp-think is-open" : "ms-cp-think";
                 chev.textContent = session.outlineReasoningOpen ? "▾" : "▸";
+                syncThinkBodyScroll(tBody, session.outlineReasoningOpen);
               });
               tBox.appendChild(tHead);
               tBox.appendChild(tBody);
               bodyWrap.appendChild(tBox);
-              if (isOpen) { try { tBody.scrollTop = tBody.scrollHeight; } catch {} }
+              syncThinkBodyScroll(tBody, isOpen);
             }
             const loadingBox = createHtmlEl(doc, "div", "ms-cp-ol-empty");
             loadingBox.appendChild(createMingSeekLogoSvg(doc, 32));
@@ -10494,7 +10668,7 @@
               assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
               if (now - lastRenderAt >= 80) {
                 lastRenderAt = now;
-                this._notifyPanesForCanonicalKey(canonicalKey, { messagesOnly: true });
+                this._notifyPanesForCanonicalKey(canonicalKey, { reasoningOnly: true });
               }
             },
             onDelta: (_piece, fullText) => {
@@ -10507,9 +10681,12 @@
                   assistantTurn.reasoningOpen = false;
                 }
               }
-              if (firstAnswerChunk || now - lastRenderAt >= 65) {
+              if (firstAnswerChunk) {
                 lastRenderAt = now;
                 this._notifyPanesForCanonicalKey(canonicalKey, { messagesOnly: true });
+              } else if (now - lastRenderAt >= 65) {
+                lastRenderAt = now;
+                this._notifyPanesForCanonicalKey(canonicalKey, { bodyOnly: true });
               }
             },
           });
@@ -11109,6 +11286,51 @@
         refresh,
         syncUi,
         renderMessages,
+        patchLiveReasoning: () => {
+          if (!root.isConnected || !session.streaming) return false;
+          const tBox = msgList.querySelector('[data-ms-live-cp-think="1"]');
+          if (!tBox) return false;
+          const lastTurn = session.turns[session.turns.length - 1];
+          if (!lastTurn || lastTurn.role !== "assistant" || !lastTurn.pending || lastTurn.content) return false;
+          const lblEl = tBox.querySelector(".ms-cp-think-lbl");
+          const bodyEl = tBox.querySelector(".ms-cp-think-body");
+          if (!lblEl || !bodyEl) return false;
+          const secVal = lastTurn.reasoningDurationMs > 0 ? Math.max(0.1, lastTurn.reasoningDurationMs / 1000).toFixed(1) : "";
+          lblEl.textContent = secVal ? `深度思考中… ${secVal}s` : "深度思考中…";
+          updateLiveThinkText(bodyEl, lastTurn.reasoning || "");
+          syncThinkBodyScroll(bodyEl, Boolean(lastTurn.reasoningOpen));
+          return true;
+        },
+        patchLiveBody: () => {
+          if (!root.isConnected || !session.streaming) return false;
+          const bodyEl = msgList.querySelector('[data-ms-live-cp-body="1"]');
+          if (!bodyEl) return false;
+          const lastTurn = session.turns[session.turns.length - 1];
+          if (!lastTurn || lastTurn.role !== "assistant" || !lastTurn.pending) return false;
+          const nearBottom = (msgList.scrollHeight - msgList.scrollTop - msgList.clientHeight) < 90;
+          renderMarkdownToElement(doc, bodyEl, lastTurn.content || "思考中…", copilotMod, {
+            onCiteClick: (pageNum) => {
+              void this.navigateToPaperPage(canonicalItem, pageNum, hostWin);
+            },
+          });
+          if (nearBottom) {
+            try { msgList.scrollTop = msgList.scrollHeight; } catch {}
+          }
+          return true;
+        },
+        patchLiveOutlineReasoning: () => {
+          if (!root.isConnected || session.activeView !== "outline" || !session.outlineStreaming || !session.outlineReasoning) return false;
+          const tBox = outlineView.querySelector('[data-ms-live-cp-ol-think="1"]');
+          if (!tBox) return false;
+          const lblEl = tBox.querySelector(".ms-cp-think-lbl");
+          const bodyEl = tBox.querySelector(".ms-cp-think-body");
+          if (!lblEl || !bodyEl) return false;
+          const secVal = session.outlineReasoningDurationMs > 0 ? (session.outlineReasoningDurationMs / 1000).toFixed(1) : "";
+          lblEl.textContent = secVal ? `深度思考中… ${secVal}s` : "深度思考中…";
+          updateLiveThinkText(bodyEl, session.outlineReasoning);
+          syncThinkBodyScroll(bodyEl, Boolean(session.outlineReasoningOpen));
+          return true;
+        },
         focusInput: () => {
           if (session.activeView !== "chat") {
             session.activeView = "chat";
