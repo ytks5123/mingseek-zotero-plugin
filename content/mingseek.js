@@ -10,11 +10,11 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const COPILOT_PANE_ID = "mingseek-copilot-section";
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
-  const COPILOT_CSS_VERSION = "0.5.2-v1";
+  const COPILOT_CSS_VERSION = "0.6.0-v1";
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.5.2-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.5.2-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.6.0-mp-v1";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -129,29 +129,23 @@
     }
     style.dataset.cssVersion = MULTI_STUDIO_CSS_VERSION;
     style.textContent = `
+      /* Non-modal workspace: never block Zotero library or PDF behind the floating window */
       #${MULTI_STUDIO_BACKDROP_ID} {
-        position: fixed !important;
-        inset: 0 !important;
-        background: rgba(15, 23, 42, 0.42);
-        backdrop-filter: blur(3px);
-        z-index: 99980;
-        display: none;
+        display: none !important;
+        pointer-events: none !important;
       }
-      #${MULTI_STUDIO_BACKDROP_ID}.is-open { display: block; }
-      #${MULTI_STUDIO_BACKDROP_ID}.is-docked { display: none !important; }
 
       #${MULTI_STUDIO_ROOT_ID} {
         position: fixed !important;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        width: min(940px, 88vw);
-        height: min(86vh, 840px);
+        top: 56px;
+        left: 160px;
+        width: min(860px, 82vw);
+        height: min(640px, 82vh);
         background: var(--material-sidepane, #f8fafc);
         color: var(--fill-primary, #1f2328);
-        border: 1px solid rgba(15, 23, 42, 0.12);
-        border-radius: 16px;
-        box-shadow: 0 24px 64px rgba(15, 23, 42, 0.26), 0 0 0 1px rgba(255, 255, 255, 0.4) inset;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        border-radius: 15px;
+        box-shadow: 0 20px 54px rgba(15, 23, 42, 0.22), 0 2px 10px rgba(15, 23, 42, 0.08);
         z-index: 99981;
         display: none;
         flex-direction: column;
@@ -162,15 +156,58 @@
       }
       #${MULTI_STUDIO_ROOT_ID}.is-open { display: flex; }
       #${MULTI_STUDIO_ROOT_ID}.is-docked {
-        top: 44px;
-        left: auto;
-        right: 14px;
-        bottom: 14px;
-        transform: none;
-        width: min(472px, 44vw);
-        height: auto;
+        top: 44px !important;
+        left: auto !important;
+        right: 12px !important;
+        bottom: 12px !important;
+        width: min(472px, 44vw) !important;
+        height: auto !important;
         border-radius: 14px;
         box-shadow: 0 14px 40px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.10);
+      }
+      #${MULTI_STUDIO_ROOT_ID}.is-tab {
+        position: relative !important;
+        top: auto !important;
+        left: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        width: 100% !important;
+        height: 100% !important;
+        max-width: none !important;
+        max-height: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        z-index: 1 !important;
+        flex: 1 1 auto !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID}.is-float .ms-mp-header {
+        cursor: grab;
+        user-select: none;
+      }
+      #${MULTI_STUDIO_ROOT_ID}.is-float.is-dragging .ms-mp-header {
+        cursor: grabbing;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-resize-se {
+        display: none;
+        position: absolute;
+        right: 2px;
+        bottom: 2px;
+        width: 18px;
+        height: 18px;
+        cursor: nwse-resize;
+        z-index: 25;
+        color: rgba(100, 116, 139, 0.65);
+        align-items: center;
+        justify-content: center;
+        border-radius: 4px;
+      }
+      #${MULTI_STUDIO_ROOT_ID}.is-float .ms-mp-resize-se {
+        display: inline-flex;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-resize-se:hover {
+        color: var(--accent-blue, #2563eb);
+        background: rgba(37, 99, 235, 0.08);
       }
       #${MULTI_STUDIO_ROOT_ID} * {
         box-sizing: border-box;
@@ -190,10 +227,11 @@
       /* Header */
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-header {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        padding: 12px 18px;
+        gap: 8px 10px;
+        padding: 10px 16px;
         border-bottom: 1px solid rgba(15, 23, 42, 0.07);
         background: var(--material-background, #ffffff);
         flex: 0 0 auto;
@@ -957,6 +995,182 @@
         cursor: default;
         box-shadow: none;
       }
+      /* v0.6.0 Mode Switchers, Window Mode Toggle, Context Capsules & Radar Promote */
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-mode-seg,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-win-seg {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px;
+        border-radius: 8px;
+        background: rgba(15, 23, 42, 0.06);
+        gap: 2px;
+        flex: 0 0 auto;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-mode-btn,
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-win-btn {
+        height: 26px !important;
+        border: none !important;
+        background: transparent !important;
+        color: var(--fill-secondary, #475569) !important;
+        border-radius: 6px !important;
+        padding: 0 9px !important;
+        font-size: 11.5px !important;
+        font-weight: 500 !important;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.12s, color 0.12s, box-shadow 0.12s;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-mode-btn:hover,
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-win-btn:hover {
+        color: var(--fill-primary, #0f172a) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-mode-btn.is-active,
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-win-btn.is-active {
+        background: var(--material-background, #ffffff) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
+        font-weight: 600 !important;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.10);
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-cap-bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-cap-chip {
+        height: 26px !important;
+        border: 1px solid rgba(15, 23, 42, 0.11) !important;
+        background: var(--material-background, #ffffff) !important;
+        color: var(--fill-secondary, #475569) !important;
+        border-radius: 999px !important;
+        padding: 0 10px !important;
+        font-size: 11.5px !important;
+        font-weight: 500 !important;
+        cursor: pointer;
+        display: inline-flex !important;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+        transition: border-color 0.12s, background 0.12s, color 0.12s;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-cap-chip:hover:not(:disabled) {
+        border-color: rgba(37, 99, 235, 0.42) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-cap-chip.is-on {
+        border-color: rgba(37, 99, 235, 0.48) !important;
+        background: rgba(37, 99, 235, 0.10) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
+        font-weight: 600 !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-clip-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 26px;
+        padding: 0 8px 0 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        background: rgba(16, 185, 129, 0.10);
+        color: #047857;
+        font-size: 11.5px;
+        font-weight: 600;
+        max-width: 240px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-clip-pill span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-img-tray {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 4px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-img-tile {
+        position: relative;
+        width: 48px;
+        height: 48px;
+        border-radius: 8px;
+        cursor: zoom-in;
+      }
+      #${MULTI_STUDIO_ROOT_ID} img.ms-mp-img-thumb {
+        width: 48px;
+        height: 48px;
+        object-fit: cover;
+        border-radius: 8px;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        display: block;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-img-rm {
+        position: absolute;
+        top: -6px;
+        right: -6px;
+        width: 18px !important;
+        height: 18px !important;
+        padding: 0 !important;
+        border-radius: 50% !important;
+        border: 1.5px solid #ffffff !important;
+        background: rgba(15, 23, 42, 0.85) !important;
+        color: #ffffff !important;
+        font-size: 12px !important;
+        line-height: 1 !important;
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-user-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-bottom: 5px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-user-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 1px 7px;
+        border-radius: 5px;
+        background: rgba(37, 99, 235, 0.13);
+        color: #1d4ed8;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-promote-btn {
+        height: 29px !important;
+        border: 1px solid rgba(37, 99, 235, 0.35) !important;
+        background: rgba(37, 99, 235, 0.10) !important;
+        color: #1d4ed8 !important;
+        border-radius: 8px !important;
+        padding: 0 11px !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        cursor: pointer;
+        display: inline-flex !important;
+        align-items: center;
+        gap: 5px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-promote-btn:hover {
+        background: var(--accent-blue, #2563eb) !important;
+        color: #ffffff !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-sync-btn {
+        height: 26px !important;
+        border: 1px dashed rgba(37, 99, 235, 0.48) !important;
+        background: rgba(37, 99, 235, 0.06) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
+        border-radius: 999px !important;
+        padding: 0 10px !important;
+        font-size: 11.5px !important;
+        font-weight: 600 !important;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-sync-btn:hover {
+        background: rgba(37, 99, 235, 0.14) !important;
+      }
     `;
   }
 
@@ -1501,6 +1715,41 @@
     }
     style.dataset.cssVersion = COPILOT_CSS_VERSION;
     style.textContent = `
+      /* Top main items toolbar MingSeek AI logo button (v0.6.0) */
+      #mingseek-toolbar-ai-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        min-width: 28px !important;
+        height: 26px !important;
+        padding: 0 5px !important;
+        margin: 0 2px !important;
+        border-radius: 6px !important;
+        border: 1px solid transparent !important;
+        background: transparent !important;
+        cursor: pointer !important;
+        transition: background 0.14s, border-color 0.14s, box-shadow 0.14s;
+      }
+      #mingseek-toolbar-ai-btn:hover {
+        background: rgba(37, 99, 235, 0.10) !important;
+      }
+      #mingseek-toolbar-ai-btn.is-active {
+        background: rgba(37, 99, 235, 0.14) !important;
+        border-color: rgba(37, 99, 235, 0.34) !important;
+        box-shadow: 0 1px 3px rgba(37, 99, 235, 0.16);
+      }
+      #mingseek-toolbar-ai-btn .toolbarbutton-icon,
+      #mingseek-toolbar-ai-btn .toolbarbutton-text,
+      #mingseek-toolbar-ai-btn .toolbarbutton-multiline-text {
+        display: none !important;
+      }
+      #mingseek-toolbar-ai-btn svg.ms-tb-logo-svg {
+        display: block !important;
+        width: 18px !important;
+        height: 18px !important;
+        flex: 0 0 18px !important;
+      }
+
       /* Ensure right sidenav & section header MingSeek icons always scale cleanly at 20x20 / 16x16 across hot-reloads & HiDPI */
       item-pane-sidenav .btn[custom][data-pane*="mingseek"] {
         background-image: url("chrome://mingseek/content/icons/icon-20.svg") !important;
@@ -3576,6 +3825,7 @@
         container.appendChild(bq);
       } else if (blk.type === "ul" || blk.type === "ol") {
         const list = createHtmlEl(doc, blk.type);
+        if (blk.type === "ol" && blk.start > 1) list.start = blk.start;
         for (const itemText of blk.items) {
           const li = createHtmlEl(doc, "li");
           appendInlineMarkdownNodes(doc, li, itemText, copilotMod, onCiteClick, 0, onPaperCiteClick);
@@ -4362,6 +4612,7 @@
       const doc = win.document;
       ensureCopilotStyles(doc);
       this._syncSidenavIconsInWindow(win);
+      this._mountMainToolbarLogoButton(win);
       this._injectedWindows.add(win);
       if (doc.getElementById("mingseek-itemmenu")) return;
       const itemMenu = doc.getElementById("zotero-itemmenu");
@@ -4460,7 +4711,7 @@
 
     detachFromWindow(win) {
       if (!win || !win.document) return;
-      for (const id of ["mingseek-itemmenu", "mingseek-collection-multi-item", MULTI_STUDIO_BACKDROP_ID, MULTI_STUDIO_ROOT_ID, MULTI_STUDIO_STYLE_ID, COPILOT_STYLE_ID, TOAST_STACK_ID, TOAST_STYLE_ID, IMG_HOVER_POP_ID, IMG_LIGHTBOX_ID]) {
+      for (const id of ["mingseek-toolbar-ai-btn", "mingseek-itemmenu", "mingseek-collection-multi-item", MULTI_STUDIO_BACKDROP_ID, MULTI_STUDIO_ROOT_ID, MULTI_STUDIO_STYLE_ID, COPILOT_STYLE_ID, TOAST_STACK_ID, TOAST_STYLE_ID, IMG_HOVER_POP_ID, IMG_LIGHTBOX_ID]) {
         const el = win.document.getElementById(id);
         if (el && el.parentNode) el.parentNode.removeChild(el);
       }
@@ -6474,6 +6725,21 @@
           }
         }
       }
+      // Keep Unified Workspace synced when open in single-paper mode for the same canonical paper
+      const st = this._multiPaperState;
+      if (st && st.visible && st.contextMode === "single" && st.singleCanonicalKey === canonicalKey && !st.pickerOpen) {
+        const sess = this._copilotSessions.get(canonicalKey);
+        const lastTurn = sess && Array.isArray(sess.turns) ? sess.turns[sess.turns.length - 1] : null;
+        if (reasoningOnly && lastTurn && typeof st.patchLiveMultiReasoning === "function" && st.patchLiveMultiReasoning(lastTurn)) {
+          return;
+        }
+        if (bodyOnly && lastTurn && typeof st.patchLiveMultiBody === "function" && st.patchLiveMultiBody(lastTurn)) {
+          return;
+        }
+        if (typeof st.render === "function") {
+          st.render();
+        }
+      }
     }
 
     async saveTurnsAsNote(canonicalItem, { title, modeLabel, selectedText = "", turns = [] }) {
@@ -8045,6 +8311,138 @@
       return true;
     }
 
+    _mountMainToolbarLogoButton(win) {
+      if (!win || !win.document) return;
+      const doc = win.document;
+      const tb = doc.getElementById("zotero-items-toolbar");
+      if (!tb || doc.getElementById("mingseek-toolbar-ai-btn")) return;
+      const isXul = typeof doc.createXULElement === "function";
+      const btn = isXul ? doc.createXULElement("toolbarbutton") : createHtmlEl(doc, "button");
+      btn.id = "mingseek-toolbar-ai-btn";
+      btn.setAttribute("class", "zotero-tb-button");
+      const tip = "明识 AI 工作台（点击呼出 / 隐藏 · 单篇 / 多文献 / 分类快筛 / 通用对话）";
+      btn.setAttribute("tooltiptext", tip);
+      btn.setAttribute("title", tip);
+      btn.setAttribute("aria-label", "明识 AI 工作台");
+      if (!isXul) btn.type = "button";
+      btn.appendChild(createMingSeekLogoSvg(doc, 18, "ms-tb-logo-svg"));
+      const onTrigger = () => {
+        void this.toggleUnifiedWorkspace(win);
+      };
+      btn.addEventListener(isXul ? "command" : "click", onTrigger);
+      const anchor = doc.getElementById("zotero-tb-attachment-add") || doc.getElementById("zotero-tb-note-add");
+      if (anchor && anchor.parentNode === tb) {
+        tb.insertBefore(btn, anchor.nextSibling);
+      } else {
+        tb.appendChild(btn);
+      }
+    }
+
+    _syncToolbarLogoState(hostWin, isActive) {
+      const win = hostWin || getHostWindow();
+      const btn = win && win.document && win.document.getElementById("mingseek-toolbar-ai-btn");
+      if (!btn) return;
+      if (isActive) btn.classList.add("is-active");
+      else btn.classList.remove("is-active");
+    }
+
+    async _readClipboardText(hostWin = null) {
+      const win = hostWin || getHostWindow();
+      try {
+        const CcRef = getWinGlobal("Cc", win) || (typeof Components !== "undefined" ? Components.classes : null);
+        const CiRef = getWinGlobal("Ci", win) || (typeof Components !== "undefined" ? Components.interfaces : null);
+        if (CcRef && CiRef && CcRef["@mozilla.org/widget/clipboard;1"] && CcRef["@mozilla.org/widget/transferable;1"]) {
+          const clip = CcRef["@mozilla.org/widget/clipboard;1"].getService(CiRef.nsIClipboard);
+          const trans = CcRef["@mozilla.org/widget/transferable;1"].createInstance(CiRef.nsITransferable);
+          if (typeof trans.init === "function") trans.init(null);
+          trans.addDataFlavor("text/unicode");
+          clip.getData(trans, clip.kGlobalClipboard);
+          const str = {};
+          const strLen = {};
+          trans.getTransferData("text/unicode", str, strLen);
+          if (str && str.value) {
+            const val = str.value.QueryInterface ? str.value.QueryInterface(CiRef.nsISupportsString).data : String(str.value);
+            if (val && String(val).trim()) return String(val).trim();
+          }
+        }
+      } catch (err) {
+        log(`Mozilla clipboard read fallback: ${err}`);
+      }
+      try {
+        const nav = (win && win.navigator) || (typeof navigator !== "undefined" ? navigator : null);
+        if (nav && nav.clipboard && typeof nav.clipboard.readText === "function") {
+          const txt = await nav.clipboard.readText();
+          if (txt && String(txt).trim()) return String(txt).trim();
+        }
+      } catch (err) {
+        log(`Navigator clipboard read skipped: ${err}`);
+      }
+      return "";
+    }
+
+    _collectAnnotationsForItems(items) {
+      const out = [];
+      for (const entry of Array.isArray(items) ? items : []) {
+        const ci = entry && (entry.canonicalItem || entry);
+        if (!ci || typeof ci.getAttachments !== "function") continue;
+        const paperLabel = (entry && entry.shortLabel) || (typeof ci.getField === "function" ? String(ci.getField("title") || "").slice(0, 24) : "");
+        let attIds = [];
+        try { attIds = ci.getAttachments() || []; } catch {}
+        for (const aid of attIds) {
+          const att = Zotero.Items && typeof Zotero.Items.get === "function" ? Zotero.Items.get(aid) : null;
+          if (!att || typeof att.getAnnotations !== "function") continue;
+          let anns = [];
+          try { anns = att.getAnnotations() || []; } catch {}
+          for (const ann of anns) {
+            if (!ann) continue;
+            const txt = String(ann.annotationText || (typeof ann.getField === "function" ? ann.getField("annotationText") : "") || "").trim();
+            const cmt = String(ann.annotationComment || (typeof ann.getField === "function" ? ann.getField("annotationComment") : "") || "").trim();
+            if (!txt && !cmt) continue;
+            let page = 0;
+            try {
+              const posRaw = ann.annotationPosition || (typeof ann.getField === "function" ? ann.getField("annotationPosition") : "");
+              const pos = typeof posRaw === "string" ? JSON.parse(posRaw) : posRaw;
+              if (pos && Number.isFinite(Number(pos.pageIndex))) page = Number(pos.pageIndex) + 1;
+            } catch {}
+            if (!page && ann.annotationPageLabel) {
+              const pm = String(ann.annotationPageLabel).match(/\d+/);
+              if (pm) page = parseInt(pm[0], 10) || 0;
+            }
+            out.push({ paperLabel, page, text: txt, comment: cmt });
+            if (out.length >= 60) return out;
+          }
+        }
+      }
+      return out;
+    }
+
+    _collectChildNotesForItems(items) {
+      const out = [];
+      for (const entry of Array.isArray(items) ? items : []) {
+        const ci = entry && (entry.canonicalItem || entry);
+        if (!ci || typeof ci.getNotes !== "function") continue;
+        const paperLabel = (entry && entry.shortLabel) || (typeof ci.getField === "function" ? String(ci.getField("title") || "").slice(0, 24) : "");
+        let noteIds = [];
+        try { noteIds = ci.getNotes() || []; } catch {}
+        for (const nid of noteIds) {
+          const nItem = Zotero.Items && typeof Zotero.Items.get === "function" ? Zotero.Items.get(nid) : null;
+          if (!nItem || typeof nItem.getNote !== "function") continue;
+          const html = String(nItem.getNote() || "").trim();
+          if (!html) continue;
+          out.push({ paperLabel, html });
+          if (out.length >= 20) return out;
+        }
+      }
+      return out;
+    }
+
+    _persistGeneralHistory(turns) {
+      if (!this._copilotModule || typeof this._copilotModule.upsertPersistedGeneralHistory !== "function") return;
+      const doneTurns = (Array.isArray(turns) ? turns : []).filter((t) => !t.pending && String(t.content || "").trim());
+      this._historyStore = this._copilotModule.upsertPersistedGeneralHistory(this._historyStore, doneTurns, Date.now());
+      void this._schedulePersistHistoryWrite();
+    }
+
     _persistMultiSession(state) {
       if (!state || !this._copilotModule || typeof this._copilotModule.upsertPersistedMultiSession !== "function") return;
       const doneTurns = (state.turns || []).filter((t) => !t.pending && String(t.content || "").trim());
@@ -8089,7 +8487,6 @@
         ? copilotMod.buildShortPaperPill({ title, authors: authorList, date: yearRaw })
         : (firstAuthor ? `${firstAuthor}${year ? `, ${year}` : ""}` : title.slice(0, 22));
 
-      // Reuse cached AI Outline if available (huge density boost!)
       await this._ensurePersistedHistoryLoaded();
       const memSess = this._copilotSessions.get(canonicalKey);
       const storedRec = this._historyStore && this._historyStore.papers ? this._historyStore.papers[canonicalKey] : null;
@@ -8122,11 +8519,57 @@
       };
     }
 
+    async toggleUnifiedWorkspace(win = null) {
+      const hostWin = getHostWindow(win);
+      const st = this._multiPaperState;
+      const ZTabs = (hostWin && hostWin.Zotero_Tabs) || (typeof Zotero_Tabs !== "undefined" ? Zotero_Tabs : null);
+      if (st && st.visible) {
+        if (st.viewMode === "tab" && st.tabID && ZTabs) {
+          if (ZTabs.selectedID === st.tabID) {
+            if (typeof ZTabs.select === "function") {
+              try { ZTabs.select(st.prevTabID || "zotero-pane"); } catch {}
+            }
+          } else if (typeof ZTabs.select === "function") {
+            st.prevTabID = ZTabs.selectedID || "zotero-pane";
+            try { ZTabs.select(st.tabID); } catch {}
+          }
+          return;
+        }
+        if (typeof st.hideWorkspace === "function") {
+          st.hideWorkspace();
+          return;
+        }
+      }
+      // If an active conversation already exists, re-open seamlessly without losing context
+      if (st && typeof st.showWorkspace === "function") {
+        st.showWorkspace();
+        return;
+      }
+      const zoteroPane = (hostWin && hostWin.ZoteroPane) || (Zotero && typeof Zotero.getActiveZoteroPane === "function" ? Zotero.getActiveZoteroPane() : null);
+      const selected = zoteroPane ? (zoteroPane.getSelectedItems() || []) : [];
+      const regTargets = [];
+      const seen = new Set();
+      for (const it of selected) {
+        const t = this._resolveCanonicalTarget(it);
+        if (t && !seen.has(t.canonicalKey)) {
+          seen.add(t.canonicalKey);
+          regTargets.push(t.canonicalItem);
+        }
+      }
+      if (regTargets.length >= 2) {
+        await this.openMultiPaperStudioForItems(regTargets, hostWin, { contextMode: "multi" });
+      } else if (regTargets.length === 1) {
+        await this.openMultiPaperStudioForItems(regTargets, hostWin, { contextMode: "single" });
+      } else {
+        await this.openMultiPaperStudioForItems([], hostWin, { contextMode: "general" });
+      }
+    }
+
     async openMultiPaperStudioForSelectedItems(win) {
       const hostWin = getHostWindow(win);
       const zoteroPane = (hostWin && hostWin.ZoteroPane) || Zotero.getActiveZoteroPane();
       const selected = zoteroPane ? zoteroPane.getSelectedItems() : [];
-      await this.openMultiPaperStudioForItems(selected, hostWin);
+      await this.openMultiPaperStudioForItems(selected, hostWin, { contextMode: "multi" });
     }
 
     async openMultiPaperStudioForSelectedCollection(win) {
@@ -8136,37 +8579,63 @@
         ? zoteroPane.getSelectedCollection()
         : null;
       if (!col || typeof col.getChildItems !== "function") {
-        const toast = createProgressToast("明识 AI 多文献综述", this.iconUrl);
+        const toast = createProgressToast("明识 AI 工作台", this.iconUrl);
         toast.addDescription("请先在左侧分类树选中一个包含文献的分类文件夹。");
         toast.startCloseTimer(3500);
         return;
       }
       const items = (col.getChildItems() || []).filter((it) => it && typeof it.isRegularItem === "function" && it.isRegularItem());
       if (!items.length) {
-        const toast = createProgressToast("明识 AI 多文献综述", this.iconUrl);
+        const toast = createProgressToast("明识 AI 工作台", this.iconUrl);
         toast.addDescription(`分类「${col.name || "当前分类"}」下没有可分析的常规文献条目。`);
         toast.startCloseTimer(3500);
         return;
       }
+      // For large collections (>15 papers), open directly in Library Radar mode so all papers up to 120 are covered!
+      if (items.length > 15) {
+        await this.openMultiPaperStudioForItems([], hostWin, {
+          contextMode: "radar",
+          radarScope: "collection",
+          customTitle: `分类快筛：${col.name || "当前分类"}`,
+        });
+        return;
+      }
       await this.openMultiPaperStudioForItems(items.slice(0, 15), hostWin, {
+        contextMode: "multi",
         customTitle: `分类综述：${col.name || "当前分类"}`,
       });
     }
 
     async saveMultiPaperReviewAsNote(state, hostWin = null) {
       if (!state || !this._copilotModule) throw new Error("无法保存综述笔记");
-      const doneTurns = (state.turns || []).filter((t) => !t.pending && String(t.content || "").trim());
-      if (!doneTurns.length) throw new Error("暂无可保存的综述内容");
+      const activeMode = state.contextMode || "multi";
+      if (activeMode === "single" && state.singleItem) {
+        const sess = this._getCopilotSession(state.singleCanonicalKey);
+        const doneTurns = (sess && sess.turns ? sess.turns : []).filter((t) => !t.pending && String(t.content || "").trim());
+        if (!doneTurns.length) throw new Error("暂无可保存的对话内容");
+        return this.saveTurnsAsNote(state.singleItem, {
+          title: (sess.contextInfo && sess.contextInfo.title) || "",
+          modeLabel: (sess.contextInfo && sess.contextInfo.modeLabel) || "本地全文",
+          turns: doneTurns,
+        });
+      }
+      const srcTurns = activeMode === "radar" ? state.radarTurns : (activeMode === "general" ? state.generalTurns : state.turns);
+      const srcPapers = activeMode === "radar" ? state.radarPapers : (activeMode === "general" ? [] : state.papers);
+      const doneTurns = (srcTurns || []).filter((t) => !t.pending && String(t.content || "").trim());
+      if (!doneTurns.length) throw new Error("暂无可保存的内容");
+      const noteTitle = activeMode === "radar"
+        ? (state.radarPacked && state.radarPacked.title) || "分类快筛综述"
+        : (activeMode === "general" ? "明识 AI 通用学术笔记" : (state.title || `多文献对比综述（${srcPapers.length} 篇）`));
       const html = this._copilotModule.buildMultiPaperReviewNoteHtml({
-        title: state.title || `多文献对比综述（${state.papers.length} 篇）`,
-        papers: state.papers,
+        title: noteTitle,
+        papers: srcPapers,
         turns: doneTurns,
         createdAt: Date.now(),
       });
       const note = new Zotero.Item("note");
-      note.libraryID = (state.papers[0] && state.papers[0].libraryID) || Zotero.Libraries.userLibraryID;
+      note.libraryID = (srcPapers[0] && srcPapers[0].libraryID) || Zotero.Libraries.userLibraryID;
       note.setNote(html);
-      try { note.addTag("明识AI多文献综述"); } catch {}
+      try { note.addTag(activeMode === "radar" ? "明识AI分类快筛" : (activeMode === "general" ? "明识AI笔记" : "明识AI多文献综述")); } catch {}
       try {
         const win = hostWin || getHostWindow();
         const zp = (win && win.ZoteroPane) || Zotero.getActiveZoteroPane();
@@ -8176,19 +8645,16 @@
         }
       } catch {}
       await note.saveTx();
-      const toast = createProgressToast("已保存为 Zotero 综述笔记", this.iconUrl);
-      toast.addDescription(`已将 ${state.papers.length} 篇文献的对比综述保存为独立笔记（含可点击文献链接）。`);
+      const toast = createProgressToast("已保存为 Zotero 笔记", this.iconUrl);
+      toast.addDescription(srcPapers.length ? `已保存 ${srcPapers.length} 篇文献的综述笔记（含可点击文献链接）。` : "已保存为 Zotero 独立笔记。");
       toast.startCloseTimer(3800);
       return note;
     }
 
-    async _jumpToMultiPaperCitation(state, paperIndex, pageNum, hostWin) {
-      const p = state && Array.isArray(state.papers) ? state.papers[paperIndex - 1] : null;
+    async _jumpToMultiPaperCitation(state, paperIndex, pageNum, hostWin, paperListOverride = null) {
+      const list = Array.isArray(paperListOverride) ? paperListOverride : (state && state.contextMode === "radar" ? state.radarPapers : (state && state.papers));
+      const p = Array.isArray(list) ? list[paperIndex - 1] : null;
       if (!p) return;
-      // Dock studio to right so user can inspect the paper side-by-side!
-      state.docked = true;
-      if (typeof state.render === "function") state.render();
-
       let itemObj = p.canonicalItem || (p.itemID && Zotero.Items ? Zotero.Items.get(p.itemID) : null);
       if (!itemObj && p.itemKey && Zotero.Items && typeof Zotero.Items.getByLibraryAndKeyAsync === "function") {
         try { itemObj = await Zotero.Items.getByLibraryAndKeyAsync(p.libraryID || 1, p.itemKey); } catch {}
@@ -8273,6 +8739,7 @@
         } catch {}
         const memSess = this._copilotSessions.get(target.canonicalKey);
         const hasOutline = Boolean((memSess && memSess.outline) || (storedPapers[target.canonicalKey] && storedPapers[target.canonicalKey].outline));
+        const abstractText = typeof ci.getField === "function" ? String(ci.getField("abstractNote") || "").trim() : "";
 
         out.push({
           canonicalKey: target.canonicalKey,
@@ -8286,6 +8753,7 @@
           year,
           venue,
           tags,
+          abstractText,
           hasPdf,
           hasOutline,
         });
@@ -8298,11 +8766,12 @@
       };
     }
 
-    async openMultiPaperStudioForItems(items, win = null, { customTitle = "", appendToExisting = false } = {}) {
+    async openMultiPaperStudioForItems(items, win = null, { customTitle = "", appendToExisting = false, contextMode = "", radarScope = "collection" } = {}) {
       const hostWin = getHostWindow(win);
       const doc = hostWin && hostWin.document;
       if (!doc) return;
       ensureMultiPaperStyles(doc);
+      ensureCopilotStyles(doc);
       await this._ensurePersistedHistoryLoaded();
 
       const copilotMod = this._copilotModule;
@@ -8320,22 +8789,64 @@
         }
       }
 
-      if (!this._multiPaperState || (!appendToExisting && rawTargets.length > 0)) {
-        // Abort previous stream cleanly if replacing workspace
-        if (this._multiPaperState && this._multiPaperState.abortController) {
-          try { this._multiPaperState.abortController.abort(); } catch {}
-        }
+      const desiredMode = ["single", "multi", "radar", "general"].includes(contextMode)
+        ? contextMode
+        : (rawTargets.length >= 2 ? "multi" : (rawTargets.length === 1 ? "single" : "multi"));
+
+      const vw = Number(hostWin.innerWidth) || (doc.documentElement && doc.documentElement.clientWidth) || 1280;
+      const vh = Number(hostWin.innerHeight) || (doc.documentElement && doc.documentElement.clientHeight) || 800;
+      const savedRect = copilotMod && typeof copilotMod.parseStudioRect === "function"
+        ? copilotMod.parseStudioRect(getPref("studioRectJson", ""), { viewportW: vw, viewportH: vh })
+        : { left: 160, top: 56, width: 840, height: 620 };
+
+      const prevViewMode = (this._multiPaperState && this._multiPaperState.viewMode) || "float";
+      const prevTabID = this._multiPaperState ? this._multiPaperState.tabID : null;
+      const prevTabContainer = this._multiPaperState ? this._multiPaperState.tabContainer : null;
+      const prevGeneralTurns = (this._multiPaperState && Array.isArray(this._multiPaperState.generalTurns))
+        ? this._multiPaperState.generalTurns
+        : ((this._historyStore && Array.isArray(this._historyStore.generalTurns))
+          ? this._historyStore.generalTurns.map((t) => ({ ...t, pending: false, reasoningOpen: false }))
+          : []);
+
+      if (!this._multiPaperState) {
         this._multiPaperState = {
           sessionId: `ms-${Date.now().toString(36)}`,
           title: customTitle || "",
+          contextMode: desiredMode,
+          viewMode: prevViewMode,
+          visible: true,
+          floatRect: savedRect,
+          tabID: prevTabID,
+          tabContainer: prevTabContainer,
+          prevTabID: "zotero-pane",
+          // Single-paper mode (shares live _getCopilotSession(singleCanonicalKey) with PDF right sidebar!)
+          singleCanonicalKey: "",
+          singleItem: null,
+          singleLoading: false,
+          // Multi-paper mode
           papers: [],
           turns: [],
           packed: null,
+          // Radar mode (up to 120 papers metadata + abstracts)
+          radarScope: radarScope || "collection",
+          radarCollectionName: "",
+          radarHasCollection: false,
+          radarPapers: [],
+          radarPacked: null,
+          radarTurns: [],
+          radarLoading: false,
+          // General mode
+          generalTurns: prevGeneralTurns,
+          // Context capsules (Step 2)
+          includeAnnotations: false,
+          includeNotes: false,
+          clipboardText: "",
+          attachedImage: null,
+          // UI & streaming state
           loadingContext: false,
           streaming: false,
           abortController: null,
           errorMessage: "",
-          docked: false,
           historyOpen: false,
           pickerOpen: false,
           pickerScope: "collection",
@@ -8347,18 +8858,38 @@
           pickerDraftKeys: null,
           pickerDraftItemMap: new Map(),
           render: null,
+          patchLiveMultiReasoning: null,
+          patchLiveMultiBody: null,
+          showWorkspace: null,
+          hideWorkspace: null,
         };
+      } else {
+        const st = this._multiPaperState;
+        st.visible = true;
+        st.contextMode = desiredMode;
+        if (customTitle && desiredMode === "multi") st.title = customTitle;
+        if (radarScope && desiredMode === "radar") st.radarScope = radarScope;
+        if (!appendToExisting && desiredMode === "multi" && rawTargets.length > 0) {
+          if (st.abortController) { try { st.abortController.abort(); } catch {} }
+          st.sessionId = `ms-${Date.now().toString(36)}`;
+          st.papers = [];
+          st.turns = [];
+          st.packed = null;
+          st.streaming = false;
+          st.abortController = null;
+        }
       }
       const state = this._multiPaperState;
 
-      // Mount / reveal studio overlay in hostWin.document
+      // Mount workspace root in hostWin.document (non-modal!)
       let backdrop = doc.getElementById(MULTI_STUDIO_BACKDROP_ID);
       if (!backdrop) {
         backdrop = createHtmlEl(doc, "div");
         backdrop.id = MULTI_STUDIO_BACKDROP_ID;
-        backdrop.addEventListener("click", () => closeStudio());
         (doc.documentElement || doc.body).appendChild(backdrop);
       }
+      backdrop.className = "";
+
       let root = doc.getElementById(MULTI_STUDIO_ROOT_ID);
       if (!root) {
         root = createHtmlEl(doc, "div");
@@ -8366,21 +8897,144 @@
         (doc.documentElement || doc.body).appendChild(root);
       }
 
-      const closeStudio = () => {
-        backdrop.className = "";
-        root.className = "";
+      const getZTabs = () => (hostWin && hostWin.Zotero_Tabs) || (typeof Zotero_Tabs !== "undefined" ? Zotero_Tabs : null);
+
+      const applyFloatRect = () => {
+        if (state.viewMode !== "float") {
+          root.style.left = "";
+          root.style.top = "";
+          root.style.width = "";
+          root.style.height = "";
+          return;
+        }
+        const curVw = Number(hostWin.innerWidth) || (doc.documentElement && doc.documentElement.clientWidth) || 1280;
+        const curVh = Number(hostWin.innerHeight) || (doc.documentElement && doc.documentElement.clientHeight) || 800;
+        const r = copilotMod && typeof copilotMod.parseStudioRect === "function"
+          ? copilotMod.parseStudioRect(state.floatRect, { viewportW: curVw, viewportH: curVh })
+          : state.floatRect;
+        state.floatRect = r;
+        root.style.left = `${r.left}px`;
+        root.style.top = `${r.top}px`;
+        root.style.width = `${r.width}px`;
+        root.style.height = `${r.height}px`;
       };
+
+      const closeNativeTabKeepRoot = () => {
+        const ZTabs = getZTabs();
+        if (root.parentNode !== (doc.documentElement || doc.body)) {
+          (doc.documentElement || doc.body).appendChild(root);
+        }
+        if (state.tabID) {
+          const closingId = state.tabID;
+          state.tabID = null;
+          state.tabContainer = null;
+          if (ZTabs && typeof ZTabs.close === "function") {
+            try { ZTabs.close(closingId); } catch {}
+          }
+        }
+      };
+
+      const setViewMode = (nextMode) => {
+        const target = ["float", "tab", "dock"].includes(nextMode) ? nextMode : "float";
+        const ZTabs = getZTabs();
+        if (target === "tab") {
+          if (ZTabs && typeof ZTabs.add === "function") {
+            if (!state.tabID) {
+              try {
+                state.prevTabID = ZTabs.selectedID || "zotero-pane";
+                const added = ZTabs.add({
+                  type: "mingseek-ai",
+                  title: "明识 AI 工作台",
+                  select: true,
+                  onClose: () => {
+                    if (!state.tabID) return; // programmatic close when switching to float/dock
+                    state.tabID = null;
+                    state.tabContainer = null;
+                    state.visible = false;
+                    state.viewMode = "float";
+                    if (root && root.parentNode !== (doc.documentElement || doc.body)) {
+                      (doc.documentElement || doc.body).appendChild(root);
+                    }
+                    root.className = "";
+                    this._syncToolbarLogoState(hostWin, false);
+                  },
+                });
+                if (added && added.id && added.container) {
+                  state.tabID = added.id;
+                  state.tabContainer = added.container;
+                  added.container.style.display = "flex";
+                  added.container.style.flexDirection = "column";
+                  added.container.style.width = "100%";
+                  added.container.style.height = "100%";
+                  added.container.style.overflow = "hidden";
+                  added.container.appendChild(root);
+                  state.viewMode = "tab";
+                  state.visible = true;
+                  render();
+                  return;
+                }
+              } catch (tabErr) {
+                log(`Zotero_Tabs.add fallback to float: ${tabErr}`);
+              }
+            } else {
+              state.viewMode = "tab";
+              state.visible = true;
+              if (state.tabContainer && root.parentNode !== state.tabContainer) {
+                state.tabContainer.appendChild(root);
+              }
+              if (typeof ZTabs.select === "function") {
+                try { ZTabs.select(state.tabID); } catch {}
+              }
+              render();
+              return;
+            }
+          }
+          // Fallback if Zotero_Tabs unavailable: expand floating rect gracefully
+          state.viewMode = "float";
+          const curVw = Number(hostWin.innerWidth) || 1280;
+          const curVh = Number(hostWin.innerHeight) || 800;
+          state.floatRect = { left: 20, top: 44, width: Math.max(640, curVw - 40), height: Math.max(480, curVh - 60) };
+          state.visible = true;
+          render();
+          return;
+        }
+
+        // Switching to float or dock -> detach from native tab if needed
+        if (state.tabID) closeNativeTabKeepRoot();
+        state.viewMode = target;
+        state.visible = true;
+        render();
+      };
+
+      const hideWorkspace = () => {
+        if (state.tabID) closeNativeTabKeepRoot();
+        state.visible = false;
+        root.className = "";
+        this._syncToolbarLogoState(hostWin, false);
+      };
+
+      const showWorkspace = () => {
+        state.visible = true;
+        if (state.viewMode === "tab") {
+          setViewMode("tab");
+        } else {
+          render();
+        }
+      };
+
+      state.hideWorkspace = hideWorkspace;
+      state.showWorkspace = showWorkspace;
 
       // Bind Esc once per host window
       if (!root.dataset.msEscBound) {
         root.dataset.msEscBound = "1";
         doc.addEventListener("keydown", (ev) => {
-          if (ev.key === "Escape" && root.classList.contains("is-open")) {
-            if (this._multiPaperState && this._multiPaperState.pickerOpen) {
-              this._multiPaperState.pickerOpen = false;
-              if (typeof this._multiPaperState.render === "function") this._multiPaperState.render();
-            } else {
-              closeStudio();
+          if (ev.key === "Escape" && state.visible && root.classList.contains("is-open")) {
+            if (state.pickerOpen) {
+              state.pickerOpen = false;
+              if (typeof state.render === "function") state.render();
+            } else if (state.viewMode !== "tab") {
+              hideWorkspace();
             }
           }
         });
@@ -8394,30 +9048,144 @@
         }
       };
 
-      const sendMultiQuestion = async (rawPrompt, { displayQuestion = "" } = {}) => {
-        const question = String(rawPrompt || "").trim();
-        if (!question || state.streaming) return;
-        if (!state.papers.length) {
-          state.errorMessage = "请先在文献列表选中至少 1 篇文献，或点「+ 追加当前选中」加入文献。";
-          render();
-          return;
+      const loadSinglePaper = async (itemObj) => {
+        const target = this._resolveCanonicalTarget(itemObj);
+        if (!target) return;
+        state.singleCanonicalKey = target.canonicalKey;
+        state.singleItem = target.canonicalItem;
+        const sess = this._getCopilotSession(target.canonicalKey);
+        state.singleLoading = true;
+        render();
+        if (!sess.contextInfo) {
+          try { sess.contextInfo = await this._resolveCopilotContext(target.canonicalItem); } catch {}
         }
+        state.singleLoading = false;
+        render();
+      };
+
+      const loadRadarScope = async (scopeName = null) => {
+        const reqScope = scopeName || state.radarScope || "collection";
+        state.radarLoading = true;
+        render();
+        let loaded = await this._loadLibraryCandidatesForPicker({ hostWin, scope: reqScope });
+        if (reqScope === "collection" && !loaded.hasCollection) {
+          loaded = await this._loadLibraryCandidatesForPicker({ hostWin, scope: "library" });
+        }
+        state.radarHasCollection = loaded.hasCollection;
+        state.radarCollectionName = loaded.collectionName;
+        state.radarScope = loaded.hasCollection && reqScope === "collection" ? "collection" : "library";
+        state.radarPapers = loaded.items.slice(0, 120);
+        if (copilotMod && typeof copilotMod.buildLibraryRadarContext === "function") {
+          state.radarPacked = copilotMod.buildLibraryRadarContext(state.radarPapers, {
+            collectionName: state.radarScope === "collection" ? (state.radarCollectionName || "当前分类") : "全部文库",
+            maxItems: 120,
+          });
+        }
+        state.radarLoading = false;
+        render();
+      };
+
+      const getActiveTurns = () => {
+        if (state.contextMode === "single") {
+          const sess = state.singleCanonicalKey ? this._getCopilotSession(state.singleCanonicalKey) : null;
+          return (sess && Array.isArray(sess.turns)) ? sess.turns : [];
+        }
+        if (state.contextMode === "radar") return state.radarTurns;
+        if (state.contextMode === "general") return state.generalTurns;
+        return state.turns;
+      };
+
+      const isCurrentlyStreaming = () => {
+        if (state.contextMode === "single" && state.singleCanonicalKey) {
+          const sess = this._copilotSessions.get(state.singleCanonicalKey);
+          return Boolean(sess && sess.streaming);
+        }
+        return Boolean(state.streaming);
+      };
+
+      const getCurrentSelectedRegularTargets = () => {
+        const zp = (hostWin && hostWin.ZoteroPane) || (Zotero && typeof Zotero.getActiveZoteroPane === "function" ? Zotero.getActiveZoteroPane() : null);
+        const sel = zp && typeof zp.getSelectedItems === "function" ? (zp.getSelectedItems() || []) : [];
+        const out = [];
+        const seenKeys = new Set();
+        for (const it of sel) {
+          const t = this._resolveCanonicalTarget(it);
+          if (t && !seenKeys.has(t.canonicalKey)) {
+            seenKeys.add(t.canonicalKey);
+            out.push(t);
+          }
+        }
+        return out;
+      };
+
+      const buildActiveExtras = () => {
+        const mode = state.contextMode;
+        const srcItems = mode === "single"
+          ? (state.singleItem ? [{ canonicalItem: state.singleItem, shortLabel: "" }] : [])
+          : (mode === "multi" ? state.papers : []);
+        const annotations = (mode === "single" || mode === "multi") && state.includeAnnotations
+          ? this._collectAnnotationsForItems(srcItems)
+          : [];
+        const notes = (mode === "single" || mode === "multi") && state.includeNotes
+          ? this._collectChildNotesForItems(srcItems)
+          : [];
+        const clipboardText = String(state.clipboardText || "").trim();
+        const extrasText = copilotMod && typeof copilotMod.formatAnnotationsAndNotesExtras === "function"
+          ? copilotMod.formatAnnotationsAndNotesExtras({ annotations, notes, clipboardText, maxChars: 3900 })
+          : clipboardText.slice(0, 3900);
+        const badges = [];
+        if (annotations.length) badges.push(`高亮批注 (${annotations.length})`);
+        if (notes.length) badges.push(`子笔记 (${notes.length})`);
+        if (clipboardText) badges.push(`剪贴板 (${clipboardText.length}字)`);
+        return { extrasText, badges };
+      };
+
+      const sendUnifiedQuestion = async (rawPrompt, { displayQuestion = "" } = {}) => {
+        const question = String(rawPrompt || "").trim();
+        if (!question || isCurrentlyStreaming()) return;
         const cfg = this.getConfig();
         if (!cfg.apiToken) {
           this.openPreferences(hostWin);
           return;
         }
-        if (!state.packed) rebuildPackedContext();
-        const packed = state.packed || { title: "多文献综述", metadata: "", contextText: "" };
+        const mode = state.contextMode;
+        if (mode === "single" && !state.singleItem) {
+          state.errorMessage = "当前未绑定论文，请先在文献列表点击一篇论文后点「同步当前选中」，或切换到「通用」模式直接对话。";
+          render();
+          return;
+        }
+        if (mode === "multi" && !state.papers.length) {
+          state.errorMessage = "请先点「+ 添加文献」选择至少 1 篇文献，或切换到「单篇 / 分类快筛 / 通用」模式。";
+          render();
+          return;
+        }
+        if (mode === "radar" && (!state.radarPacked || !state.radarPapers.length)) {
+          await loadRadarScope();
+          if (!state.radarPapers.length) {
+            state.errorMessage = "当前范围内没有可筛查的常规文献条目。";
+            render();
+            return;
+          }
+        }
+
+        const { extrasText, badges } = buildActiveExtras();
+        const imgAtt = state.attachedImage;
+        const imageDataUrl = imgAtt && imgAtt.dataUrl ? imgAtt.dataUrl : "";
+        const imageLabel = imgAtt ? (imgAtt.label || "粘贴截图") : "";
+        const imageSizeKb = imgAtt ? (imgAtt.sizeKb || 0) : 0;
 
         state.errorMessage = "";
-        state.streaming = true;
-        const historyBefore = state.turns
-          .filter((t) => !t.pending && String(t.content || "").trim())
-          .map((t) => ({ role: t.role, content: t.content }))
-          .slice(-16);
+        const ACCtor = getWinGlobal("AbortController", hostWin);
+        const abortController = ACCtor ? new ACCtor() : null;
 
-        state.turns.push({ role: "user", content: displayQuestion || question });
+        const userTurn = {
+          role: "user",
+          content: displayQuestion || question,
+          extraBadges: badges,
+          imageDataUrl,
+          imageLabel,
+          imageSizeKb,
+        };
         const assistantTurn = {
           role: "assistant",
           content: "",
@@ -8428,12 +9196,136 @@
           reasoningUserToggled: false,
           pending: true,
           model: "",
+          visionUsed: false,
         };
-        state.turns.push(assistantTurn);
 
-        const ACCtor = getWinGlobal("AbortController", hostWin);
-        const abortController = ACCtor ? new ACCtor() : null;
+        // Consume one-shot image attachment cleanly (keep clipboard/annotations toggles controllable)
+        if (state.attachedImage) {
+          state.attachedImage = null;
+          const ov = ensureImageOverlayWidgets(doc, hostWin);
+          if (ov) ov.hideHover();
+        }
+
+        if (mode === "single") {
+          const cKey = state.singleCanonicalKey;
+          const sess = this._getCopilotSession(cKey);
+          if (!sess.contextInfo) {
+            sess.contextInfo = await this._resolveCopilotContext(state.singleItem);
+          }
+          const ctxInfo = sess.contextInfo;
+          const historyPayload = (sess.turns || [])
+            .filter((t) => !t.pending && String(t.content || "").trim())
+            .slice(-12)
+            .map((t) => ({ role: t.role, content: String(t.content).slice(0, 4000) }));
+
+          sess.turns.push(userTurn, assistantTurn);
+          sess.streaming = true;
+          sess.abortController = abortController;
+          state.abortController = abortController;
+          this._notifyPanesForCanonicalKey(cKey);
+          render();
+
+          let lastRenderAt = 0;
+          try {
+            const client = this.createClient(cfg, hostWin);
+            let meta = ctxInfo ? ctxInfo.metadata : "";
+            if (ctxInfo && !ctxInfo.jobId && ctxInfo.contextText && ctxInfo.contextText.includes("--- [第 ")) {
+              meta = `${meta ? `${meta}\n` : ""}分页提示：下文已标有 [第N页] 页码标记，引用具体位置时请在句末用 [第N页] 格式注明页码。`;
+            }
+            const result = await client.streamDualChannelCopilotChat({
+              jobId: ctxInfo ? ctxInfo.jobId : "",
+              question,
+              title: ctxInfo ? ctxInfo.title : "",
+              metadata: meta,
+              contextText: ctxInfo ? ctxInfo.contextText : "",
+              selectedText: extrasText,
+              imageDataUrl,
+              history: historyPayload,
+              signal: abortController ? abortController.signal : undefined,
+              onReasoning: (_piece, fullReasoning) => {
+                const now = Date.now();
+                if (!assistantTurn.reasoningStartedAt) assistantTurn.reasoningStartedAt = now;
+                assistantTurn.reasoning = fullReasoning;
+                assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
+                if (now - lastRenderAt >= 85) {
+                  lastRenderAt = now;
+                  this._notifyPanesForCanonicalKey(cKey, { reasoningOnly: true });
+                }
+              },
+              onDelta: (_piece, fullText) => {
+                const now = Date.now();
+                const firstChunk = !assistantTurn.content;
+                assistantTurn.content = fullText;
+                if (assistantTurn.reasoningStartedAt) {
+                  assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
+                  if (!assistantTurn.reasoningUserToggled) assistantTurn.reasoningOpen = false;
+                }
+                if (firstChunk) {
+                  lastRenderAt = now;
+                  this._notifyPanesForCanonicalKey(cKey, { messagesOnly: true });
+                } else if (now - lastRenderAt >= 70) {
+                  lastRenderAt = now;
+                  this._notifyPanesForCanonicalKey(cKey, { bodyOnly: true });
+                }
+              },
+            });
+            assistantTurn.content = result.text || assistantTurn.content || "（模型未返回内容）";
+            if (result.reasoning && !assistantTurn.reasoning) assistantTurn.reasoning = result.reasoning;
+            if (assistantTurn.reasoning && !assistantTurn.reasoningUserToggled) assistantTurn.reasoningOpen = false;
+            assistantTurn.pending = false;
+            assistantTurn.model = (result.doneEvent && result.doneEvent.model) || "deepseek-flash";
+            assistantTurn.visionUsed = Boolean(result.doneEvent && result.doneEvent.vision_used);
+            try { this._persistPaperHistory(cKey, sess); } catch (pErr) { log(`Persist single history failed: ${pErr}`); }
+          } catch (err) {
+            const aborted = err && (err.name === "AbortError" || (abortController && abortController.signal.aborted));
+            assistantTurn.pending = false;
+            if (aborted) {
+              if (!assistantTurn.content) sess.turns.pop();
+            } else {
+              if (!assistantTurn.content) sess.turns.pop();
+              state.errorMessage = (err && err.message) || String(err);
+            }
+          } finally {
+            sess.streaming = false;
+            sess.abortController = null;
+            state.abortController = null;
+            this._notifyPanesForCanonicalKey(cKey);
+            render();
+          }
+          return;
+        }
+
+        // Multi / Radar / General modes
+        let reqTitle = "明识 AI 通用学术助手";
+        let reqMeta = "通用学术科研问答模式：请以清晰、严谨、直接的中文（或用户指定语言）作答，公式使用标准 LaTeX ($...$ / $$...$$)。";
+        let reqContext = "";
+        let targetTurns = state.generalTurns;
+
+        if (mode === "multi") {
+          if (!state.packed) rebuildPackedContext();
+          const packed = state.packed || { title: "多文献综述", metadata: "", contextText: "" };
+          reqTitle = packed.title;
+          reqMeta = packed.metadata;
+          reqContext = packed.contextText;
+          targetTurns = state.turns;
+        } else if (mode === "radar") {
+          const packed = state.radarPacked || { title: "文库快筛", metadata: "", contextText: "" };
+          reqTitle = packed.title;
+          reqMeta = packed.metadata;
+          reqContext = packed.contextText;
+          targetTurns = state.radarTurns;
+        } else if (extrasText) {
+          reqContext = extrasText;
+        }
+
+        const historyBefore = targetTurns
+          .filter((t) => !t.pending && String(t.content || "").trim())
+          .map((t) => ({ role: t.role, content: String(t.content).slice(0, 4000) }))
+          .slice(-16);
+
+        state.streaming = true;
         state.abortController = abortController;
+        targetTurns.push(userTurn, assistantTurn);
         render();
 
         let lastRenderAt = 0;
@@ -8441,9 +9333,11 @@
           const client = this.createClient(cfg, hostWin);
           const result = await client.streamTextCopilotChat({
             question,
-            title: packed.title,
-            metadata: packed.metadata,
-            contextText: packed.contextText,
+            title: reqTitle,
+            metadata: reqMeta,
+            contextText: reqContext,
+            selectedText: mode === "general" ? "" : extrasText,
+            imageDataUrl,
             history: historyBefore,
             signal: abortController ? abortController.signal : undefined,
             onReasoning: (_piece, fullReasoning) => {
@@ -8453,9 +9347,7 @@
               assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
               if (now - lastRenderAt >= 85) {
                 lastRenderAt = now;
-                if (!patchLiveMultiReasoning(assistantTurn)) {
-                  render();
-                }
+                if (!patchLiveMultiReasoning(assistantTurn)) render();
               }
             },
             onDelta: (_piece, fullText) => {
@@ -8471,9 +9363,7 @@
                 render();
               } else if (now - lastRenderAt >= 70) {
                 lastRenderAt = now;
-                if (!patchLiveMultiBody(assistantTurn)) {
-                  render();
-                }
+                if (!patchLiveMultiBody(assistantTurn)) render();
               }
             },
           });
@@ -8482,18 +9372,20 @@
           if (assistantTurn.reasoning && !assistantTurn.reasoningUserToggled) assistantTurn.reasoningOpen = false;
           assistantTurn.pending = false;
           assistantTurn.model = (result.doneEvent && result.doneEvent.model) || "deepseek-flash";
+          assistantTurn.visionUsed = Boolean(result.doneEvent && result.doneEvent.vision_used);
           try {
-            this._persistMultiSession(state);
+            if (mode === "multi") this._persistMultiSession(state);
+            else if (mode === "general") this._persistGeneralHistory(state.generalTurns);
           } catch (persistErr) {
-            log(`Persist multi-paper session failed: ${persistErr}`);
+            log(`Persist workspace history failed: ${persistErr}`);
           }
         } catch (err) {
           const aborted = err && (err.name === "AbortError" || (abortController && abortController.signal.aborted));
           if (aborted) {
             assistantTurn.pending = false;
-            if (!assistantTurn.content) state.turns.pop();
+            if (!assistantTurn.content) targetTurns.pop();
           } else {
-            state.turns.pop();
+            targetTurns.pop();
             state.errorMessage = (err && err.message) || String(err);
           }
         } finally {
@@ -8504,7 +9396,7 @@
       };
 
       const patchLiveMultiReasoning = (turn) => {
-        if (!turn || !root.isConnected || state.pickerOpen) return false;
+        if (!turn || !root.isConnected || state.pickerOpen || !state.visible) return false;
         const tBox = root.querySelector('[data-ms-live-mp-think="1"]');
         if (!tBox) return false;
         const lblEl = tBox.querySelector(".ms-mp-think-lbl");
@@ -8520,19 +9412,22 @@
       };
 
       const patchLiveMultiBody = (turn) => {
-        if (!turn || !root.isConnected || state.pickerOpen) return false;
+        if (!turn || !root.isConnected || state.pickerOpen || !state.visible) return false;
         const bodyEl = root.querySelector('[data-ms-live-mp-body="1"]');
         if (!bodyEl) return false;
         const msgEl = root.querySelector(".ms-mp-messages");
         const nearBottom = !msgEl || (msgEl.scrollHeight - msgEl.scrollTop - msgEl.clientHeight < 90);
-        const rawText = turn.content || "正在综合分析多篇文献…";
+        const rawText = turn.content || "正在思考与生成…";
         const normText = copilotMod && typeof copilotMod.normalizeBareMathInText === "function"
           ? copilotMod.normalizeBareMathInText(rawText)
           : rawText;
         renderMarkdownToElement(doc, bodyEl, normText, copilotMod, {
-          onPaperCiteClick: (pIdx, pPage) => {
-            void this._jumpToMultiPaperCitation(state, pIdx, pPage, hostWin);
-          },
+          onCiteClick: state.contextMode === "single" && state.singleItem
+            ? (pNum) => { void this.navigateToPaperPage(state.singleItem, pNum, hostWin); }
+            : null,
+          onPaperCiteClick: (state.contextMode === "multi" || state.contextMode === "radar")
+            ? (pIdx, pPage) => { void this._jumpToMultiPaperCitation(state, pIdx, pPage, hostWin); }
+            : null,
         });
         if (msgEl && nearBottom) {
           try { msgEl.scrollTop = msgEl.scrollHeight; } catch {}
@@ -8541,8 +9436,17 @@
       };
 
       const render = () => {
-        backdrop.className = state.docked ? "is-open is-docked" : "is-open";
-        root.className = state.docked ? "is-open is-docked" : "is-open";
+        if (!state.visible) {
+          root.className = "";
+          this._syncToolbarLogoState(hostWin, false);
+          return;
+        }
+        backdrop.className = "";
+        const vmCls = state.viewMode === "tab" ? "is-open is-tab" : (state.viewMode === "dock" ? "is-open is-docked" : "is-open is-float");
+        root.className = vmCls;
+        applyFloatRect();
+        this._syncToolbarLogoState(hostWin, true);
+
         const prevInput = root.querySelector("textarea.ms-mp-textarea");
         const draftVal = prevInput ? prevInput.value : "";
         const prevMsgEl = root.querySelector(".ms-mp-messages");
@@ -8551,83 +9455,180 @@
 
         while (root.firstChild) root.removeChild(root.firstChild);
 
-        // 1. Header bar
+        const activeMode = state.contextMode || "multi";
+        const streamingNow = isCurrentlyStreaming();
+        const activeTurns = getActiveTurns();
+
+        // 1. Unified Header Bar (draggable in float mode!)
         const hdr = createHtmlEl(doc, "div", "ms-mp-header");
         const hdrL = createHtmlEl(doc, "div", "ms-mp-hdr-left");
         hdrL.appendChild(createMingSeekLogoSvg(doc, 22));
-        hdrL.appendChild(createHtmlEl(doc, "span", "ms-mp-title", "明识 AI 多文献对比与综述"));
-        hdrL.appendChild(createHtmlEl(doc, "span", "ms-mp-count", `已选 ${state.papers.length} 篇`));
+        hdrL.appendChild(createHtmlEl(doc, "span", "ms-mp-title", "明识 AI"));
+
+        // 4-Mode Context Switcher
+        const modeSeg = createHtmlEl(doc, "div", "ms-mp-mode-seg");
+        const modeDefs = [
+          { id: "single", label: "单篇" },
+          { id: "multi", label: state.papers.length ? `多文献 (${state.papers.length})` : "多文献" },
+          { id: "radar", label: "分类快筛" },
+          { id: "general", label: "通用" },
+        ];
+        for (const md of modeDefs) {
+          const mb = createHtmlEl(doc, "button", activeMode === md.id ? "ms-mp-mode-btn is-active" : "ms-mp-mode-btn", md.label);
+          mb.type = "button";
+          mb.disabled = streamingNow;
+          mb.addEventListener("click", async () => {
+            if (streamingNow || state.contextMode === md.id) return;
+            state.pickerOpen = false;
+            state.historyOpen = false;
+            state.errorMessage = "";
+            state.contextMode = md.id;
+            if (md.id === "single" && !state.singleItem) {
+              const selT = getCurrentSelectedRegularTargets();
+              if (selT.length) {
+                await loadSinglePaper(selT[0].canonicalItem);
+                return;
+              } else if (state.papers.length && state.papers[0].canonicalItem) {
+                await loadSinglePaper(state.papers[0].canonicalItem);
+                return;
+              }
+            } else if (md.id === "radar" && !state.radarPapers.length) {
+              await loadRadarScope();
+              return;
+            }
+            render();
+          });
+          modeSeg.appendChild(mb);
+        }
+        hdrL.appendChild(modeSeg);
         hdr.appendChild(hdrL);
 
         const hdrR = createHtmlEl(doc, "div", "ms-mp-hdr-acts");
         const savedMap = (this._historyStore && this._historyStore.multiSessions) || {};
         const savedList = Object.values(savedMap).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-        const histBtn = createHtmlEl(doc, "button", "ms-mp-hbtn", `历史综述${savedList.length ? ` (${savedList.length})` : ""}`);
-        histBtn.type = "button";
-        histBtn.addEventListener("click", () => { state.historyOpen = !state.historyOpen; render(); });
+        if (activeMode === "multi") {
+          const histBtn = createHtmlEl(doc, "button", "ms-mp-hbtn", `历史${savedList.length ? ` (${savedList.length})` : ""}`);
+          histBtn.type = "button";
+          histBtn.title = "查看与恢复已保存的多文献综述历史";
+          histBtn.addEventListener("click", () => { state.historyOpen = !state.historyOpen; render(); });
+          hdrR.appendChild(histBtn);
+        }
 
-        const hasDoneTurns = state.turns.some((t) => t.role === "assistant" && !t.pending && t.content);
-        const copyAllBtn = createHtmlEl(doc, "button", "ms-mp-hbtn", "复制 Markdown");
+        const hasDoneTurns = activeTurns.some((t) => t.role === "assistant" && !t.pending && t.content);
+        const copyAllBtn = createHtmlEl(doc, "button", "ms-mp-hbtn", "复制");
         copyAllBtn.type = "button";
-        copyAllBtn.disabled = !hasDoneTurns || state.streaming;
+        copyAllBtn.title = "复制当前对话全部 Markdown";
+        copyAllBtn.disabled = !hasDoneTurns || streamingNow;
         copyAllBtn.addEventListener("click", () => {
           if (!copilotMod) return;
+          const papersRef = activeMode === "multi" ? state.papers : (activeMode === "radar" ? state.radarPapers : []);
           const md = copilotMod.buildMultiPaperPlainMarkdown({
-            title: state.title,
-            papers: state.papers,
-            turns: state.turns.filter((t) => !t.pending),
+            title: activeMode === "multi" ? state.title : (activeMode === "radar" ? ((state.radarPacked && state.radarPacked.title) || "分类快筛") : "明识 AI 对话"),
+            papers: papersRef,
+            turns: activeTurns.filter((t) => !t.pending),
           });
           const ok = this._copyTextToClipboard(md, hostWin);
-          copyAllBtn.textContent = ok ? "已复制 ✓" : "复制失败";
+          copyAllBtn.textContent = ok ? "已复制 ✓" : "失败";
         });
 
-        const saveNoteBtn = createHtmlEl(doc, "button", "ms-mp-hbtn is-primary", "存为综述笔记");
+        const saveNoteBtn = createHtmlEl(doc, "button", "ms-mp-hbtn is-primary", "存笔记");
         saveNoteBtn.type = "button";
-        saveNoteBtn.disabled = !hasDoneTurns || state.streaming;
+        saveNoteBtn.title = activeMode === "single" ? "存为当前论文的 Zotero 子笔记" : "存为 Zotero 独立综述笔记（含文献直跳链接）";
+        saveNoteBtn.disabled = !hasDoneTurns || streamingNow;
         saveNoteBtn.addEventListener("click", async () => {
           saveNoteBtn.disabled = true;
           try {
             await this.saveMultiPaperReviewAsNote(state, hostWin);
-            saveNoteBtn.textContent = "已存笔记 ✓";
+            saveNoteBtn.textContent = "已存 ✓";
           } catch (err) {
-            state.errorMessage = (err && err.message) || "保存综述笔记失败";
+            state.errorMessage = (err && err.message) || "保存笔记失败";
             render();
           } finally {
             saveNoteBtn.disabled = false;
           }
         });
 
-        const dockBtn = createHtmlEl(doc, "button", "ms-mp-hbtn", state.docked ? "宽屏展开" : "停靠右侧");
-        dockBtn.type = "button";
-        dockBtn.title = state.docked ? "恢复宽屏居中视图（适合浏览多列对比表）" : "停靠到右侧边栏（可一边对照 PDF 一边看综述）";
-        dockBtn.addEventListener("click", () => { state.docked = !state.docked; render(); });
-
-        const newBtn = createHtmlEl(doc, "button", "ms-mp-hbtn", "新综述");
+        const newBtn = createHtmlEl(doc, "button", "ms-mp-hbtn", "清空");
         newBtn.type = "button";
-        newBtn.disabled = state.streaming || !state.turns.length;
+        newBtn.title = "开始新对话";
+        newBtn.disabled = streamingNow || !activeTurns.length;
         newBtn.addEventListener("click", () => {
-          state.sessionId = `ms-${Date.now().toString(36)}`;
-          state.turns = [];
           state.errorMessage = "";
+          if (activeMode === "single" && state.singleCanonicalKey) {
+            const sess = this._getCopilotSession(state.singleCanonicalKey);
+            sess.turns = [];
+            this._persistPaperHistory(state.singleCanonicalKey, sess);
+            this._notifyPanesForCanonicalKey(state.singleCanonicalKey);
+          } else if (activeMode === "radar") {
+            state.radarTurns = [];
+          } else if (activeMode === "general") {
+            state.generalTurns = [];
+            this._persistGeneralHistory([]);
+          } else {
+            state.sessionId = `ms-${Date.now().toString(36)}`;
+            state.turns = [];
+          }
           render();
         });
 
+        // 3-Mode Window Shape Switcher: 浮空 | 页签 | 停靠
+        const winSeg = createHtmlEl(doc, "div", "ms-mp-win-seg");
+        for (const wd of [
+          { id: "float", label: "浮空", tip: "无遮罩可拖动、可缩放悬浮窗（不挡底层文库）" },
+          { id: "tab", label: "页签", tip: "转为 Zotero 顶部原生标签页（全屏大视野看对比表）" },
+          { id: "dock", label: "停靠", tip: "贴靠窗口右侧边栏，边看 PDF 边看综述" },
+        ]) {
+          const wb = createHtmlEl(doc, "button", state.viewMode === wd.id ? "ms-mp-win-btn is-active" : "ms-mp-win-btn", wd.label);
+          wb.type = "button";
+          wb.title = wd.tip;
+          wb.addEventListener("click", () => setViewMode(wd.id));
+          winSeg.appendChild(wb);
+        }
+
         const closeBtn = createHtmlEl(doc, "button", "ms-mp-close", "✕");
         closeBtn.type = "button";
-        closeBtn.title = "关闭工作台（Esc）";
-        closeBtn.addEventListener("click", closeStudio);
+        closeBtn.title = "隐藏工作台（Esc 或再点顶部明识 Logo 即可恢复）";
+        closeBtn.addEventListener("click", hideWorkspace);
 
-        hdrR.appendChild(histBtn);
         hdrR.appendChild(copyAllBtn);
         hdrR.appendChild(saveNoteBtn);
-        hdrR.appendChild(dockBtn);
         hdrR.appendChild(newBtn);
-        hdrR.appendChild(closeBtn);
+        hdrR.appendChild(winSeg);
+        if (state.viewMode !== "tab") hdrR.appendChild(closeBtn);
         hdr.appendChild(hdrR);
+
+        // Bind drag-to-move on header in float mode
+        hdr.addEventListener("mousedown", (ev) => {
+          if (state.viewMode !== "float" || ev.button !== 0) return;
+          if (ev.target && ev.target.closest && ev.target.closest("button, input, textarea, select, [role='button']")) return;
+          ev.preventDefault();
+          const startX = ev.clientX;
+          const startY = ev.clientY;
+          const origL = state.floatRect.left;
+          const origT = state.floatRect.top;
+          root.classList.add("is-dragging");
+          const onMove = (mv) => {
+            const curVw = Number(hostWin.innerWidth) || 1280;
+            const curVh = Number(hostWin.innerHeight) || 800;
+            const nl = Math.max(12 - state.floatRect.width + 200, Math.min(curVw - 200, origL + (mv.clientX - startX)));
+            const nt = Math.max(8, Math.min(curVh - 80, origT + (mv.clientY - startY)));
+            state.floatRect = { ...state.floatRect, left: Math.round(nl), top: Math.round(nt) };
+            root.style.left = `${state.floatRect.left}px`;
+            root.style.top = `${state.floatRect.top}px`;
+          };
+          const onUp = () => {
+            root.classList.remove("is-dragging");
+            doc.removeEventListener("mousemove", onMove, true);
+            doc.removeEventListener("mouseup", onUp, true);
+            try { setPref("studioRectJson", JSON.stringify(state.floatRect)); } catch {}
+          };
+          doc.addEventListener("mousemove", onMove, true);
+          doc.addEventListener("mouseup", onUp, true);
+        });
         root.appendChild(hdr);
 
-        // 1b. Optional history dropdown panel
-        if (state.historyOpen) {
+        // 1b. Multi-paper History Dropdown
+        if (activeMode === "multi" && state.historyOpen) {
           const hp = createHtmlEl(doc, "div", "ms-mp-hist-panel");
           if (!savedList.length) {
             hp.appendChild(createHtmlEl(doc, "div", "ms-mp-ctx-meta", "暂无已保存的多文献综述历史。"));
@@ -8645,7 +9646,6 @@
                 state.historyOpen = false;
                 state.loadingContext = true;
                 render();
-                // Hydrate live fulltext/outline in background for follow-up questions
                 const hydrated = [];
                 for (const p of rec.papers) {
                   let itObj = p.itemID && Zotero.Items ? Zotero.Items.get(p.itemID) : null;
@@ -8681,40 +9681,18 @@
           root.appendChild(hp);
         }
 
-        // 2. Papers chip bar
-        const pBar = createHtmlEl(doc, "div", "ms-mp-papers-bar");
-        const chips = createHtmlEl(doc, "div", "ms-mp-chips");
-        state.papers.forEach((p, idx) => {
-          const chip = createHtmlEl(doc, "div", "ms-mp-chip");
-          chip.appendChild(createHtmlEl(doc, "span", "ms-mp-idx", `文献${idx + 1}`));
-          const lbl = createHtmlEl(doc, "button", "ms-mp-chip-lbl", p.shortLabel || p.title);
-          lbl.type = "button";
-          lbl.title = `${p.title}（点击定位原文）`;
-          lbl.addEventListener("click", () => {
-            void this._jumpToMultiPaperCitation(state, idx + 1, 0, hostWin);
-          });
-          chip.appendChild(lbl);
-          if (p.modeLabel) chip.appendChild(createHtmlEl(doc, "span", "ms-mp-src-tag", p.modeLabel));
-          const rm = createHtmlEl(doc, "button", "ms-mp-chip-x", "×");
-          rm.type = "button";
-          rm.title = "从本次综述移除";
-          rm.addEventListener("click", () => {
-            if (state.streaming) return;
-            state.papers = state.papers.filter((_, j) => j !== idx);
-            rebuildPackedContext();
-            render();
-          });
-          chip.appendChild(rm);
-          chips.appendChild(chip);
-        });
-
+        // Open built-in Library Picker helper (shared across Single & Multi modes!)
         const openPicker = async (scope = null) => {
           state.historyOpen = false;
           state.pickerOpen = true;
           state.pickerLoading = true;
           if (!state.pickerDraftKeys) {
-            state.pickerDraftKeys = new Set(state.papers.map((x) => x.canonicalKey));
+            const initKeys = activeMode === "single"
+              ? (state.singleCanonicalKey ? [state.singleCanonicalKey] : [])
+              : state.papers.map((x) => x.canonicalKey);
+            state.pickerDraftKeys = new Set(initKeys);
             state.pickerDraftItemMap = new Map();
+            if (state.singleItem && state.singleCanonicalKey) state.pickerDraftItemMap.set(state.singleCanonicalKey, state.singleItem);
             for (const p of state.papers) {
               if (p.canonicalItem) state.pickerDraftItemMap.set(p.canonicalKey, p.canonicalItem);
             }
@@ -8740,38 +9718,143 @@
           } catch {}
         };
 
-        const addSelBtn = createHtmlEl(doc, "button", state.pickerOpen ? "ms-mp-add-btn is-active" : "ms-mp-add-btn", state.pickerOpen ? "返回综述" : "+ 添加文献");
-        addSelBtn.type = "button";
-        addSelBtn.disabled = state.streaming;
-        addSelBtn.title = "在弹窗内直接搜索并勾选 Zotero 文库中的其他论文加入对比（最多 15 篇）";
-        addSelBtn.addEventListener("click", () => {
-          if (state.pickerOpen) {
-            state.pickerOpen = false;
-            state.pickerDraftKeys = null;
-            render();
-          } else {
-            state.pickerDraftKeys = null;
-            void openPicker();
-          }
-        });
-        chips.appendChild(addSelBtn);
-        pBar.appendChild(chips);
+        // 2. Context Bar (adapts cleanly to Single / Multi / Radar / General)
+        const pBar = createHtmlEl(doc, "div", "ms-mp-papers-bar");
+        const chips = createHtmlEl(doc, "div", "ms-mp-chips");
+        const selTargets = getCurrentSelectedRegularTargets();
 
-        const ctxMeta = createHtmlEl(doc, "div", "ms-mp-ctx-meta");
-        if (state.loadingContext) {
-          ctxMeta.appendChild(createHtmlEl(doc, "span", "", `正在提取 ${state.papers.length || rawTargets.length} 篇文献上下文（优先复用已缓存 AI 大纲）…`));
+        if (activeMode === "single") {
+          const sess = state.singleCanonicalKey ? this._getCopilotSession(state.singleCanonicalKey) : null;
+          const ctxInfo = sess && sess.contextInfo;
+          if (state.singleItem) {
+            const chip = createHtmlEl(doc, "div", "ms-mp-chip");
+            chip.appendChild(createHtmlEl(doc, "span", "ms-mp-idx", "当前篇"));
+            const lbl = createHtmlEl(doc, "button", "ms-mp-chip-lbl", (ctxInfo && ctxInfo.shortPaperLabel) || (state.singleItem.getField && state.singleItem.getField("title")) || "当前文献");
+            lbl.type = "button";
+            lbl.title = "点击打开该论文 PDF";
+            lbl.addEventListener("click", () => { void this.navigateToPaperPage(state.singleItem, 1, hostWin); });
+            chip.appendChild(lbl);
+            if (ctxInfo && ctxInfo.modeLabel) chip.appendChild(createHtmlEl(doc, "span", "ms-mp-src-tag", ctxInfo.modeLabel));
+            chips.appendChild(chip);
+          }
+          if (selTargets.length === 1 && selTargets[0].canonicalKey !== state.singleCanonicalKey) {
+            const syncBtn = createHtmlEl(doc, "button", "ms-mp-sync-btn", "↻ 切到当前选中论文");
+            syncBtn.type = "button";
+            syncBtn.disabled = streamingNow;
+            syncBtn.addEventListener("click", () => void loadSinglePaper(selTargets[0].canonicalItem));
+            chips.appendChild(syncBtn);
+          } else if (selTargets.length >= 2) {
+            const syncM = createHtmlEl(doc, "button", "ms-mp-sync-btn", `↻ 载入已选 ${selTargets.length} 篇做多文献对比`);
+            syncM.type = "button";
+            syncM.disabled = streamingNow;
+            syncM.addEventListener("click", () => void this.openMultiPaperStudioForItems(selTargets.map((x) => x.canonicalItem), hostWin, { contextMode: "multi" }));
+            chips.appendChild(syncM);
+          }
+          const pickBtn = createHtmlEl(doc, "button", state.pickerOpen ? "ms-mp-add-btn is-active" : "ms-mp-add-btn", state.pickerOpen ? "返回对话" : "+ 换篇 / 添加多篇");
+          pickBtn.type = "button";
+          pickBtn.disabled = streamingNow;
+          pickBtn.addEventListener("click", () => {
+            if (state.pickerOpen) { state.pickerOpen = false; state.pickerDraftKeys = null; render(); }
+            else { state.pickerDraftKeys = null; void openPicker(); }
+          });
+          chips.appendChild(pickBtn);
+          pBar.appendChild(chips);
+
+          const metaTxt = state.singleLoading
+            ? "正在读取本地 PDF 全文与上下文（无需先打开 PDF）…"
+            : (state.singleItem
+              ? `单篇精读 · 与 PDF 右侧「明识 AI 研读」实时同步历史 · 无需打开 PDF 即可读全文`
+              : "请在文库列表点击一篇文献，或点「+ 换篇 / 添加多篇」选择论文。");
+          pBar.appendChild(createHtmlEl(doc, "div", "ms-mp-ctx-meta", metaTxt));
+          root.appendChild(pBar);
+        } else if (activeMode === "multi") {
+          state.papers.forEach((p, idx) => {
+            const chip = createHtmlEl(doc, "div", "ms-mp-chip");
+            chip.appendChild(createHtmlEl(doc, "span", "ms-mp-idx", `文献${idx + 1}`));
+            const lbl = createHtmlEl(doc, "button", "ms-mp-chip-lbl", p.shortLabel || p.title);
+            lbl.type = "button";
+            lbl.title = `${p.title}（点击定位原文）`;
+            lbl.addEventListener("click", () => { void this._jumpToMultiPaperCitation(state, idx + 1, 0, hostWin); });
+            chip.appendChild(lbl);
+            if (p.modeLabel) chip.appendChild(createHtmlEl(doc, "span", "ms-mp-src-tag", p.modeLabel));
+            const rm = createHtmlEl(doc, "button", "ms-mp-chip-x", "×");
+            rm.type = "button";
+            rm.title = "移除";
+            rm.addEventListener("click", () => {
+              if (streamingNow) return;
+              state.papers = state.papers.filter((_, j) => j !== idx);
+              rebuildPackedContext();
+              render();
+            });
+            chip.appendChild(rm);
+            chips.appendChild(chip);
+          });
+
+          const addSelBtn = createHtmlEl(doc, "button", state.pickerOpen ? "ms-mp-add-btn is-active" : "ms-mp-add-btn", state.pickerOpen ? "返回综述" : "+ 添加文献");
+          addSelBtn.type = "button";
+          addSelBtn.disabled = streamingNow;
+          addSelBtn.addEventListener("click", () => {
+            if (state.pickerOpen) { state.pickerOpen = false; state.pickerDraftKeys = null; render(); }
+            else { state.pickerDraftKeys = null; void openPicker(); }
+          });
+          chips.appendChild(addSelBtn);
+          if (selTargets.length >= 2) {
+            const curSet = new Set(state.papers.map((x) => x.canonicalKey));
+            const diffSel = selTargets.some((t) => !curSet.has(t.canonicalKey));
+            if (diffSel) {
+              const syncBtn = createHtmlEl(doc, "button", "ms-mp-sync-btn", `↻ 载入当前已选 (${selTargets.length}篇)`);
+              syncBtn.type = "button";
+              syncBtn.disabled = streamingNow;
+              syncBtn.addEventListener("click", () => void this.openMultiPaperStudioForItems(selTargets.map((x) => x.canonicalItem), hostWin, { contextMode: "multi" }));
+              chips.appendChild(syncBtn);
+            }
+          }
+          pBar.appendChild(chips);
+
+          const ctxMeta = createHtmlEl(doc, "div", "ms-mp-ctx-meta");
+          if (state.loadingContext) {
+            ctxMeta.textContent = `正在提取 ${state.papers.length || rawTargets.length} 篇文献上下文（优先复用已缓存 AI 大纲）…`;
+          } else {
+            const outlineCnt = state.papers.filter((p) => p.outline).length;
+            const charsK = state.packed ? (state.packed.totalChars / 1000).toFixed(1) : "0";
+            ctxMeta.textContent = `已就绪：${state.papers.length} 篇文献 · ${charsK}k 字${outlineCnt ? `（已复用 ${outlineCnt} 篇 AI 大纲）` : ""} · 点击回答中 [文献# P页码] 直跳原文`;
+          }
+          pBar.appendChild(ctxMeta);
+          root.appendChild(pBar);
+        } else if (activeMode === "radar") {
+          const scopeSeg = createHtmlEl(doc, "div", "ms-mp-scope-seg");
+          if (state.radarHasCollection) {
+            const cBtn = createHtmlEl(doc, "button", state.radarScope === "collection" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn", `当前分类：${(state.radarCollectionName || "分类").slice(0, 14)}`);
+            cBtn.type = "button";
+            cBtn.disabled = streamingNow;
+            cBtn.addEventListener("click", () => void loadRadarScope("collection"));
+            scopeSeg.appendChild(cBtn);
+          }
+          const lBtn = createHtmlEl(doc, "button", state.radarScope === "library" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn", "全部文库");
+          lBtn.type = "button";
+          lBtn.disabled = streamingNow;
+          lBtn.addEventListener("click", () => void loadRadarScope("library"));
+          scopeSeg.appendChild(lBtn);
+          chips.appendChild(scopeSeg);
+
+          const refBtn = createHtmlEl(doc, "button", "ms-mp-sync-btn", "↻ 重新扫描");
+          refBtn.type = "button";
+          refBtn.disabled = streamingNow;
+          refBtn.addEventListener("click", () => void loadRadarScope(state.radarScope));
+          chips.appendChild(refBtn);
+          pBar.appendChild(chips);
+
+          const rMeta = state.radarLoading
+            ? "正在快速扫描文库题录与摘要…"
+            : `已纳入 ${state.radarPapers.length} 篇题录与摘要（${state.radarPacked ? (state.radarPacked.totalChars / 1000).toFixed(1) : "0"}k 字）· 筛选后可一键将提及论文拉入「多文献」深读`;
+          pBar.appendChild(createHtmlEl(doc, "div", "ms-mp-ctx-meta", rMeta));
+          root.appendChild(pBar);
         } else {
-          const outlineCnt = state.papers.filter((p) => p.outline).length;
-          const charsK = state.packed ? (state.packed.totalChars / 1000).toFixed(1) : "0";
-          ctxMeta.appendChild(createHtmlEl(
-            doc,
-            "span",
-            "",
-            `已就绪：${state.papers.length} 篇文献 · ${charsK}k 字${outlineCnt ? `（已复用 ${outlineCnt} 篇 AI 大纲）` : ""} · 点击回答中 [文献# P页码] 可直跳原文`
-          ));
+          // General mode compact strip
+          const gMeta = createHtmlEl(doc, "div", "ms-mp-ctx-meta", "通用学术 AI 模式 · 不绑定论文，随时润色英语、精准互译、推导公式，或用下方「剪贴板 / 贴图」直接提问");
+          pBar.appendChild(gMeta);
+          root.appendChild(pBar);
         }
-        pBar.appendChild(ctxMeta);
-        root.appendChild(pBar);
 
         // 2b. Built-in In-Modal Library Paper Picker view
         if (state.pickerOpen) {
@@ -8804,27 +9887,14 @@
             colBtn.addEventListener("click", () => void openPicker("collection"));
             scopeSeg.appendChild(colBtn);
           }
-          const libBtn = createHtmlEl(
-            doc,
-            "button",
-            state.pickerScope === "library" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn",
-            "全部文库"
-          );
+          const libBtn = createHtmlEl(doc, "button", state.pickerScope === "library" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn", "全部文库");
           libBtn.type = "button";
           libBtn.addEventListener("click", () => void openPicker("library"));
           scopeSeg.appendChild(libBtn);
 
-          const selOnlyBtn = createHtmlEl(
-            doc,
-            "button",
-            state.pickerScope === "selected" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn",
-            `已勾选 (${draftKeys.size})`
-          );
+          const selOnlyBtn = createHtmlEl(doc, "button", state.pickerScope === "selected" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn", `已勾选 (${draftKeys.size})`);
           selOnlyBtn.type = "button";
-          selOnlyBtn.addEventListener("click", () => {
-            state.pickerScope = "selected";
-            render();
-          });
+          selOnlyBtn.addEventListener("click", () => { state.pickerScope = "selected"; render(); });
           scopeSeg.appendChild(selOnlyBtn);
           pTop.appendChild(scopeSeg);
           pickerWrap.appendChild(pTop);
@@ -8836,7 +9906,6 @@
               listEl.appendChild(createHtmlEl(doc, "div", "ms-mp-ctx-meta", "正在读取 Zotero 文库条目…"));
               return;
             }
-            // Merge current selected papers into pool when viewing "selected" scope
             const poolMap = new Map();
             for (const c of state.pickerCandidates) poolMap.set(c.canonicalKey, c);
             for (const p of state.papers) {
@@ -8895,7 +9964,7 @@
                   if (cand.canonicalItem) state.pickerDraftItemMap.set(cand.canonicalKey, cand.canonicalItem);
                 }
                 selOnlyBtn.textContent = `已勾选 (${draftKeys.size})`;
-                footInfo.textContent = `已勾选 ${draftKeys.size} / ${maxItems} 篇（可跨分类搜索添加，优先复用已缓存 AI 大纲）`;
+                footInfo.textContent = `已勾选 ${draftKeys.size} / ${maxItems} 篇（勾选 1 篇进单篇精读，勾选 2–15 篇进多文献综述）`;
                 confirmBtn.textContent = `确认并载入 (${draftKeys.size})`;
                 confirmBtn.disabled = draftKeys.size === 0;
                 renderPickerRows();
@@ -8920,22 +9989,31 @@
           pickerWrap.appendChild(listEl);
 
           const pFoot = createHtmlEl(doc, "div", "ms-mp-picker-foot");
-          const footInfo = createHtmlEl(doc, "span", "ms-mp-ctx-meta", `已勾选 ${draftKeys.size} / ${maxItems} 篇（可跨分类搜索添加，优先复用已缓存 AI 大纲）`);
+          const footInfo = createHtmlEl(doc, "span", "ms-mp-ctx-meta", `已勾选 ${draftKeys.size} / ${maxItems} 篇（勾选 1 篇进单篇精读，勾选 2–15 篇进多文献综述）`);
           const footBtns = createHtmlEl(doc, "div", "ms-mp-hdr-acts");
           const cancelPick = createHtmlEl(doc, "button", "ms-mp-hbtn", "取消");
           cancelPick.type = "button";
-          cancelPick.addEventListener("click", () => {
-            state.pickerOpen = false;
-            state.pickerDraftKeys = null;
-            render();
-          });
+          cancelPick.addEventListener("click", () => { state.pickerOpen = false; state.pickerDraftKeys = null; render(); });
           const confirmBtn = createHtmlEl(doc, "button", "ms-mp-hbtn is-primary", `确认并载入 (${draftKeys.size})`);
           confirmBtn.type = "button";
           confirmBtn.disabled = draftKeys.size === 0;
           confirmBtn.addEventListener("click", async () => {
             const chosenKeys = [...draftKeys].slice(0, maxItems);
-            const existingMap = new Map(state.papers.map((p) => [p.canonicalKey, p]));
             state.pickerOpen = false;
+            if (chosenKeys.length === 1 && activeMode === "single") {
+              const itObj = state.pickerDraftItemMap.get(chosenKeys[0]);
+              state.pickerDraftKeys = null;
+              if (itObj) await loadSinglePaper(itObj);
+              return;
+            }
+            const existingMap = new Map(state.papers.map((p) => [p.canonicalKey, p]));
+            state.contextMode = chosenKeys.length === 1 ? "single" : "multi";
+            if (chosenKeys.length === 1) {
+              const itObj = state.pickerDraftItemMap.get(chosenKeys[0]) || (existingMap.get(chosenKeys[0]) && existingMap.get(chosenKeys[0]).canonicalItem);
+              state.pickerDraftKeys = null;
+              if (itObj) await loadSinglePaper(itObj);
+              return;
+            }
             state.loadingContext = true;
             render();
             const nextPapers = [];
@@ -8972,71 +10050,110 @@
         if (state.errorMessage) {
           msgWrap.appendChild(createHtmlEl(doc, "div", "ms-mp-err", state.errorMessage));
         }
-        const presets = (copilotMod && copilotMod.MULTI_PAPER_PRESETS) || [];
-        const presetMeta = {
-          compare_table: {
-            desc: "一键输出 Markdown 横向对比矩阵（方法 / 数据集 / 指标 / 局限）",
-            tone: "is-blue",
-            paths: [{ tag: "rect", x: 3, y: 4, width: 18, height: 16, rx: 2 }, { d: "M3 10h18M9 4v16" }],
-          },
-          related_work: {
-            desc: "按技术路线分组撰写学术 Related Work 段落并提炼研究空白",
-            tone: "is-indigo",
-            paths: [{ d: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" }],
-          },
-          methods_math: {
-            desc: "横向拆解算法结构、核心公式、复杂度与适用边界",
-            tone: "is-teal",
-            paths: [{ d: "M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" }],
-          },
-          gaps_conflicts: {
-            desc: "找出跨文献结论共识、实验分歧点与可切入的创新方向",
-            tone: "is-amber",
-            paths: [{ d: "M13 2L3 14h9l-1 8 10-12h-9l1-8z" }],
-          },
-        };
 
-        if (!state.turns.length) {
+        const presetsByMode = () => {
+          if (activeMode === "general") return (copilotMod && copilotMod.GENERAL_CHAT_PRESETS) || [];
+          if (activeMode === "radar") return (copilotMod && copilotMod.RADAR_PRESETS) || [];
+          if (activeMode === "single") {
+            return [
+              { id: "s_sum", label: "总结核心贡献", desc: "3 句话速览研究问题、核心做法与关键结论", prompt: "请用 3 句话概括这篇论文的研究问题、核心方法与最主要结论，引用具体位置时标注 [第N页]。" },
+              { id: "s_method", label: "拆解方法与公式", desc: "分步讲清核心架构、数学建模与创新点", prompt: "请分步骤拆解这篇论文的核心方法、数学模型（公式用 $...$）及相对前人的关键创新点，注明对应 [第N页]。" },
+              { id: "s_exp", label: "实验结果与局限", desc: "汇总数据集、对比基线、消融与适用边界", prompt: "请总结这篇论文的实验设置、主要量化提升、消融结论及作者提到或隐含的局限性，标注 [第N页]。" },
+              { id: "s_ann", label: "整理我的高亮批注", desc: "结合本文高亮与子笔记提炼结构化精读要点", prompt: "请重点结合我在本文中标记的高亮、批注与子笔记，整理成一份条理清晰的精读要点清单并补充关键上下文解读。", autoEnableAnns: true },
+            ];
+          }
+          return (copilotMod && copilotMod.MULTI_PAPER_PRESETS) || [];
+        };
+        const activePresets = presetsByMode();
+        const presetVisuals = [
+          { tone: "is-blue", paths: [{ tag: "rect", x: 3, y: 4, width: 18, height: 16, rx: 2 }, { d: "M3 10h18M9 4v16" }] },
+          { tone: "is-indigo", paths: [{ d: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" }] },
+          { tone: "is-teal", paths: [{ d: "M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" }] },
+          { tone: "is-amber", paths: [{ d: "M13 2L3 14h9l-1 8 10-12h-9l1-8z" }] },
+        ];
+
+        if (!activeTurns.length) {
           const wel = createHtmlEl(doc, "div", "ms-mp-welcome");
-          wel.appendChild(createMingSeekLogoSvg(doc, 40));
-          wel.appendChild(createHtmlEl(doc, "h3", "", `跨文献深度对比与综述（${state.papers.length} 篇）`));
-          wel.appendChild(createHtmlEl(doc, "p", "", "支持自动生成多列对比表、撰写 Related Work、拆解方法公式与找研究空白；每条结论附 [文献# P页码] 点击直跳对应论文。"));
+          wel.appendChild(createMingSeekLogoSvg(doc, 38));
+          const titleMap = {
+            single: state.singleItem ? `单篇深度研读` : "选择一篇论文开始精读",
+            multi: `跨文献深度对比与综述（${state.papers.length} 篇）`,
+            radar: `文库 / 分类题录快筛雷达（${state.radarPapers.length} 篇）`,
+            general: "明识 AI 通用学术助手",
+          };
+          const subMap = {
+            single: "无需打开 PDF 即可直接通读全文，支持附带你的高亮批注、子笔记、剪贴板与截图，聊天历史与 PDF 右侧栏实时互通。",
+            multi: "自动生成多列对比表、撰写 Related Work、拆解方法公式与找研究空白；每条结论附 [文献# P页码] 点击直跳对应论文。",
+            radar: "秒读整个分类或全库多达 120 篇题录与摘要，快速聚类选题、挑选必读论文，并可一键把提及论文拉入多文献深读。",
+            general: "不绑定任何论文，随时润色学术英文、中英专业互译、拆解公式代码，支持下方一键附带剪贴板文本或 Ctrl+V 粘贴截图。",
+          };
+          wel.appendChild(createHtmlEl(doc, "h3", "", titleMap[activeMode] || titleMap.multi));
+          wel.appendChild(createHtmlEl(doc, "p", "", subMap[activeMode] || subMap.multi));
+
           const grid = createHtmlEl(doc, "div", "ms-mp-preset-grid");
-          const isDis = state.loadingContext || state.streaming || !state.papers.length;
-          for (const pr of presets) {
-            const pm = presetMeta[pr.id] || { desc: pr.prompt.slice(0, 44), tone: "is-blue", paths: [{ d: "M12 5v14M5 12h14" }] };
+          const isDis = streamingNow || state.loadingContext || state.singleLoading || state.radarLoading
+            || (activeMode === "multi" && !state.papers.length)
+            || (activeMode === "single" && !state.singleItem);
+          activePresets.forEach((pr, idx) => {
+            const pv = presetVisuals[idx % presetVisuals.length];
             const card = createHtmlEl(doc, "div", isDis ? "ms-mp-preset-card is-disabled" : "ms-mp-preset-card");
             card.setAttribute("role", "button");
             card.tabIndex = isDis ? -1 : 0;
-            const ico = createHtmlEl(doc, "div", `ms-mp-preset-ico ${pm.tone}`);
-            ico.appendChild(createSvgIcon(doc, pm.paths, 17, { strokeWidth: 1.9 }));
+            const ico = createHtmlEl(doc, "div", `ms-mp-preset-ico ${pv.tone}`);
+            ico.appendChild(createSvgIcon(doc, pv.paths, 17, { strokeWidth: 1.9 }));
             const copy = createHtmlEl(doc, "div", "ms-mp-preset-copy");
             copy.appendChild(createHtmlEl(doc, "strong", "", pr.label));
-            copy.appendChild(createHtmlEl(doc, "span", "", pm.desc));
+            copy.appendChild(createHtmlEl(doc, "span", "", pr.desc || pr.prompt.slice(0, 46)));
             card.appendChild(ico);
             card.appendChild(copy);
             const trigger = () => {
-              if (state.loadingContext || state.streaming || !state.papers.length) return;
-              void sendMultiQuestion(pr.prompt, { displayQuestion: pr.label });
+              if (isDis) return;
+              if (pr.autoEnableAnns) {
+                state.includeAnnotations = true;
+                state.includeNotes = true;
+              }
+              void sendUnifiedQuestion(pr.prompt, { displayQuestion: pr.label });
             };
             card.addEventListener("click", trigger);
             card.addEventListener("keydown", (ev) => {
               if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); trigger(); }
             });
             grid.appendChild(card);
-          }
+          });
           wel.appendChild(grid);
           msgWrap.appendChild(wel);
         } else {
-          state.turns.forEach((turn) => {
+          activeTurns.forEach((turn) => {
             if (turn.role === "user") {
-              msgWrap.appendChild(createHtmlEl(doc, "div", "ms-mp-user-msg", turn.content));
+              const uBox = createHtmlEl(doc, "div", "ms-mp-user-msg");
+              if (turn.imageDataUrl || (Array.isArray(turn.extraBadges) && turn.extraBadges.length)) {
+                const mRow = createHtmlEl(doc, "div", "ms-mp-user-meta");
+                if (turn.imageDataUrl) {
+                  const uImg = createHtmlEl(doc, "img", "ms-mp-img-thumb");
+                  uImg.src = turn.imageDataUrl;
+                  uImg.alt = turn.imageLabel || "附图";
+                  bindInteractiveImageThumb(uImg, doc, hostWin, () => ({
+                    dataUrl: turn.imageDataUrl,
+                    label: turn.imageLabel || "附图预览",
+                    sizeKb: turn.imageSizeKb || 0,
+                  }));
+                  mRow.appendChild(uImg);
+                }
+                for (const bTxt of turn.extraBadges || []) {
+                  mRow.appendChild(createHtmlEl(doc, "span", "ms-mp-user-badge", `+ ${bTxt}`));
+                }
+                uBox.appendChild(mRow);
+              }
+              uBox.appendChild(createHtmlEl(doc, "div", "", turn.content));
+              msgWrap.appendChild(uBox);
               return;
             }
             const aEl = createHtmlEl(doc, "div", "ms-mp-ai-msg");
             const aHead = createHtmlEl(doc, "div", "ms-mp-ai-head");
             aHead.appendChild(createMingSeekLogoSvg(doc, 16));
-            aHead.appendChild(createHtmlEl(doc, "span", "", "明识 AI 多文献综述"));
+            const headNames = { single: "明识 AI 单篇研读", multi: "明识 AI 多文献综述", radar: "明识 AI 分类快筛", general: "明识 AI 通用助手" };
+            aHead.appendChild(createHtmlEl(doc, "span", "", headNames[activeMode] || "明识 AI"));
+            if (turn.visionUsed) aHead.appendChild(createHtmlEl(doc, "span", "ms-mp-ai-sub", "· 视觉识图"));
             if (turn.model) aHead.appendChild(createHtmlEl(doc, "span", "ms-mp-ai-sub", `· ${turn.model}`));
             aEl.appendChild(aHead);
 
@@ -9071,14 +10188,17 @@
             if (turn.content || !turn.reasoning) {
               const bodyEl = createHtmlEl(doc, "div", "ms-mp-ai-body");
               if (turn.pending) bodyEl.dataset.msLiveMpBody = "1";
-              const rawText = turn.content || (turn.pending ? "正在综合分析多篇文献…" : "");
+              const rawText = turn.content || (turn.pending ? "正在分析思考…" : "");
               const normText = copilotMod && typeof copilotMod.normalizeBareMathInText === "function"
                 ? copilotMod.normalizeBareMathInText(rawText)
                 : rawText;
               renderMarkdownToElement(doc, bodyEl, normText, copilotMod, {
-                onPaperCiteClick: (pIdx, pPage) => {
-                  void this._jumpToMultiPaperCitation(state, pIdx, pPage, hostWin);
-                },
+                onCiteClick: activeMode === "single" && state.singleItem
+                  ? (pNum) => { void this.navigateToPaperPage(state.singleItem, pNum, hostWin); }
+                  : null,
+                onPaperCiteClick: (activeMode === "multi" || activeMode === "radar")
+                  ? (pIdx, pPage) => { void this._jumpToMultiPaperCitation(state, pIdx, pPage, hostWin); }
+                  : null,
               });
               aEl.appendChild(bodyEl);
             }
@@ -9092,6 +10212,25 @@
                 cpBtn.textContent = ok ? "已复制 ✓" : "失败";
               });
               acts.appendChild(cpBtn);
+
+              // Killer Radar workflow: one-click promote cited papers straight into deep Multi-Paper comparison!
+              if (activeMode === "radar" && state.radarPapers.length && copilotMod && typeof copilotMod.extractCitedPaperIndices === "function") {
+                const citedIdx = copilotMod.extractCitedPaperIndices(turn.content, state.radarPapers.length).slice(0, maxItems);
+                if (citedIdx.length >= 1) {
+                  const promoBtn = createHtmlEl(doc, "button", "ms-mp-promote-btn", `✨ 将提及的 ${citedIdx.length} 篇拉入多文献深读`);
+                  promoBtn.type = "button";
+                  promoBtn.addEventListener("click", async () => {
+                    const chosenItems = citedIdx
+                      .map((idx1) => state.radarPapers[idx1 - 1])
+                      .filter(Boolean)
+                      .map((r) => r.canonicalItem || (r.itemID && Zotero.Items ? Zotero.Items.get(r.itemID) : null))
+                      .filter(Boolean);
+                    if (!chosenItems.length) return;
+                    await this.openMultiPaperStudioForItems(chosenItems, hostWin, { contextMode: "multi" });
+                  });
+                  acts.appendChild(promoBtn);
+                }
+              }
               aEl.appendChild(acts);
             }
             msgWrap.appendChild(aEl);
@@ -9099,62 +10238,240 @@
         }
         root.appendChild(msgWrap);
 
-        // 4. Bottom composer
+        // 4. Bottom Dock: Context Capsules (Step 2) + Quick Row + Floating Composer
         const dock = createHtmlEl(doc, "div", "ms-mp-dock");
-        if (state.turns.length) {
+
+        // Context Capsules Bar: Annotations | Notes | Clipboard | Image
+        const capBar = createHtmlEl(doc, "div", "ms-mp-cap-bar");
+        if (activeMode === "single" || activeMode === "multi") {
+          const capItems = activeMode === "single"
+            ? (state.singleItem ? [{ canonicalItem: state.singleItem }] : [])
+            : state.papers;
+          const annCnt = capItems.length ? this._collectAnnotationsForItems(capItems).length : 0;
+          const noteCnt = capItems.length ? this._collectChildNotesForItems(capItems).length : 0;
+
+          const annBtn = createHtmlEl(doc, "button", state.includeAnnotations ? "ms-mp-cap-chip is-on" : "ms-mp-cap-chip", annCnt ? `高亮批注 (${annCnt})` : "高亮批注");
+          annBtn.type = "button";
+          annBtn.disabled = streamingNow;
+          annBtn.title = "开启后提问时自动附带论文里的 PDF 高亮与批注评论";
+          annBtn.addEventListener("click", () => { state.includeAnnotations = !state.includeAnnotations; render(); });
+          capBar.appendChild(annBtn);
+
+          const noteBtn = createHtmlEl(doc, "button", state.includeNotes ? "ms-mp-cap-chip is-on" : "ms-mp-cap-chip", noteCnt ? `子笔记 (${noteCnt})` : "子笔记");
+          noteBtn.type = "button";
+          noteBtn.disabled = streamingNow;
+          noteBtn.title = "开启后提问时自动附带你在 Zotero 中撰写的子笔记";
+          noteBtn.addEventListener("click", () => { state.includeNotes = !state.includeNotes; render(); });
+          capBar.appendChild(noteBtn);
+        }
+
+        if (state.clipboardText) {
+          const cPill = createHtmlEl(doc, "div", "ms-mp-clip-pill");
+          cPill.title = state.clipboardText.slice(0, 300);
+          cPill.appendChild(createHtmlEl(doc, "span", "", `剪贴板 · ${state.clipboardText.length}字`));
+          const cRm = createHtmlEl(doc, "button", "ms-mp-chip-x", "×");
+          cRm.type = "button";
+          cRm.title = "移除附带的剪贴板文本";
+          cRm.addEventListener("click", () => { state.clipboardText = ""; render(); });
+          cPill.appendChild(cRm);
+          capBar.appendChild(cPill);
+        } else {
+          const clipBtn = createHtmlEl(doc, "button", "ms-mp-cap-chip", "+ 剪贴板");
+          clipBtn.type = "button";
+          clipBtn.disabled = streamingNow;
+          clipBtn.title = "读取当前系统剪贴板文本作为提问上下文（适合润色/翻译/改审稿回复）";
+          clipBtn.addEventListener("click", async () => {
+            const txt = await this._readClipboardText(hostWin);
+            if (!txt) {
+              state.errorMessage = "当前系统剪贴板中没有可读文本，请先复制文字后再点「+ 剪贴板」。";
+              render();
+              return;
+            }
+            state.errorMessage = "";
+            state.clipboardText = txt;
+            render();
+          });
+          capBar.appendChild(clipBtn);
+        }
+
+        // Hidden file input + Upload/Paste Image capsule
+        const fileIn = createHtmlEl(doc, "input");
+        fileIn.type = "file";
+        fileIn.accept = "image/png,image/jpeg,image/webp";
+        fileIn.style.display = "none";
+        fileIn.addEventListener("change", async () => {
+          const f = fileIn.files && fileIn.files[0];
+          fileIn.value = "";
+          if (!f) return;
+          try {
+            state.attachedImage = await this._encodeImageBlobToAttachment(f, { hostWin, source: "upload", label: f.name || "上传截图" });
+            state.errorMessage = "";
+          } catch (err) {
+            state.errorMessage = (err && err.message) || "读取图片失败";
+          }
+          render();
+        });
+        capBar.appendChild(fileIn);
+
+        const imgBtn = createHtmlEl(doc, "button", state.attachedImage ? "ms-mp-cap-chip is-on" : "ms-mp-cap-chip", state.attachedImage ? "已附截图 ✓" : "+ 贴图");
+        imgBtn.type = "button";
+        imgBtn.disabled = streamingNow;
+        imgBtn.title = "上传图片，或在下方输入框直接按 Ctrl+V 粘贴截图";
+        imgBtn.addEventListener("click", () => fileIn.click());
+        capBar.appendChild(imgBtn);
+        dock.appendChild(capBar);
+
+        if (activeTurns.length) {
           const qRow = createHtmlEl(doc, "div", "ms-mp-quick-row");
-          for (const pr of presets) {
+          for (const pr of activePresets) {
             const qc = createHtmlEl(doc, "button", "ms-mp-qchip", pr.label);
             qc.type = "button";
-            qc.disabled = state.streaming || state.loadingContext;
-            qc.addEventListener("click", () => void sendMultiQuestion(pr.prompt, { displayQuestion: pr.label }));
+            qc.disabled = streamingNow || state.loadingContext || state.singleLoading || state.radarLoading;
+            qc.addEventListener("click", () => {
+              if (pr.autoEnableAnns) {
+                state.includeAnnotations = true;
+                state.includeNotes = true;
+              }
+              void sendUnifiedQuestion(pr.prompt, { displayQuestion: pr.label });
+            });
             qRow.appendChild(qc);
           }
           dock.appendChild(qRow);
         }
 
+        if (state.attachedImage && state.attachedImage.dataUrl) {
+          const tray = createHtmlEl(doc, "div", "ms-mp-img-tray");
+          const tile = createHtmlEl(doc, "div", "ms-mp-img-tile");
+          const th = createHtmlEl(doc, "img", "ms-mp-img-thumb");
+          th.src = state.attachedImage.dataUrl;
+          th.alt = state.attachedImage.label || "附图";
+          bindInteractiveImageThumb(th, doc, hostWin, () => state.attachedImage);
+          const rmI = createHtmlEl(doc, "button", "ms-mp-img-rm", "×");
+          rmI.type = "button";
+          rmI.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            state.attachedImage = null;
+            render();
+          });
+          tile.appendChild(th);
+          tile.appendChild(rmI);
+          tray.appendChild(tile);
+          dock.appendChild(tray);
+        }
+
         const box = createHtmlEl(doc, "div", "ms-mp-input-box");
         const ta = createHtmlEl(doc, "textarea", "ms-mp-textarea");
-        ta.placeholder = "向这批文献综合提问，例如：对比它们的数据集规模与实验局限，写一段可直接用于 Related Work 的中文综述…（Enter 发送）";
+        const phMap = {
+          single: "就这篇论文提问（无需打开 PDF），支持 Ctrl+V 粘贴截图…（Enter 发送）",
+          multi: "向这批文献综合提问，如：对比数据集与局限、写一段 Related Work…（Enter 发送）",
+          radar: "在当前分类/文库题录中快速检索、聚类或挑选最相关论文…（Enter 发送）",
+          general: "直接输入问题、粘贴一段待润色的文字，或 Ctrl+V 粘贴公式/图表截图…（Enter 发送）",
+        };
+        ta.placeholder = phMap[activeMode] || phMap.multi;
         ta.value = draftVal;
-        ta.disabled = state.streaming;
+        ta.disabled = streamingNow;
 
-        const sendBtn = createHtmlEl(doc, "button", state.streaming ? "ms-mp-send is-stop" : "ms-mp-send");
+        // Ctrl+V screenshot paste right inside workspace composer!
+        ta.addEventListener("paste", async (ev) => {
+          const cd = ev && ev.clipboardData;
+          if (!cd || !cd.items) return;
+          for (const it of [...cd.items]) {
+            if (it && it.kind === "file" && String(it.type || "").startsWith("image/")) {
+              const blob = it.getAsFile();
+              if (blob) {
+                ev.preventDefault();
+                try {
+                  state.attachedImage = await this._encodeImageBlobToAttachment(blob, { hostWin, source: "paste", label: "剪贴板截图" });
+                  state.errorMessage = "";
+                } catch (err) {
+                  state.errorMessage = (err && err.message) || "粘贴图片失败";
+                }
+                render();
+                return;
+              }
+            }
+          }
+        });
+
+        const sendBtn = createHtmlEl(doc, "button", streamingNow ? "ms-mp-send is-stop" : "ms-mp-send");
         sendBtn.type = "button";
-        sendBtn.title = state.streaming ? "停止生成" : "发送（Enter）";
-        sendBtn.appendChild(createSvgIcon(doc, state.streaming
+        sendBtn.title = streamingNow ? "停止生成" : "发送（Enter）";
+        sendBtn.appendChild(createSvgIcon(doc, streamingNow
           ? [{ tag: "rect", x: 7, y: 7, width: 10, height: 10, rx: 1.5, fill: "currentColor" }]
           : [{ d: "M12 19V5M5 12l7-7 7 7" }], 15, { strokeWidth: 2.2 }));
 
         const syncSend = () => {
-          sendBtn.disabled = !state.streaming && (!ta.value.trim() || state.loadingContext || !state.papers.length);
+          const canSendPayload = Boolean(ta.value.trim() || state.attachedImage || state.clipboardText);
+          const ready = (activeMode === "general")
+            || (activeMode === "single" && Boolean(state.singleItem) && !state.singleLoading)
+            || (activeMode === "multi" && state.papers.length > 0 && !state.loadingContext)
+            || (activeMode === "radar" && !state.radarLoading);
+          sendBtn.disabled = !streamingNow && (!canSendPayload || !ready);
+        };
+        const fireSend = () => {
+          if (streamingNow) {
+            if (state.abortController) { try { state.abortController.abort(); } catch {} }
+            if (activeMode === "single" && state.singleCanonicalKey) {
+              const sess = this._copilotSessions.get(state.singleCanonicalKey);
+              if (sess && sess.abortController) { try { sess.abortController.abort(); } catch {} }
+            }
+            return;
+          }
+          let q = ta.value.trim();
+          if (!q) {
+            if (state.attachedImage) q = "请仔细查看我附上的这张图片/截图，解读其中的图表、数值或公式并提炼核心结论。";
+            else if (state.clipboardText) q = "请结合我附带的剪贴板文本进行分析、润色或总结要点。";
+            else return;
+          }
+          ta.value = "";
+          void sendUnifiedQuestion(q);
         };
         ta.addEventListener("input", syncSend);
         ta.addEventListener("keydown", (ev) => {
           if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
             ev.preventDefault();
-            if (!state.streaming && ta.value.trim()) {
-              const q = ta.value.trim();
-              ta.value = "";
-              void sendMultiQuestion(q);
-            }
+            fireSend();
           }
         });
-        sendBtn.addEventListener("click", () => {
-          if (state.streaming) {
-            if (state.abortController) { try { state.abortController.abort(); } catch {} }
-            return;
-          }
-          const q = ta.value.trim();
-          if (!q) return;
-          ta.value = "";
-          void sendMultiQuestion(q);
-        });
+        sendBtn.addEventListener("click", fireSend);
         syncSend();
         box.appendChild(ta);
         box.appendChild(sendBtn);
         dock.appendChild(box);
         root.appendChild(dock);
+
+        // 5. Bottom-right diagonal resize grip (visible in float mode!)
+        const resizeHandle = createHtmlEl(doc, "div", "ms-mp-resize-se");
+        resizeHandle.title = "拖动调整窗口大小";
+        resizeHandle.appendChild(createSvgIcon(doc, [
+          { d: "M16 20L20 16M11 20L20 11M6 20L20 6" },
+        ], 12, { strokeWidth: 2 }));
+        resizeHandle.addEventListener("mousedown", (ev) => {
+          if (state.viewMode !== "float" || ev.button !== 0) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          const startX = ev.clientX;
+          const startY = ev.clientY;
+          const origW = state.floatRect.width;
+          const origH = state.floatRect.height;
+          const onMove = (mv) => {
+            const curVw = Number(hostWin.innerWidth) || 1280;
+            const curVh = Number(hostWin.innerHeight) || 800;
+            const nw = Math.max(500, Math.min(curVw - 24, origW + (mv.clientX - startX)));
+            const nh = Math.max(400, Math.min(curVh - 24, origH + (mv.clientY - startY)));
+            state.floatRect = { ...state.floatRect, width: Math.round(nw), height: Math.round(nh) };
+            root.style.width = `${state.floatRect.width}px`;
+            root.style.height = `${state.floatRect.height}px`;
+          };
+          const onUp = () => {
+            doc.removeEventListener("mousemove", onMove, true);
+            doc.removeEventListener("mouseup", onUp, true);
+            try { setPref("studioRectJson", JSON.stringify(state.floatRect)); } catch {}
+          };
+          doc.addEventListener("mousemove", onMove, true);
+          doc.addEventListener("mouseup", onUp, true);
+        });
+        root.appendChild(resizeHandle);
 
         if (wasNearBottom) {
           msgWrap.scrollTop = msgWrap.scrollHeight;
@@ -9171,8 +10488,12 @@
       state.patchLiveMultiReasoning = patchLiveMultiReasoning;
       state.patchLiveMultiBody = patchLiveMultiBody;
 
-      // Load newly selected items asynchronously with immediate responsive studio open
-      if (rawTargets.length) {
+      // Hydrate initial context according to active mode
+      if (state.contextMode === "single" && rawTargets.length) {
+        await loadSinglePaper(rawTargets[0].canonicalItem);
+      } else if (state.contextMode === "radar") {
+        await loadRadarScope(state.radarScope);
+      } else if (state.contextMode === "multi" && rawTargets.length) {
         state.loadingContext = true;
         render();
         const existKeys = new Set(state.papers.map((x) => x.canonicalKey));
@@ -9192,7 +10513,6 @@
         render();
       }
     }
-
     _renderCopilotSection(body, item) {
       if (!body || !item) return;
       const doc = body.ownerDocument;
@@ -11419,8 +12739,19 @@
 
     shutdown() {
       this.stopPoller();
-      if (this._multiPaperState && this._multiPaperState.abortController) {
-        try { this._multiPaperState.abortController.abort(); } catch {}
+      if (this._multiPaperState) {
+        if (this._multiPaperState.abortController) {
+          try { this._multiPaperState.abortController.abort(); } catch {}
+        }
+        if (this._multiPaperState.tabID) {
+          try {
+            const win = getHostWindow();
+            const ZTabs = (win && win.Zotero_Tabs) || (typeof Zotero_Tabs !== "undefined" ? Zotero_Tabs : null);
+            const tid = this._multiPaperState.tabID;
+            this._multiPaperState.tabID = null;
+            if (ZTabs && typeof ZTabs.close === "function") ZTabs.close(tid);
+          } catch {}
+        }
       }
       this._multiPaperState = null;
       for (const session of this._copilotSessions.values()) {

@@ -1568,14 +1568,18 @@
         continue;
       }
 
-      // Ordered list
+      // Ordered list (preserve start index for separated numbered blocks like 1. ... \n\n 2. ... \n\n 3. ...)
       if (/^\d+[.)]\s+/.test(trimmed)) {
+        const firstM = trimmed.match(/^(\d+)[.)]\s+/);
+        const start = firstM ? Math.max(1, parseInt(firstM[1], 10) || 1) : 1;
         const items = [];
         while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
           items.push(lines[i].trim().replace(/^\d+[.)]\s+/, ""));
           i += 1;
         }
-        blocks.push({ type: "ol", items });
+        const blk = { type: "ol", items };
+        if (start > 1) blk.start = start;
+        blocks.push(blk);
         continue;
       }
 
@@ -1685,7 +1689,8 @@
           return `<ul>${blk.items.map((it) => `<li>${renderInlineTokensToHtml(it)}</li>`).join("")}</ul>`;
         }
         if (blk.type === "ol") {
-          return `<ol>${blk.items.map((it) => `<li>${renderInlineTokensToHtml(it)}</li>`).join("")}</ol>`;
+          const startAttr = blk.start > 1 ? ` start="${Math.floor(blk.start)}"` : "";
+          return `<ol${startAttr}>${blk.items.map((it) => `<li>${renderInlineTokensToHtml(it)}</li>`).join("")}</ol>`;
         }
         if (blk.type === "table") {
           const aligns = Array.isArray(blk.alignments) ? blk.alignments : [];
@@ -2186,8 +2191,12 @@
         }
       }
       const multiSessions = sanitizeMultiSessionsMap(parsed.multiSessions);
+      const generalTurns = Array.isArray(parsed.generalTurns)
+        ? parsed.generalTurns.map(sanitizeTurnForStorage).filter(Boolean).slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER)
+        : [];
       const out = { version: COPILOT_HISTORY_SCHEMA_VERSION, papers: cleanPapers };
       if (Object.keys(multiSessions).length) out.multiSessions = multiSessions;
+      if (generalTurns.length) out.generalTurns = generalTurns;
       return out;
     } catch {
       return empty;
@@ -3171,6 +3180,295 @@ ${parts.join("\n")}
     return scored.slice(0, maxN).map((x) => x.item);
   }
 
+
+  /* ---------------- v0.6.0 Unified Floating Workspace, Context Capsules & Library Radar ---------------- */
+
+  const GENERAL_CHAT_PRESETS = [
+    {
+      id: "polish_en",
+      label: "学术英文润色",
+      desc: "按顶刊标准改写表达并逐条说明改动原因",
+      prompt: "请将我提供的段落润色为地道、简洁、严谨的英文顶刊学术表达（保持原意与专业术语），先给出润色后的完整版本，再简要说明 2-3 处关键改动。",
+    },
+    {
+      id: "translate_academic",
+      label: "精准中英互译",
+      desc: "保留专业术语与公式符号的高精度学术互译",
+      prompt: "请对我提供的学术文本进行精准、流畅的专业互译（中文译英文或英文译中文），严格保留专业术语、缩写与数学符号（$...$）。",
+    },
+    {
+      id: "explain_math",
+      label: "拆解概念与公式",
+      desc: "通俗讲透核心直觉、符号含义与应用场景",
+      prompt: "请用清晰直白、循序渐进的方式拆解我提问的概念、算法或数学公式，说明核心直觉、关键符号含义、常见误区及典型应用场景。",
+    },
+    {
+      id: "rebuttal_letter",
+      label: "润色审稿回复",
+      desc: "礼貌专业地回应审稿人意见（Response to Reviewers）",
+      prompt: "请帮我将以下审稿意见与回复要点整理为礼貌、专业、有理有据的英文审稿回复信（Response to Reviewers）段落，逻辑清晰、不卑不亢。",
+    },
+  ];
+
+  const RADAR_PRESETS = [
+    {
+      id: "radar_screen",
+      label: "按主题聚类快筛",
+      desc: "纵览整个分类/文库，按研究方法分组梳理最新趋势",
+      prompt: "请基于本分类/文库全部文献的题录与摘要，按核心研究主题与技术方法进行聚类分组，列出每组的代表文献（必须用 `[文献编号]` 标注），并总结近 3 年的新趋势。",
+    },
+    {
+      id: "radar_recommend",
+      label: "推荐必读 Top 5",
+      desc: "综合奠基性与前沿性，挑选最值得优先精读的论文",
+      prompt: "请从这批文献中筛选出最值得优先精读的 5 篇核心论文（兼顾奠基经典与近期前沿突破），逐篇说明核心贡献与推荐理由，每篇必须标注 `[文献编号]`。",
+    },
+    {
+      id: "radar_timeline",
+      label: "梳理演进时间线",
+      desc: "按年份串联技术路线如何从经典走向最新突破",
+      prompt: "请按时间演进脉络梳理这批文献的发展路线（早期基础 -> 改进变体 -> 近年前沿），清晰说明每个阶段解决了什么痛点，并标注对应 `[文献编号]`。",
+    },
+    {
+      id: "radar_gap",
+      label: "发现选题切入点",
+      desc: "识别高价值研究空白与尚未充分探索的交叉方向",
+      prompt: "请纵览这批文献的研究覆盖面，提炼出 3 个尚未被充分探索、具备发文价值的潜在选题切入点，并注明每个方向对应的相关背景文献 `[文献编号]`。",
+    },
+  ];
+
+  function upsertPersistedGeneralHistory(store, turns = [], now = Date.now()) {
+    const base = parsePersistedHistoryStore(store);
+    const cleanTurns = (Array.isArray(turns) ? turns : [])
+      .map(sanitizeTurnForStorage)
+      .filter(Boolean)
+      .slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER);
+    if (cleanTurns.length) {
+      base.generalTurns = cleanTurns;
+    } else {
+      delete base.generalTurns;
+    }
+    return base;
+  }
+
+  function stripNoteHtmlToText(html, maxChars = 1600) {
+    let raw = String(html || "");
+    if (!raw) return "";
+    raw = raw
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(?:p|div|li|h[1-6]|tr|blockquote)>/gi, "\n")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/[ \t]+/g, " ")
+      .replace(/\n[ \t]+/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    const limit = Math.max(120, Number(maxChars) || 1600);
+    return raw.length > limit ? `${raw.slice(0, limit - 1).trimEnd()}…` : raw;
+  }
+
+  function formatAnnotationsAndNotesExtras({
+    annotations = [],
+    notes = [],
+    clipboardText = "",
+    maxChars = 6000,
+  } = {}) {
+    const budget = Math.max(400, Math.min(12000, Number(maxChars) || 6000));
+    const sections = [];
+
+    const cleanClip = String(clipboardText || "").trim();
+    if (cleanClip) {
+      const clipCap = Math.min(2800, Math.floor(budget * 0.5));
+      const clipBody = cleanClip.length > clipCap ? `${cleanClip.slice(0, clipCap - 1).trimEnd()}…` : cleanClip;
+      sections.push(`【用户附带的剪贴板文本】\n${clipBody}`);
+    }
+
+    const cleanAnns = (Array.isArray(annotations) ? annotations : [])
+      .filter((a) => a && (String(a.text || "").trim() || String(a.comment || "").trim()));
+    if (cleanAnns.length) {
+      const annLines = [`【用户在论文中标记的高亮与批注（共 ${cleanAnns.length} 条）】`];
+      let used = annLines[0].length;
+      const annCap = Math.floor(budget * 0.55);
+      for (const a of cleanAnns) {
+        const paperTag = a.paperLabel ? `[${a.paperLabel}] ` : "";
+        const pageTag = a.page > 0 ? `[第${a.page}页] ` : "";
+        const txt = String(a.text || "").replace(/\s+/g, " ").trim().slice(0, 320);
+        const cmt = String(a.comment || "").replace(/\s+/g, " ").trim().slice(0, 260);
+        let line = `- ${paperTag}${pageTag}`;
+        if (txt) line += `「${txt}」`;
+        if (cmt) line += `${txt ? " → " : ""}批注：${cmt}`;
+        if (used + line.length + 2 > annCap) break;
+        annLines.push(line);
+        used += line.length + 1;
+      }
+      if (annLines.length > 1) sections.push(annLines.join("\n"));
+    }
+
+    const cleanNotes = (Array.isArray(notes) ? notes : [])
+      .map((n) => {
+        if (!n) return null;
+        const text = typeof n === "string"
+          ? stripNoteHtmlToText(n, 900)
+          : stripNoteHtmlToText(n.text || n.html || "", 900);
+        if (!text) return null;
+        return { paperLabel: typeof n === "object" ? String(n.paperLabel || "").trim() : "", text };
+      })
+      .filter(Boolean);
+    if (cleanNotes.length) {
+      const noteLines = [`【用户撰写的 Zotero 子笔记（共 ${cleanNotes.length} 篇）】`];
+      let used = noteLines[0].length;
+      const noteCap = Math.floor(budget * 0.45);
+      for (let i = 0; i < cleanNotes.length; i += 1) {
+        const n = cleanNotes[i];
+        const prefix = n.paperLabel ? `[${n.paperLabel} 笔记${i + 1}] ` : `[笔记${i + 1}] `;
+        const remain = noteCap - used - prefix.length - 4;
+        if (remain < 60) break;
+        const snippet = n.text.length > remain ? `${n.text.slice(0, remain - 1).trimEnd()}…` : n.text;
+        noteLines.push(`${prefix}${snippet}`);
+        used += prefix.length + snippet.length + 2;
+      }
+      if (noteLines.length > 1) sections.push(noteLines.join("\n"));
+    }
+
+    let joined = sections.join("\n\n");
+    if (joined.length > budget) {
+      joined = `${joined.slice(0, budget - 1).trimEnd()}…`;
+    }
+    return joined;
+  }
+
+  function buildLibraryRadarContext(rawItems, {
+    collectionName = "",
+    maxItems = 120,
+    maxChars = MULTI_PAPER_CONTEXT_BUDGET,
+  } = {}) {
+    const capItems = Math.max(1, Math.min(160, Number(maxItems) || 120));
+    const safeBudget = Math.max(4000, Math.min(31500, Number(maxChars) || MULTI_PAPER_CONTEXT_BUDGET));
+    const seen = new Set();
+    const papers = [];
+    for (const raw of Array.isArray(rawItems) ? rawItems : []) {
+      const ref = sanitizeMultiPaperRef(raw, papers.length);
+      if (!ref || seen.has(ref.canonicalKey)) continue;
+      seen.add(ref.canonicalKey);
+      papers.push({
+        ...ref,
+        abstractText: String(raw.abstractText || "").replace(/\s+/g, " ").trim(),
+        tags: Array.isArray(raw.tags) ? raw.tags.map((t) => String(t || "").trim()).filter(Boolean).slice(0, 6) : [],
+      });
+      if (papers.length >= capItems) break;
+    }
+    const scopeTitle = String(collectionName || "").trim() || "我的文库";
+    if (!papers.length) {
+      return {
+        title: `文库快筛：${scopeTitle}`.slice(0, 290),
+        metadata: "",
+        contextText: "",
+        papers: [],
+        totalChars: 0,
+      };
+    }
+
+    const headerNote = [
+      `【Zotero 分类/文库题录快筛雷达：${scopeTitle}（共纳入 ${papers.length} 篇文献题录与摘要）】`,
+      "作答要求：请以全局文献调研视角回答用户的筛选、聚类、演进或推荐问题；提及任意具体论文时，必须用 `[文献编号]`（如 `[文献1]`、`[文献12]`）精确标注，严禁编造不在列表中的文献编号。",
+      "",
+    ].join("\n");
+
+    const perBudget = Math.max(120, Math.floor((safeBudget - headerNote.length - 80) / papers.length));
+    const blocks = [headerNote];
+    for (let i = 0; i < papers.length; i += 1) {
+      const p = papers[i];
+      const bits = [];
+      if (p.authors) bits.push(p.authors.slice(0, 60));
+      if (p.year) bits.push(p.year);
+      if (p.venue) bits.push(p.venue.slice(0, 56));
+      if (p.tags.length) bits.push(`标签:${p.tags.join("/")}`);
+      const head = `[文献${i + 1}] ${p.title}${bits.length ? ` (${bits.join(" | ")})` : ""}`;
+      let entry = head;
+      const absBudget = perBudget - head.length - 8;
+      if (p.abstractText && absBudget >= 45) {
+        const abs = p.abstractText.length > absBudget ? `${p.abstractText.slice(0, absBudget - 1)}…` : p.abstractText;
+        entry += `\n摘要：${abs}`;
+      }
+      if (entry.length > perBudget) {
+        entry = `${entry.slice(0, Math.max(60, perBudget - 1))}…`;
+      }
+      blocks.push(entry);
+    }
+
+    let contextText = blocks.join("\n\n");
+    if (contextText.length > safeBudget) {
+      contextText = contextText.slice(0, safeBudget);
+    }
+
+    const metaLines = [`文库快筛范围：${scopeTitle}（共 ${papers.length} 篇，引用请用 [文献1]~[文献${papers.length}]）`];
+    for (let i = 0; i < Math.min(papers.length, 30); i += 1) {
+      const p = papers[i];
+      metaLines.push(`[文献${i + 1}] ${p.shortLabel}${p.year ? ` (${p.year})` : ""}`);
+    }
+    if (papers.length > 30) metaLines.push(`…及另外 ${papers.length - 30} 篇文献（详见正文索引）`);
+    let metadata = metaLines.join("\n");
+    if (metadata.length > 1950) metadata = `${metadata.slice(0, 1945)}…`;
+
+    return {
+      title: `文库快筛（${papers.length} 篇）：${scopeTitle}`.slice(0, 290),
+      metadata,
+      contextText,
+      papers: papers.map((p, i) => ({ ...sanitizeMultiPaperRef(p, i), index: i + 1 })),
+      totalChars: contextText.length,
+    };
+  }
+
+  function extractCitedPaperIndices(markdown, maxIndex = 999) {
+    const src = String(markdown || "");
+    const limit = Math.max(1, Number(maxIndex) || 999);
+    const seen = new Set();
+    const out = [];
+    const re = /\[\s*(?:文献|Paper|Doc)\s*(\d+)(?:\s*(?:P|p\.?|第)\s*\d+\s*页?)?\s*\]/gi;
+    for (const m of src.matchAll(re)) {
+      const idx = parseInt(m[1], 10);
+      if (Number.isFinite(idx) && idx >= 1 && idx <= limit && !seen.has(idx)) {
+        seen.add(idx);
+        out.push(idx);
+      }
+    }
+    return out;
+  }
+
+  function parseStudioRect(rawJson, { viewportW = 1280, viewportH = 800 } = {}) {
+    const vw = Math.max(640, Number(viewportW) || 1280);
+    const vh = Math.max(480, Number(viewportH) || 800);
+    const defW = Math.min(860, Math.max(540, Math.round(vw * 0.66)));
+    const defH = Math.min(640, Math.max(440, Math.round(vh * 0.76)));
+    const defRect = {
+      width: defW,
+      height: defH,
+      left: Math.max(16, Math.round((vw - defW) / 2)),
+      top: Math.max(48, Math.round((vh - defH) / 2)),
+    };
+    if (!rawJson) return defRect;
+    try {
+      const obj = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
+      if (!obj || typeof obj !== "object") return defRect;
+      const width = Math.max(500, Math.min(vw - 24, Math.round(Number(obj.width) || defW)));
+      const height = Math.max(400, Math.min(vh - 24, Math.round(Number(obj.height) || defH)));
+      const rawLeft = Number.isFinite(Number(obj.left)) ? Math.round(Number(obj.left)) : defRect.left;
+      const rawTop = Number.isFinite(Number(obj.top)) ? Math.round(Number(obj.top)) : defRect.top;
+      const left = Math.max(12 - width + 200, Math.min(vw - 200, rawLeft));
+      const top = Math.max(8, Math.min(vh - 80, rawTop));
+      return { left, top, width, height };
+    } catch {
+      return defRect;
+    }
+  }
+
   const exportsObj = {
     COMPLETED_JOB_RETENTION_MS,
     COMPLETED_JOB_PRUNE_MS,
@@ -3257,6 +3555,14 @@ ${parts.join("\n")}
     buildMultiPaperReviewNoteHtml,
     buildMultiPaperPlainMarkdown,
     filterLibraryItemsForPicker,
+    GENERAL_CHAT_PRESETS,
+    RADAR_PRESETS,
+    upsertPersistedGeneralHistory,
+    stripNoteHtmlToText,
+    formatAnnotationsAndNotesExtras,
+    buildLibraryRadarContext,
+    extractCitedPaperIndices,
+    parseStudioRect,
   };
 
   if (typeof module !== "undefined" && module.exports) {

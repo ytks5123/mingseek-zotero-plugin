@@ -996,3 +996,90 @@ test("v0.5.3 static integrity: every this.method() and copilotMod.method() call 
   }
   assert.deepEqual([...new Set(missingCopilot)], []);
 });
+
+test("v0.6.0 ordered lists separated by paragraphs preserve exact start indices in blocks and Note HTML", () => {
+  const md = [
+    "1. **共同脉络**：全局搜索与局部强化。",
+    "",
+    "说明段落一。",
+    "",
+    "2. **核心差异一**：问题域扩展。",
+    "",
+    "说明段落二。",
+    "",
+    "3. **核心差异二**：评价方式不同。",
+  ].join("\n");
+  const blocks = copilot.parseMarkdownBlocks(md);
+  const ols = blocks.filter((b) => b.type === "ol");
+  assert.equal(ols.length, 3);
+  assert.equal(ols[0].start, undefined);
+  assert.equal(ols[1].start, 2);
+  assert.equal(ols[2].start, 3);
+
+  const html = copilot.renderMarkdownToHtml(md);
+  assert.ok(html.includes("<ol><li>"));
+  assert.ok(html.includes('<ol start="2"><li>'));
+  assert.ok(html.includes('<ol start="3"><li>'));
+});
+
+test("v0.6.0 context capsules (annotations/notes/clipboard), Library Radar 120-paper packer, citation extraction, rect clamping & general history", () => {
+  // 1. HTML stripping + extras formatting
+  const plainNote = copilot.stripNoteHtmlToText("<div><h2>精读</h2><p>效果提升 &gt; 12% &amp; 收敛更快</p></div>");
+  assert.ok(plainNote.includes("精读"));
+  assert.ok(plainNote.includes("效果提升 > 12% & 收敛更快"));
+
+  const extras = copilot.formatAnnotationsAndNotesExtras({
+    annotations: [
+      { paperLabel: "Fan, 2021", page: 4, text: "hybrid Jaya achieves optimal makespan", comment: "重点方法对比" },
+    ],
+    notes: [{ paperLabel: "Fan, 2021", html: "<p>我的复现笔记：参数 N=100</p>" }],
+    clipboardText: "Please polish this paragraph for IEEE TII.",
+    maxChars: 3000,
+  });
+  assert.ok(extras.includes("用户附带的剪贴板文本"));
+  assert.ok(extras.includes("高亮与批注"));
+  assert.ok(extras.includes("第4页"));
+  assert.ok(extras.includes("Zotero 子笔记"));
+  assert.ok(extras.length <= 3000);
+
+  // 2. Library Radar packer for 120 papers strictly respects backend 32K / 2K / 300 limits
+  const many = Array.from({ length: 120 }, (_, i) => ({
+    canonicalKey: `1:R${i + 1}`,
+    itemKey: `R${i + 1}`,
+    title: `Scheduling Optimization Study #${i + 1} with Reinforcement Learning`,
+    shortLabel: `Author${i + 1}, ${2018 + (i % 8)}`,
+    authors: `Author${i + 1}, CoAuthor${i + 1}`,
+    year: String(2018 + (i % 8)),
+    venue: "Applied Soft Computing",
+    tags: ["FJSP", "DRL"],
+    abstractText: "This paper studies flexible job shop scheduling under dynamic arrivals. ".repeat(6),
+  }));
+  const radar = copilot.buildLibraryRadarContext(many, { collectionName: "FJSP", maxItems: 120 });
+  assert.equal(radar.papers.length, 120);
+  assert.ok(radar.title.length <= 300);
+  assert.ok(radar.metadata.length <= 2000);
+  assert.ok(radar.contextText.length <= 31500);
+  assert.ok(radar.contextText.includes("[文献1]"));
+  assert.ok(radar.contextText.includes("[文献120]"));
+
+  // 3. Extract cited paper indices deduplicated in order
+  const cited = copilot.extractCitedPaperIndices("推荐 [文献3]、[文献12 P4] 与 [文献3] 还有 [文献999] 和 [文献7]。", 120);
+  assert.deepEqual(cited, [3, 12, 7]);
+
+  // 4. Studio rect clamping protects off-screen coordinates
+  const rect = copilot.parseStudioRect(JSON.stringify({ left: 5000, top: -200, width: 300, height: 200 }), { viewportW: 1280, viewportH: 800 });
+  assert.ok(rect.width >= 500 && rect.height >= 400);
+  assert.ok(rect.top >= 8 && rect.left <= 1280 - 200);
+
+  // 5. General chat history persistence & empty omission
+  const emptyStore = copilot.parsePersistedHistoryStore("");
+  assert.equal("generalTurns" in emptyStore, false);
+  const s1 = copilot.upsertPersistedGeneralHistory(emptyStore, [
+    { role: "user", content: "润色这段摘要" },
+    { role: "assistant", content: "Here is the polished abstract." },
+  ]);
+  const reparsed = copilot.parsePersistedHistoryStore(copilot.serializePersistedHistoryStore(s1));
+  assert.equal(reparsed.generalTurns.length, 2);
+  const cleared = copilot.upsertPersistedGeneralHistory(reparsed, []);
+  assert.equal("generalTurns" in cleared, false);
+});
