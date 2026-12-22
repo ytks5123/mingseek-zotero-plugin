@@ -14,7 +14,7 @@
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.5.2-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.6.2-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.6.3-mp-v1";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -162,11 +162,13 @@
       }
       #${MULTI_STUDIO_ROOT_ID}.is-open { display: flex; }
       #${MULTI_STUDIO_ROOT_ID}.is-docked {
-        top: 44px !important;
+        top: 74px !important;
         left: auto !important;
         right: 12px !important;
         bottom: 12px !important;
-        width: min(472px, 44vw) !important;
+        width: 480px;
+        min-width: 360px !important;
+        max-width: calc(100vw - 24px) !important;
         height: auto !important;
         border-radius: 14px;
         box-shadow: 0 14px 40px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.10);
@@ -219,6 +221,19 @@
         -moz-window-dragging: no-drag !important;
       }
       #${MULTI_STUDIO_ROOT_ID}.is-float .ms-mp-rsz { display: block; }
+      #${MULTI_STUDIO_ROOT_ID}.is-docked .ms-mp-rsz-w {
+        display: block;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 8px;
+        cursor: ew-resize;
+        transition: background 0.14s;
+      }
+      #${MULTI_STUDIO_ROOT_ID}.is-docked .ms-mp-rsz-w:hover,
+      #${MULTI_STUDIO_ROOT_ID}.is-docked.is-resizing-dock .ms-mp-rsz-w {
+        background: rgba(37, 99, 235, 0.28);
+      }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-n { top: 0; left: 14px; right: 14px; height: 7px; cursor: ns-resize; }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-s { bottom: 0; left: 14px; right: 14px; height: 7px; cursor: ns-resize; }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-w { left: 0; top: 14px; bottom: 14px; width: 7px; cursor: ew-resize; }
@@ -725,7 +740,7 @@
         margin-top: 14px;
       }
       #${MULTI_STUDIO_ROOT_ID}.is-docked .ms-mp-preset-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       }
       /* Use div[role=button] so Zotero XUL global button height rules can NEVER squish multi-line cards */
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-preset-card {
@@ -8872,6 +8887,7 @@
           viewMode: prevViewMode,
           visible: true,
           floatRect: savedRect,
+          dockWidth: Math.max(360, Number(getPref("studioDockWidth", 480)) || 480),
           tabID: prevTabID,
           tabContainer: prevTabContainer,
           prevTabID: "zotero-pane",
@@ -8956,6 +8972,18 @@
       const getZTabs = () => (hostWin && hostWin.Zotero_Tabs) || (typeof Zotero_Tabs !== "undefined" ? Zotero_Tabs : null);
 
       const applyFloatRect = () => {
+        const curVw = Number(hostWin.innerWidth) || (doc.documentElement && doc.documentElement.clientWidth) || 1280;
+        const curVh = Number(hostWin.innerHeight) || (doc.documentElement && doc.documentElement.clientHeight) || 800;
+        if (state.viewMode === "dock") {
+          const maxDock = Math.max(360, curVw - 24);
+          const dw = Math.max(360, Math.min(maxDock, Math.round(Number(state.dockWidth) || 480)));
+          state.dockWidth = dw;
+          root.style.left = "";
+          root.style.top = "";
+          root.style.height = "";
+          root.style.width = `${dw}px`;
+          return;
+        }
         if (state.viewMode !== "float") {
           root.style.left = "";
           root.style.top = "";
@@ -8963,8 +8991,6 @@
           root.style.height = "";
           return;
         }
-        const curVw = Number(hostWin.innerWidth) || (doc.documentElement && doc.documentElement.clientWidth) || 1280;
-        const curVh = Number(hostWin.innerHeight) || (doc.documentElement && doc.documentElement.clientHeight) || 800;
         const r = copilotMod && typeof copilotMod.parseStudioRect === "function"
           ? copilotMod.parseStudioRect(state.floatRect, { viewportW: curVw, viewportH: curVh })
           : state.floatRect;
@@ -9097,7 +9123,7 @@
           if (state.viewMode === "float" || state.viewMode === "dock") ev.stopPropagation();
         });
         hostWin.addEventListener("resize", () => {
-          if (state.visible && state.viewMode === "float") {
+          if (state.visible && (state.viewMode === "float" || state.viewMode === "dock")) {
             applyFloatRect();
           }
         });
@@ -10529,14 +10555,40 @@
         for (const dir of ["n", "s", "w", "e", "nw", "ne", "sw", "se"]) {
           const handle = createHtmlEl(doc, "div", `ms-mp-rsz ms-mp-rsz-${dir}`);
           handle.dataset.rszDir = dir;
-          if (dir === "se") {
+          if (dir === "w") {
+            handle.title = "向左或向右拖动调整宽度";
+          } else if (dir === "se") {
             handle.title = "拖动任意边缘或四角调整浮空窗大小";
             handle.appendChild(createSvgIcon(doc, [
               { d: "M16 20L20 16M11 20L20 11M6 20L20 6" },
             ], 12, { strokeWidth: 2 }));
           }
           handle.addEventListener("mousedown", (ev) => {
-            if (state.viewMode !== "float" || ev.button !== 0) return;
+            if (ev.button !== 0) return;
+            if (state.viewMode === "dock" && dir === "w") {
+              ev.preventDefault();
+              ev.stopPropagation();
+              const startX = ev.clientX;
+              const origW = Math.round(Number(state.dockWidth) || root.getBoundingClientRect().width || 480);
+              root.classList.add("is-resizing-dock");
+              const onMove = (mv) => {
+                const curVw = Number(hostWin.innerWidth) || 1280;
+                const maxW = Math.max(360, curVw - 24);
+                const nw = Math.max(360, Math.min(maxW, origW - (mv.clientX - startX)));
+                state.dockWidth = Math.round(nw);
+                root.style.width = `${state.dockWidth}px`;
+              };
+              const onUp = () => {
+                root.classList.remove("is-resizing-dock");
+                doc.removeEventListener("mousemove", onMove, true);
+                doc.removeEventListener("mouseup", onUp, true);
+                try { setPref("studioDockWidth", state.dockWidth); } catch {}
+              };
+              doc.addEventListener("mousemove", onMove, true);
+              doc.addEventListener("mouseup", onUp, true);
+              return;
+            }
+            if (state.viewMode !== "float") return;
             ev.preventDefault();
             ev.stopPropagation();
             const startX = ev.clientX;
