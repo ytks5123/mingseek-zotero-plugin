@@ -1085,3 +1085,18 @@ test("v0.6.0 context capsules (annotations/notes/clipboard), Library Radar 120-p
   const cleared = copilot.upsertPersistedGeneralHistory(reparsed, []);
   assert.equal("generalTurns" in cleared, false);
 });
+
+test("v0.6.4 backtick-wrapped, full-width, and grouped paper/page citations tokenize as clickable badges", () => {
+  const toks1 = copilot.tokenizeInlineMarkdown("选出 `[文献3]`、`[文献4 P2]`、与 `[第5页]` 以及代码 `foo()`");
+  assert.ok(toks1.some((t) => t.type === "paper_cite" && t.paperIndex === 3 && t.page === 0));
+  assert.ok(toks1.some((t) => t.type === "paper_cite" && t.paperIndex === 4 && t.page === 2));
+  assert.ok(toks1.some((t) => t.type === "cite" && t.page === 5));
+  assert.ok(toks1.some((t) => t.type === "code" && t.text === "foo()"));
+
+  const toks2 = copilot.tokenizeInlineMarkdown("参考 【文献2】 和 [文献1、文献5]");
+  const paperIds = toks2.filter((t) => t.type === "paper_cite").map((t) => t.paperIndex);
+  assert.deepEqual(paperIds, [2, 1, 5]);
+
+  const cited = copilot.extractCitedPaperIndices("含 `[文献3]`、【文献2】、[文献1、文献5]", 10);
+  assert.deepEqual(cited, [3, 2, 1, 5]);
+});

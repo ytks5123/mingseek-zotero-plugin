@@ -1020,8 +1020,22 @@
     return -1;
   }
 
+  function normalizePaperCiteVariants(rawText) {
+    let s = String(rawText == null ? "" : rawText);
+    // Normalize full-width brackets around paper citations like 【文献3】 or ［文献3 P4］
+    s = s.replace(/[【［]\s*((?:文献|Paper)\s*\d+(?:\s*[,，·]?\s*(?:P\.?\s*\d+|第\s*\d+\s*页))?)\s*[】］]/gi, "[$1]");
+    // Split grouped paper citations like [文献1、文献3] or [文献1, 文献2] into individual clickable badges
+    s = s.replace(/\[(\s*(?:文献|Paper)\s*\d+(?:\s*[,，·]?\s*(?:P\.?\s*\d+|第\s*\d+\s*页))?(?:\s*[,，、;；]\s*(?:文献|Paper)\s*\d+(?:\s*[,，·]?\s*(?:P\.?\s*\d+|第\s*\d+\s*页))?)+)\s*\]/gi, (_m, inner) => {
+      return inner
+        .split(/\s*[,，、;；]\s*/)
+        .map((part) => `[${part.trim()}]`)
+        .join("、");
+    });
+    return s;
+  }
+
   function tokenizeInlineMarkdown(text) {
-    const src = formatCitationsPlain(text);
+    const src = normalizePaperCiteVariants(formatCitationsPlain(text));
     const tokens = [];
     let pos = 0;
     let textBuf = "";
@@ -1045,12 +1059,35 @@
         continue;
       }
 
-      // 2. Inline code `...` (highest priority so math/stars inside code remain literal)
+      // 2. Inline code `...` — unwrap citations accidentally wrapped in backticks by LLM (e.g. `[文献3]`, `[第4页]`)
       if (ch === "`") {
         const end = src.indexOf("`", pos + 1);
         if (end > pos + 1 && !src.slice(pos + 1, end).includes("\n")) {
+          const codeInner = src.slice(pos + 1, end);
+          const trimmedCode = codeInner.trim();
+          const pmCode = trimmedCode.match(paperCiteRe);
+          if (pmCode && pmCode[1].length === trimmedCode.length) {
+            const pIdx = parseInt(pmCode[2], 10);
+            const pPage = parseInt(pmCode[3] || pmCode[4] || "0", 10) || 0;
+            if (Number.isFinite(pIdx) && pIdx > 0) {
+              flushText();
+              tokens.push({ type: "paper_cite", text: pmCode[1], paperIndex: pIdx, page: pPage });
+              pos = end + 1;
+              continue;
+            }
+          }
+          const cmCode = trimmedCode.match(citeRe);
+          if (cmCode && cmCode[1].length === trimmedCode.length) {
+            const cPage = parseCitationPage(cmCode[1]);
+            if (cPage) {
+              flushText();
+              tokens.push({ type: "cite", text: cmCode[1], page: cPage });
+              pos = end + 1;
+              continue;
+            }
+          }
           flushText();
-          tokens.push({ type: "code", text: src.slice(pos + 1, end) });
+          tokens.push({ type: "code", text: codeInner });
           pos = end + 1;
           continue;
         }
@@ -2869,22 +2906,22 @@ ${parts.join("\n")}
     {
       id: "compare_table",
       label: "生成对比综述表",
-      prompt: "请基于纳入的全部文献，生成一份结构化的 Markdown 横向对比表，列包含：`文献`、`研究问题`、`核心方法/模型`、`数据集与关键指标`、`主要结论`、`局限性`。表格下方再分 3 点总结这些文献的共同脉络与核心差异。所有结论必须标注 `[文献编号]` 或 `[文献编号 P页码]`（例如 `[文献1 P4]`），数学符号使用 `$...$`。",
+      prompt: "请基于纳入的全部文献，生成一份结构化的 Markdown 横向对比表，列包含：`文献`、`研究问题`、`核心方法/模型`、`数据集与关键指标`、`主要结论`、`局限性`。表格下方再分 3 点总结这些文献的共同脉络与核心差异。所有结论请直接用 [文献1] 或 [文献1 P4] 格式标注（不要用反引号包裹），数学符号使用 `$...$`。",
     },
     {
       id: "related_work",
       label: "撰写 Related Work",
-      prompt: "请以顶刊论文「相关工作（Related Work）」的学术风格，按技术路线或研究主题对这批文献进行分组综述，梳理演进脉络、逐一对比代表工作优缺点，并在末尾用单独一小节提炼当前尚未解决的研究空白（Research Gap）。行文中严格用 `[文献编号]` 准确引用每篇文献。",
+      prompt: "请以顶刊论文「相关工作（Related Work）」的学术风格，按技术路线或研究主题对这批文献进行分组综述，梳理演进脉络、逐一对比代表工作优缺点，并在末尾用单独一小节提炼当前尚未解决的研究空白（Research Gap）。行文中直接用 [文献1]、[文献2] 格式准确引用每篇文献（不要用反引号包裹）。",
     },
     {
       id: "methods_math",
       label: "方法与公式对比",
-      prompt: "请深度横向拆解各篇文献的核心方法架构、关键假设、数学建模/目标函数（使用 `$...$` 行内公式）、计算复杂度与适用场景，最后给出一张简明的方法选型对比表。每条依据请标注 `[文献编号]` 或 `[文献编号 P页码]`。",
+      prompt: "请深度横向拆解各篇文献的核心方法架构、关键假设、数学建模/目标函数（使用 `$...$` 行内公式）、计算复杂度与适用场景，最后给出一张简明的方法选型对比表。每条依据请直接用 [文献1] 或 [文献1 P4] 格式标注（不要用反引号包裹）。",
     },
     {
       id: "gaps_conflicts",
       label: "共识、分歧与空白",
-      prompt: "请对比这批文献的实验设置与结论：1）哪些发现达成了跨文献共识；2）哪些方法假设或实验结果存在冲突/张力及可能原因；3）基于这些局限，提炼 2-3 个具体可落地的新研究切入点。所有论据请附 `[文献编号]` 溯源。",
+      prompt: "请对比这批文献的实验设置与结论：1）哪些发现达成了跨文献共识；2）哪些方法假设或实验结果存在冲突/张力及可能原因；3）基于这些局限，提炼 2-3 个具体可落地的新研究切入点。所有论据请直接附 [文献1]、[文献2] 溯源（不要用反引号包裹）。",
     },
   ];
 
@@ -3016,7 +3053,7 @@ ${parts.join("\n")}
     const safeBudget = Math.max(4000, Math.min(31500, Number(maxChars) || MULTI_PAPER_CONTEXT_BUDGET));
     const headerNote = [
       `【多文献综合分析模式：共纳入 ${papers.length} 篇学术文献】`,
-      "作答要求：请以横向对比与学术综合视角回答用户问题，明确区分各篇文献的观点与实验数据；每条论据必须用 `[文献编号]` 或 `[文献编号 P页码]`（如 `[文献1]`、`[文献2 P5]`）精确溯源，严禁混淆文献编号或编造数据。",
+      "作答要求：请以横向对比与学术综合视角回答用户问题，明确区分各篇文献的观点与实验数据；每条论据请直接用 [文献1] 或 [文献2 P5] 格式精确溯源（不要用反引号包裹），严禁混淆文献编号或编造数据。",
       "",
     ].join("\n");
 
@@ -3215,25 +3252,25 @@ ${parts.join("\n")}
       id: "radar_screen",
       label: "按主题聚类快筛",
       desc: "纵览整个分类/文库，按研究方法分组梳理最新趋势",
-      prompt: "请基于本分类/文库全部文献的题录与摘要，按核心研究主题与技术方法进行聚类分组，列出每组的代表文献（必须用 `[文献编号]` 标注），并总结近 3 年的新趋势。",
+      prompt: "请基于本分类/文库全部文献的题录与摘要，按核心研究主题与技术方法进行聚类分组，列出每组的代表文献（请直接用 [文献1]、[文献2] 格式标注（不要用反引号包裹）），并总结近 3 年的新趋势。",
     },
     {
       id: "radar_recommend",
       label: "推荐必读 Top 5",
       desc: "综合奠基性与前沿性，挑选最值得优先精读的论文",
-      prompt: "请从这批文献中筛选出最值得优先精读的 5 篇核心论文（兼顾奠基经典与近期前沿突破），逐篇说明核心贡献与推荐理由，每篇必须标注 `[文献编号]`。",
+      prompt: "请从这批文献中筛选出最值得优先精读的 5 篇核心论文（兼顾奠基经典与近期前沿突破），逐篇说明核心贡献与推荐理由，每篇请直接用 [文献1]、[文献2] 格式标注（不要用反引号包裹）。",
     },
     {
       id: "radar_timeline",
       label: "梳理演进时间线",
       desc: "按年份串联技术路线如何从经典走向最新突破",
-      prompt: "请按时间演进脉络梳理这批文献的发展路线（早期基础 -> 改进变体 -> 近年前沿），清晰说明每个阶段解决了什么痛点，并标注对应 `[文献编号]`。",
+      prompt: "请按时间演进脉络梳理这批文献的发展路线（早期基础 -> 改进变体 -> 近年前沿），清晰说明每个阶段解决了什么痛点，并直接用 [文献1]、[文献2] 格式标注（不要用反引号包裹）。",
     },
     {
       id: "radar_gap",
       label: "发现选题切入点",
       desc: "识别高价值研究空白与尚未充分探索的交叉方向",
-      prompt: "请纵览这批文献的研究覆盖面，提炼出 3 个尚未被充分探索、具备发文价值的潜在选题切入点，并注明每个方向对应的相关背景文献 `[文献编号]`。",
+      prompt: "请纵览这批文献的研究覆盖面，提炼出 3 个尚未被充分探索、具备发文价值的潜在选题切入点，并注明每个方向对应的相关背景文献（直接写 [文献1]、[文献2]，不要加反引号）。",
     },
   ];
 
@@ -3377,7 +3414,7 @@ ${parts.join("\n")}
 
     const headerNote = [
       `【Zotero 分类/文库题录快筛雷达：${scopeTitle}（共纳入 ${papers.length} 篇文献题录与摘要）】`,
-      "作答要求：请以全局文献调研视角回答用户的筛选、聚类、演进或推荐问题；提及任意具体论文时，必须用 `[文献编号]`（如 `[文献1]`、`[文献12]`）精确标注，严禁编造不在列表中的文献编号。",
+      "作答要求：请以全局文献调研视角回答用户的筛选、聚类、演进或推荐问题；提及任意具体论文时，请直接用 [文献1]、[文献12] 格式精确标注（不要用反引号包裹），严禁编造不在列表中的文献编号。",
       "",
     ].join("\n");
 
@@ -3427,7 +3464,7 @@ ${parts.join("\n")}
   }
 
   function extractCitedPaperIndices(markdown, maxIndex = 999) {
-    const src = String(markdown || "");
+    const src = normalizePaperCiteVariants(String(markdown || ""));
     const limit = Math.max(1, Number(maxIndex) || 999);
     const seen = new Set();
     const out = [];

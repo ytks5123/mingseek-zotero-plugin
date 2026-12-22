@@ -3805,7 +3805,7 @@
         parent.appendChild(createRenderedMathElement(doc, tok.latex, copilotMod, { displayMode: Boolean(tok.display) }));
       } else if (tok.type === "strong") {
         const strongEl = createHtmlEl(doc, "strong");
-        if (depth < 2 && /[$\[`]/.test(tok.text)) {
+        if (depth < 2 && /[$\[`【［]/.test(tok.text)) {
           appendInlineMarkdownNodes(doc, strongEl, tok.text, copilotMod, onCiteClick, depth + 1, onPaperCiteClick);
         } else {
           strongEl.textContent = tok.text;
@@ -3813,7 +3813,7 @@
         parent.appendChild(strongEl);
       } else if (tok.type === "em") {
         const emEl = createHtmlEl(doc, "em");
-        if (depth < 2 && /[$\[`]/.test(tok.text)) {
+        if (depth < 2 && /[$\[`【［]/.test(tok.text)) {
           appendInlineMarkdownNodes(doc, emEl, tok.text, copilotMod, onCiteClick, depth + 1, onPaperCiteClick);
         } else {
           emEl.textContent = tok.text;
