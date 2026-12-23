@@ -14,7 +14,7 @@
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.8.0-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.8.0-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.8.4-mp-v1";
   const BATCH_PANEL_ID = "mingseek-batch-panel";
   const BATCH_STYLE_ID = "mingseek-batch-style";
   const BATCH_CSS_VERSION = "0.8.0-batch-v1";
@@ -560,14 +560,22 @@
         cursor: grabbing;
       }
       /* Full 8-direction desktop window resize handles (all 4 edges + all 4 corners) */
+      /* z-index 50/55 sits strictly above .ms-mp-header (40) & .ms-mp-dock (35), below dropdown menus (65) */
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz {
         display: none;
         position: absolute;
-        z-index: 30;
+        z-index: 50;
         user-select: none;
         -moz-window-dragging: no-drag !important;
+        transition: background 0.14s;
       }
       #${MULTI_STUDIO_ROOT_ID}.is-float .ms-mp-rsz { display: block; }
+      #${MULTI_STUDIO_ROOT_ID}.is-float .ms-mp-rsz-n:hover,
+      #${MULTI_STUDIO_ROOT_ID}.is-float .ms-mp-rsz-s:hover,
+      #${MULTI_STUDIO_ROOT_ID}.is-float .ms-mp-rsz-w:hover,
+      #${MULTI_STUDIO_ROOT_ID}.is-float .ms-mp-rsz-e:hover {
+        background: rgba(37, 99, 235, 0.18);
+      }
       #${MULTI_STUDIO_ROOT_ID}.is-docked .ms-mp-rsz-w {
         display: block;
         top: 0;
@@ -581,16 +589,16 @@
       #${MULTI_STUDIO_ROOT_ID}.is-docked.is-resizing-dock .ms-mp-rsz-w {
         background: rgba(37, 99, 235, 0.28);
       }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-n { top: 0; left: 14px; right: 14px; height: 7px; cursor: ns-resize; }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-s { bottom: 0; left: 14px; right: 14px; height: 7px; cursor: ns-resize; }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-w { left: 0; top: 14px; bottom: 14px; width: 7px; cursor: ew-resize; }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-e { right: 0; top: 14px; bottom: 14px; width: 7px; cursor: ew-resize; }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-nw { top: 0; left: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 32; }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-ne { top: 0; right: 0; width: 16px; height: 16px; cursor: nesw-resize; z-index: 32; }
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-sw { bottom: 0; left: 0; width: 16px; height: 16px; cursor: nesw-resize; z-index: 32; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-n { top: 0; left: 16px; right: 16px; height: 8px; cursor: ns-resize; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-s { bottom: 0; left: 16px; right: 16px; height: 8px; cursor: ns-resize; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-w { left: 0; top: 16px; bottom: 16px; width: 8px; cursor: ew-resize; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-e { right: 0; top: 16px; bottom: 16px; width: 8px; cursor: ew-resize; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-nw { top: 0; left: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 55; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-ne { top: 0; right: 0; width: 16px; height: 16px; cursor: nesw-resize; z-index: 55; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-sw { bottom: 0; left: 0; width: 16px; height: 16px; cursor: nesw-resize; z-index: 55; }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-rsz-se {
-        bottom: 0; right: 0; width: 20px; height: 20px; cursor: nwse-resize; z-index: 32;
-        color: rgba(100, 116, 139, 0.72);
+        bottom: 0; right: 0; width: 22px; height: 22px; cursor: nwse-resize; z-index: 55;
+        color: rgba(100, 116, 139, 0.78);
         align-items: center; justify-content: center; border-radius: 4px 0 12px 0;
       }
       #${MULTI_STUDIO_ROOT_ID}.is-float .ms-mp-rsz-se { display: inline-flex; }
@@ -6107,6 +6115,17 @@
       ensureCopilotStyles(doc);
       this._syncSidenavIconsInWindow(win);
       this._mountMainToolbarLogoButton(win);
+      try {
+        const setTo = getWinGlobal("setTimeout", win);
+        if (setTo) {
+          setTo.call(win, () => {
+            try { this._mountMainToolbarLogoButton(win); this._syncSidenavIconsInWindow(win); } catch {}
+          }, 350);
+          setTo.call(win, () => {
+            try { this._mountMainToolbarLogoButton(win); this._syncSidenavIconsInWindow(win); } catch {}
+          }, 1200);
+        }
+      } catch {}
       this._initNoteEditorMonitor(win);
       this._injectedWindows.add(win);
       if (doc.getElementById("mingseek-itemmenu")) return;
@@ -6227,6 +6246,12 @@
 
     detachFromWindow(win) {
       if (!win || !win.document) return;
+      try {
+        const tbBtns = win.document.querySelectorAll(".mingseek-toolbar-ai-btn, #mingseek-toolbar-ai-btn");
+        for (const b of tbBtns) {
+          if (b && b.parentNode) b.parentNode.removeChild(b);
+        }
+      } catch {}
       for (const id of ["mingseek-toolbar-ai-btn", "mingseek-itemmenu", "mingseek-collection-multi-item", "mingseek-collection-batch-item", BATCH_PANEL_ID, BATCH_STYLE_ID, MULTI_STUDIO_BACKDROP_ID, MULTI_STUDIO_ROOT_ID, MULTI_STUDIO_STYLE_ID, COPILOT_STYLE_ID, TOAST_STACK_ID, TOAST_STYLE_ID, IMG_HOVER_POP_ID, IMG_LIGHTBOX_ID]) {
         const el = win.document.getElementById(id);
         if (el && el.parentNode) el.parentNode.removeChild(el);
@@ -8562,9 +8587,9 @@
         }
       }
 
-      // 2. Main library item-pane path (or fallback)
+      // 2. Main library item-pane path (Zotero 11 multi-library-tab aware!)
       if (!activeDetails) {
-        const itemPane = doc.getElementById("zotero-item-pane") || doc.querySelector("item-pane");
+        const itemPane = this._getActiveItemPaneInWindow(hostWin);
         if (itemPane) {
           try {
             if (itemPane.collapsed) {
@@ -8621,13 +8646,50 @@
       }
     }
 
+    _getActiveItemPaneInWindow(hostWin) {
+      const win = getHostWindow(hostWin);
+      const doc = win && win.document;
+      if (!doc) return null;
+      // Zotero 11 multi-library-tab: prefer the currently active libraryView's own itemPane!
+      try {
+        const lvPane = win.ZoteroPane && win.ZoteroPane.libraryView && win.ZoteroPane.libraryView.itemPane;
+        if (lvPane && lvPane.isConnected) return lvPane;
+      } catch {}
+      try {
+        const zpPane = win.ZoteroPane && win.ZoteroPane.itemPane;
+        if (zpPane && zpPane.isConnected) return zpPane;
+      } catch {}
+      return doc.getElementById("zotero-item-pane") || doc.querySelector("item-pane") || null;
+    }
+
     _isReaderTabSelected(hostWin) {
       const win = getHostWindow(hostWin);
       const ZTabs = (win && win.Zotero_Tabs) || (typeof Zotero_Tabs !== "undefined" ? Zotero_Tabs : null);
       if (!ZTabs) return false;
       const sid = ZTabs.selectedID || "";
-      if (!sid || sid === "zotero-pane") return false;
-      if (sid === "mingseek-ai-workspace-tab") return false;
+      if (!sid || sid === "zotero-pane" || sid === "mingseek-ai-workspace-tab") return false;
+      // Zotero 11 official multi-library-tab check: never misclassify a 2nd library tab as a PDF reader tab!
+      if (typeof ZTabs.isLibraryTab === "function") {
+        try {
+          if (ZTabs.isLibraryTab(sid)) return false;
+        } catch {}
+      }
+      if (Zotero.Reader && typeof Zotero.Reader.getByTabID === "function") {
+        try {
+          if (Zotero.Reader.getByTabID(sid)) return true;
+        } catch {}
+      }
+      if (typeof ZTabs._getTab === "function") {
+        try {
+          const info = ZTabs._getTab(sid);
+          const tabType = info && info.tab && String(info.tab.type || "");
+          if (tabType) {
+            if (tabType.startsWith("library")) return false;
+            if (tabType.startsWith("reader")) return true;
+            return false;
+          }
+        } catch {}
+      }
       return true;
     }
 
@@ -8642,7 +8704,7 @@
         const cp = doc.getElementById("zotero-context-pane") || doc.querySelector("context-pane");
         return cp ? Boolean(cp.collapsed) : true;
       }
-      const ip = doc.getElementById("zotero-item-pane") || doc.querySelector("item-pane");
+      const ip = this._getActiveItemPaneInWindow(win);
       return ip ? Boolean(ip.collapsed) : true;
     }
 
@@ -8663,7 +8725,7 @@
           }
           return false;
         }
-        const ip = doc.getElementById("zotero-item-pane") || doc.querySelector("item-pane");
+        const ip = this._getActiveItemPaneInWindow(win);
         if (ip && !ip.collapsed) {
           if (win.ZoteroPane && typeof win.ZoteroPane.toggleItemPane === "function") {
             win.ZoteroPane.toggleItemPane();
@@ -8682,9 +8744,18 @@
       const wantContext = preferContextPane !== null ? Boolean(preferContextPane) : this._isReaderTabSelected(win);
       const list = [...this._sidebarHosts].filter((h) => !win || !h.doc || h.doc === win.document);
       if (!list.length) return null;
-      // Prefer host matching active tab context-pane vs library item-pane (most recently rendered first)
+      // Prefer host matching active tab context-pane vs active library-view item-pane (Zotero 11 multi-library-tab!)
       const matching = list.filter((h) => Boolean(h.inContextPane) === wantContext);
-      if (matching.length) return matching[matching.length - 1];
+      if (matching.length) {
+        if (!wantContext && win) {
+          const activeIp = this._getActiveItemPaneInWindow(win);
+          if (activeIp) {
+            const insideActive = matching.filter((h) => h.body && activeIp.contains(h.body));
+            if (insideActive.length) return insideActive[insideActive.length - 1];
+          }
+        }
+        return matching[matching.length - 1];
+      }
       return list[list.length - 1];
     }
 
@@ -8729,11 +8800,15 @@
         this._tabNotifierID = Zotero.Notifier.registerObserver(
           {
             notify(event, type) {
-              if (type !== "tab" || event !== "select") return;
+              if (type !== "tab" || (event !== "select" && event !== "add")) return;
               const win = getHostWindow();
               const setTo = getWinGlobal("setTimeout", win);
-              const syncReaderTab = () => {
+              const syncActiveWindowUi = () => {
                 try {
+                  if (win) {
+                    self._mountMainToolbarLogoButton(win);
+                    self._syncSidenavIconsInWindow(win);
+                  }
                   const activeTabID = win && win.Zotero_Tabs && win.Zotero_Tabs.selectedID;
                   const reader = activeTabID && Zotero.Reader && typeof Zotero.Reader.getByTabID === "function"
                     ? Zotero.Reader.getByTabID(activeTabID)
@@ -8743,16 +8818,18 @@
                 } catch {}
               };
               if (setTo) {
-                try { setTo.call(win, syncReaderTab, 80); } catch {}
+                try { setTo.call(win, syncActiveWindowUi, 90); } catch {}
               } else {
-                syncReaderTab();
+                syncActiveWindowUi();
               }
-              const st = self._multiPaperState;
-              if (st && st.visible && st.viewMode === "dock" && typeof st.syncSidebarHostForActiveTab === "function") {
-                if (setTo) {
-                  try { setTo.call(win, () => void st.syncSidebarHostForActiveTab(), 60); } catch {}
-                } else {
-                  void st.syncSidebarHostForActiveTab();
+              if (event === "select") {
+                const st = self._multiPaperState;
+                if (st && st.visible && st.viewMode === "dock" && typeof st.syncSidebarHostForActiveTab === "function") {
+                  if (setTo) {
+                    try { setTo.call(win, () => void st.syncSidebarHostForActiveTab(), 60); } catch {}
+                  } else {
+                    void st.syncSidebarHostForActiveTab();
+                  }
                 }
               }
             },
@@ -8902,7 +8979,18 @@
       try {
         hasFocus = Boolean(iframeDoc.hasFocus && iframeDoc.hasFocus());
       } catch {}
-      return { instance: inst, iframeWin, iframeDoc, pmEl, noteItem, hasFocus };
+      let isVisible = false;
+      try {
+        const fe = iframeWin && iframeWin.frameElement;
+        if (fe && fe.isConnected && typeof fe.getBoundingClientRect === "function") {
+          const fr = fe.getBoundingClientRect();
+          isVisible = Boolean(fr && fr.width > 40 && fr.height > 40);
+        } else if (pmEl && typeof pmEl.getBoundingClientRect === "function") {
+          const pr = pmEl.getBoundingClientRect();
+          isVisible = Boolean(pr && pr.width > 40 && pr.height > 40);
+        }
+      } catch {}
+      return { instance: inst, iframeWin, iframeDoc, pmEl, noteItem, hasFocus, isVisible };
     }
 
     _findAllNoteEditors(preferredWin = null) {
@@ -8942,6 +9030,11 @@
             } else if (node.tagName && String(node.tagName).toLowerCase() === "iframe") {
               pushRef(this._inspectNoteEditorCandidate({ _iframeWindow: node.contentWindow, _item: node._item || null }, w));
             } else if (node.classList && node.classList.contains("ProseMirror")) {
+              let inlineVis = false;
+              try {
+                const pr = node.getBoundingClientRect();
+                inlineVis = Boolean(pr && pr.width > 40 && pr.height > 40);
+              } catch {}
               pushRef({
                 instance: null,
                 iframeWin: w,
@@ -8949,6 +9042,7 @@
                 pmEl: node,
                 noteItem: node._zoteroNoteItem || null,
                 hasFocus: Boolean(d.activeElement && (d.activeElement === node || node.contains(d.activeElement))),
+                isVisible: inlineVis,
               });
             }
           }
@@ -8958,8 +9052,9 @@
       return out;
     }
 
-    _findActiveNoteEditor(preferredWin = null) {
-      const all = this._findAllNoteEditors(preferredWin);
+    _findActiveNoteEditor(preferredWin = null, { visibleOnly = true } = {}) {
+      const rawAll = this._findAllNoteEditors(preferredWin);
+      const all = visibleOnly ? rawAll.filter((r) => r && r.isVisible) : rawAll;
       if (!all.length) return null;
       const focused = all.find((r) => r.hasFocus);
       if (focused) return focused;
@@ -11603,36 +11698,65 @@
     _mountMainToolbarLogoButton(win) {
       if (!win || !win.document) return;
       const doc = win.document;
-      const tb = doc.getElementById("zotero-items-toolbar");
-      if (!tb || doc.getElementById("mingseek-toolbar-ai-btn")) return;
-      const isXul = typeof doc.createXULElement === "function";
-      const btn = isXul ? doc.createXULElement("toolbarbutton") : createHtmlEl(doc, "button");
-      btn.id = "mingseek-toolbar-ai-btn";
-      btn.setAttribute("class", "zotero-tb-button");
-      const tip = "明识 AI 工作台（点击呼出 / 隐藏 · 单篇 / 多文献 / 分类快筛 / 通用对话）";
-      btn.setAttribute("tooltiptext", tip);
-      btn.setAttribute("title", tip);
-      btn.setAttribute("aria-label", "明识 AI 工作台");
-      if (!isXul) btn.type = "button";
-      btn.appendChild(createMingSeekLogoSvg(doc, 18, "ms-tb-logo-svg"));
-      const onTrigger = () => {
-        void this.toggleUnifiedWorkspace(win);
+      const toolbars = [];
+      const seen = new Set();
+      const pushTb = (el) => {
+        if (el && el.isConnected && !seen.has(el)) {
+          seen.add(el);
+          toolbars.push(el);
+        }
       };
-      btn.addEventListener(isXul ? "command" : "click", onTrigger);
-      const anchor = doc.getElementById("zotero-tb-attachment-add") || doc.getElementById("zotero-tb-note-add");
-      if (anchor && anchor.parentNode === tb) {
-        tb.insertBefore(btn, anchor.nextSibling);
-      } else {
-        tb.appendChild(btn);
+      try {
+        const list = doc.querySelectorAll("#zotero-items-toolbar, .zotero-items-toolbar");
+        for (const el of list) pushTb(el);
+      } catch {}
+      try {
+        const lvTb = win.ZoteroPane && win.ZoteroPane.libraryView && typeof win.ZoteroPane.libraryView.getElement === "function"
+          ? win.ZoteroPane.libraryView.getElement("zotero-items-toolbar")
+          : null;
+        pushTb(lvTb);
+      } catch {}
+      if (!toolbars.length) return;
+
+      const isXul = typeof doc.createXULElement === "function";
+      const tip = "明识 AI 工作台（点击呼出 / 隐藏 · 单篇 / 多文献 / 分类快筛 / 通用对话）";
+      const isActiveNow = Boolean(this._multiPaperState && this._multiPaperState.visible && (!this._multiPaperState.hostWin || this._multiPaperState.hostWin === win));
+      for (const tb of toolbars) {
+        if (tb.querySelector(".mingseek-toolbar-ai-btn, #mingseek-toolbar-ai-btn")) continue;
+        const btn = isXul ? doc.createXULElement("toolbarbutton") : createHtmlEl(doc, "button");
+        if (!doc.getElementById("mingseek-toolbar-ai-btn")) {
+          btn.id = "mingseek-toolbar-ai-btn";
+        }
+        btn.setAttribute("class", isActiveNow ? "zotero-tb-button mingseek-toolbar-ai-btn is-active" : "zotero-tb-button mingseek-toolbar-ai-btn");
+        btn.setAttribute("tooltiptext", tip);
+        btn.setAttribute("title", tip);
+        btn.setAttribute("aria-label", "明识 AI 工作台");
+        if (!isXul) btn.type = "button";
+        btn.appendChild(createMingSeekLogoSvg(doc, 18, "ms-tb-logo-svg"));
+        const onTrigger = () => {
+          void this.toggleUnifiedWorkspace(win);
+        };
+        btn.addEventListener(isXul ? "command" : "click", onTrigger);
+        const anchor = tb.querySelector("#zotero-tb-attachment-add, .zotero-tb-attachment-add, #zotero-tb-note-add, .zotero-tb-note-add");
+        if (anchor && anchor.parentNode === tb) {
+          tb.insertBefore(btn, anchor.nextSibling);
+        } else {
+          tb.appendChild(btn);
+        }
       }
     }
 
     _syncToolbarLogoState(hostWin, isActive) {
       const win = hostWin || getHostWindow();
-      const btn = win && win.document && win.document.getElementById("mingseek-toolbar-ai-btn");
-      if (!btn) return;
-      if (isActive) btn.classList.add("is-active");
-      else btn.classList.remove("is-active");
+      const doc = win && win.document;
+      if (!doc) return;
+      try {
+        const btns = doc.querySelectorAll(".mingseek-toolbar-ai-btn, #mingseek-toolbar-ai-btn");
+        for (const btn of btns) {
+          if (isActive) btn.classList.add("is-active");
+          else btn.classList.remove("is-active");
+        }
+      } catch {}
     }
 
     async _readClipboardText(hostWin = null) {
@@ -11811,6 +11935,15 @@
     async toggleUnifiedWorkspace(win = null) {
       const hostWin = getHostWindow(win);
       const st = this._multiPaperState;
+      // Zotero 11 multi-window: if workspace lives in a different main window, migrate cleanly into the clicked window!
+      if (st && st.hostWin && hostWin && st.hostWin !== hostWin) {
+        await this.openMultiPaperStudioForItems([], hostWin, {
+          contextMode: st.contextMode || "single",
+          preferViewMode: st.viewMode || "dock",
+          appendToExisting: true,
+        });
+        return;
+      }
       const ZTabs = (hostWin && hostWin.Zotero_Tabs) || (typeof Zotero_Tabs !== "undefined" ? Zotero_Tabs : null);
       if (st && st.visible) {
         if (st.viewMode === "tab" && st.tabID && ZTabs) {
@@ -12699,6 +12832,7 @@
 
       if (!this._multiPaperState) {
         this._multiPaperState = {
+          hostWin,
           sessionId: `ms-${Date.now().toString(36)}`,
           title: customTitle || "",
           contextMode: desiredMode,
@@ -12782,6 +12916,31 @@
         };
       } else {
         const st = this._multiPaperState;
+        if (st.hostWin && st.hostWin !== hostWin) {
+          // Cleanly detach workspace DOM from previous Zotero main window before mounting in new window
+          try {
+            const oldWin = st.hostWin;
+            const oldDoc = oldWin && oldWin.document;
+            if (st.tabID && oldWin && oldWin.Zotero_Tabs && typeof oldWin.Zotero_Tabs.close === "function") {
+              const oldTabId = st.tabID;
+              st.tabID = null;
+              st.tabContainer = null;
+              try { oldWin.Zotero_Tabs.close(oldTabId, { skipHistory: true }); } catch {}
+            }
+            if (oldDoc) {
+              const oldRoot = oldDoc.getElementById(MULTI_STUDIO_ROOT_ID);
+              if (oldRoot && oldRoot.parentNode) oldRoot.parentNode.removeChild(oldRoot);
+              const oldBd = oldDoc.getElementById(MULTI_STUDIO_BACKDROP_ID);
+              if (oldBd && oldBd.parentNode) oldBd.parentNode.removeChild(oldBd);
+            }
+            this._syncToolbarLogoState(oldWin, false);
+          } catch {}
+          st.mountedInSidebar = false;
+          st.sidebarHostBody = null;
+          st.tabID = null;
+          st.tabContainer = null;
+        }
+        st.hostWin = hostWin;
         if (!st.modeStreaming) st.modeStreaming = { multi: false, radar: false, general: false };
         if (!st.modeAborts) st.modeAborts = { multi: null, radar: null, general: null };
         if (!st.modeErrors) st.modeErrors = { single: "", multi: "", radar: "", general: "" };
@@ -15615,17 +15774,18 @@
                 insBtn.type = "button";
                 insBtn.dataset.msAct = "note-insert";
                 insBtn.disabled = streamingNow;
-                insBtn.title = `在笔记「${liveNoteCtx.noteTitle}」光标后插入本条 AI 回答（支持 Ctrl+Z 撤销）`;
+                const shortNoteTitle = liveNoteCtx.noteTitle.length > 10 ? `${liveNoteCtx.noteTitle.slice(0, 10)}…` : liveNoteCtx.noteTitle;
+                insBtn.title = `插入到正在编辑的笔记《${liveNoteCtx.noteTitle}》光标处（支持 Ctrl+Z 撤销）`;
                 insBtn.appendChild(createSvgIcon(doc, [
                   { d: "M12 5v14M5 12h14" },
                 ], 13));
-                const insLbl = createHtmlEl(doc, "span", "", "插入光标处");
+                const insLbl = createHtmlEl(doc, "span", "", "插入当前笔记");
                 insBtn.appendChild(insLbl);
                 insBtn.addEventListener("click", async () => {
                   insBtn.disabled = true;
                   try {
                     await this.applyMarkdownToActiveNote({ mode: "insert", markdown: turn.content, hostWin });
-                    insLbl.textContent = "已插入 ✓";
+                    insLbl.textContent = `已插入《${shortNoteTitle}》 ✓`;
                     insBtn.classList.add("is-done");
                   } catch (nErr) {
                     setModeError(activeMode, (nErr && nErr.message) || "插入笔记失败");
@@ -15654,7 +15814,7 @@
                     repBtn.disabled = true;
                     try {
                       await this.applyMarkdownToActiveNote({ mode: "replace", markdown: turn.content, hostWin });
-                      repLbl.textContent = "已替换 ✓";
+                      repLbl.textContent = `已替换《${shortNoteTitle}》 ✓`;
                       repBtn.classList.add("is-done");
                     } catch (nErr) {
                       setModeError(activeMode, (nErr && nErr.message) || "替换选区失败");

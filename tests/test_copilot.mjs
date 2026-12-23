@@ -1532,3 +1532,26 @@ test("v0.8.3 bilingual comparison PDF prioritizes generated-attachment detection
   assert.match(annBody, /let promptTargetLang = effectiveJobId \? "zh" : targetPdfLang;/);
   assert.match(annBody, /targetPdfLang:\s*promptTargetLang/);
 });
+
+
+test("v0.8.4 float resize z-index beats header/dock, Zotero 11 multi-library-tab & multi-window guards exist, and note insert requires visible editor", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  // 1. Float resize handles z-index strictly > header (40) & dock (35) and CSS version bumped
+  assert.match(msSrc, /MULTI_STUDIO_CSS_VERSION = "0\.8\.4-mp-v1"/);
+  assert.match(msSrc, /\.ms-mp-rsz\s*\{[\s\S]*?z-index:\s*50;/);
+  assert.match(msSrc, /\.ms-mp-rsz-se\s*\{[\s\S]*?z-index:\s*55;/);
+
+  // 2. Zotero 11 multi-library-tab & multi-window support
+  assert.match(msSrc, /_getActiveItemPaneInWindow\(/);
+  assert.match(msSrc, /ZTabs\.isLibraryTab\(sid\)/);
+  assert.match(msSrc, /querySelectorAll\("#zotero-items-toolbar, \.zotero-items-toolbar"\)/);
+  assert.match(msSrc, /st\.hostWin && hostWin && st\.hostWin !== hostWin/);
+
+  // 3. Note insert button clarity + visible-editor-only guard
+  assert.match(msSrc, /visibleOnly = true/);
+  assert.match(msSrc, /"插入当前笔记"/);
+  assert.match(msSrc, /已插入《\$\{shortNoteTitle\}》 ✓/);
+});
