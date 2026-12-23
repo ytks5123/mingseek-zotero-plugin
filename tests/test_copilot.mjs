@@ -1100,3 +1100,147 @@ test("v0.6.4 backtick-wrapped, full-width, and grouped paper/page citations toke
   const cited = copilot.extractCitedPaperIndices("含 `[文献3]`、【文献2】、[文献1、文献5]", 10);
   assert.deepEqual(cited, [3, 2, 1, 5]);
 });
+
+
+test("v0.7.3 dual-layer SSE timeouts (connect 30s / idle 90s), chunk timer reset, and user abort separation", async () => {
+  const apiMod = require("../content/api.js");
+  assert.equal(apiMod.DEFAULT_SSE_CONNECT_TIMEOUT_MS, 30000);
+  assert.equal(apiMod.DEFAULT_SSE_IDLE_TIMEOUT_MS, 90000);
+  assert.equal(copilot.DEFAULT_SSE_IDLE_TIMEOUT_MS, 90000);
+
+  // 1. Layer 1: Connect / HTTP response-header timeout aborts request and does NOT fallback to text-chat
+  let connectFetchCalls = 0;
+  let connectSignalAborted = false;
+  const connectClient = new MingSeekApiClient({
+    serverUrl: "https://mingseek.example",
+    apiToken: "msk_timeout_test_token_123456",
+    sseConnectTimeoutMs: 55,
+    sseIdleTimeoutMs: 250,
+    fetchImpl: (_url, opts) => {
+      connectFetchCalls += 1;
+      return new Promise((_resolve, reject) => {
+        if (opts && opts.signal) {
+          opts.signal.addEventListener("abort", () => {
+            connectSignalAborted = true;
+            const e = new Error("Aborted");
+            e.name = "AbortError";
+            reject(e);
+          }, { once: true });
+        }
+      });
+    },
+  });
+  await assert.rejects(
+    () => connectClient.streamDualChannelCopilotChat({ jobId: "job-hung-connect", question: "解释选区" }),
+    (err) => err && err.code === "MINGSEEK_CONNECT_TIMEOUT" && err.isTimeout === true && err.timeoutStage === "connect" && err.message.includes("连接明识服务器超时")
+  );
+  assert.equal(connectFetchCalls, 1);
+  assert.equal(connectSignalAborted, true);
+
+  // 2. Layer 2: Connected HTTP 200 but silent stream hits idle timeout and aborts underlying request
+  let idleSignalAborted = false;
+  const idleClient = new MingSeekApiClient({
+    serverUrl: "https://mingseek.example",
+    apiToken: "msk_timeout_test_token_123456",
+    sseConnectTimeoutMs: 250,
+    sseIdleTimeoutMs: 55,
+    fetchImpl: (_url, opts) => {
+      if (opts && opts.signal) {
+        opts.signal.addEventListener("abort", () => { idleSignalAborted = true; }, { once: true });
+      }
+      const stream = new ReadableStream({
+        start() {
+          // Intentionally emit nothing
+        },
+      });
+      return Promise.resolve(new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    },
+  });
+  await assert.rejects(
+    () => idleClient.streamTextCopilotChat({ question: "静默卡住测试" }),
+    (err) => err && err.code === "MINGSEEK_IDLE_TIMEOUT" && err.isTimeout === true && err.timeoutStage === "idle" && err.message === "模型响应超时"
+  );
+  assert.equal(idleSignalAborted, true);
+
+  // 3. Active stream with multiple spaced chunks resets idle timer (total > idleTimeoutMs succeeds!)
+  const enc = new TextEncoder();
+  const activeClient = new MingSeekApiClient({
+    serverUrl: "https://mingseek.example",
+    apiToken: "msk_timeout_test_token_123456",
+    sseConnectTimeoutMs: 250,
+    sseIdleTimeoutMs: 80,
+    fetchImpl: () => {
+      const stream = new ReadableStream({
+        start(controller) {
+          const chunks = [
+            'data: {"type":"reasoning","text":"思"}\n\n',
+            'data: {"type":"delta","text":"第一段"}\n\n',
+            'data: {"type":"delta","text":"第二段"}\n\n',
+            'data: {"type":"done","model":"deepseek-flash"}\n\n',
+          ];
+          chunks.forEach((c, idx) => {
+            setTimeout(() => {
+              controller.enqueue(enc.encode(c));
+              if (idx === chunks.length - 1) controller.close();
+            }, (idx + 1) * 35);
+          });
+        },
+      });
+      return Promise.resolve(new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    },
+  });
+  const okRes = await activeClient.streamTextCopilotChat({ question: "正常分片流" });
+  assert.equal(okRes.text, "第一段第二段");
+  assert.equal(okRes.reasoning, "思");
+  assert.equal(okRes.doneEvent && okRes.doneEvent.model, "deepseek-flash");
+
+  // 4. Mid-stream stall triggers idle timeout after partial delta
+  let partialSeen = "";
+  const midStallClient = new MingSeekApiClient({
+    serverUrl: "https://mingseek.example",
+    apiToken: "msk_timeout_test_token_123456",
+    sseConnectTimeoutMs: 250,
+    sseIdleTimeoutMs: 55,
+    fetchImpl: () => {
+      const stream = new ReadableStream({
+        start(controller) {
+          setTimeout(() => {
+            controller.enqueue(enc.encode('data: {"type":"delta","text":"前半段输出"}\n\n'));
+          }, 10);
+        },
+      });
+      return Promise.resolve(new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    },
+  });
+  await assert.rejects(
+    () => midStallClient.streamTextCopilotChat({
+      question: "半途卡住",
+      onDelta: (_p, full) => { partialSeen = full; },
+    }),
+    (err) => err && err.code === "MINGSEEK_IDLE_TIMEOUT" && err.isTimeout === true
+  );
+  assert.equal(partialSeen, "前半段输出");
+
+  // 5. External user AbortController.abort() yields AbortError with !isTimeout (never misclassified as timeout)
+  const userAc = new AbortController();
+  const abortClient = new MingSeekApiClient({
+    serverUrl: "https://mingseek.example",
+    apiToken: "msk_timeout_test_token_123456",
+    sseConnectTimeoutMs: 300,
+    sseIdleTimeoutMs: 300,
+    fetchImpl: (_url, opts) => new Promise((_resolve, reject) => {
+      if (opts && opts.signal) {
+        opts.signal.addEventListener("abort", () => {
+          const e = new Error("Aborted by user");
+          e.name = "AbortError";
+          reject(e);
+        }, { once: true });
+      }
+    }),
+  });
+  setTimeout(() => userAc.abort(), 20);
+  await assert.rejects(
+    () => abortClient.streamTextCopilotChat({ question: "用户手动停止", signal: userAc.signal }),
+    (err) => err && err.name === "AbortError" && !err.isTimeout
+  );
+});

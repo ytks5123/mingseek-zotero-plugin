@@ -1569,11 +1569,62 @@
         cursor: default;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-err {
-        padding: 9px 13px;
-        border-radius: 9px;
-        background: rgba(220, 38, 38, 0.09);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(220, 38, 38, 0.20);
+        background: rgba(220, 38, 38, 0.07);
         color: #b91c1c;
         font-size: 12.5px;
+        line-height: 1.5;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-err-main {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-err-ico {
+        flex: 0 0 auto;
+        margin-top: 2px;
+        color: #dc2626;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-err-text {
+        min-width: 0;
+        word-break: break-word;
+        -moz-user-select: text !important;
+        user-select: text !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-err-retry {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px !important;
+        border-radius: 7px !important;
+        border: 1px solid rgba(220, 38, 38, 0.32) !important;
+        background: #ffffff !important;
+        color: #b91c1c !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        line-height: 1.3 !important;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 120ms ease, border-color 120ms ease;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-err-retry:hover:not(:disabled) {
+        background: rgba(220, 38, 38, 0.12) !important;
+        border-color: rgba(220, 38, 38, 0.5) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-err-retry:disabled {
+        opacity: 0.45;
+        cursor: default;
       }
 
       /* Unified ChatGPT/Gemini rounded composer (v0.6.5) */
@@ -2472,13 +2523,40 @@
         margin: 0;
       }
       #mingseek-lo-pane .ms-lo-err {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
         margin: 4px 8px 6px;
         padding: 7px 9px;
-        border-radius: 6px;
-        background: rgba(220, 38, 38, 0.10);
+        border-radius: 7px;
+        border: 1px solid rgba(220, 38, 38, 0.20);
+        background: rgba(220, 38, 38, 0.08);
         color: #b91c1c;
         font-size: 11.5px;
         line-height: 1.45;
+      }
+      #mingseek-lo-pane .ms-lo-err-text {
+        min-width: 0;
+        flex: 1 1 auto;
+        word-break: break-word;
+      }
+      #mingseek-lo-pane button.ms-lo-err-retry {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        flex: 0 0 auto;
+        padding: 3px 8px !important;
+        border-radius: 6px !important;
+        border: 1px solid rgba(220, 38, 38, 0.32) !important;
+        background: #ffffff !important;
+        color: #b91c1c !important;
+        font-size: 11px !important;
+        font-weight: 600 !important;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      #mingseek-lo-pane button.ms-lo-err-retry:hover:not(:disabled) {
+        background: rgba(220, 38, 38, 0.12) !important;
       }
       #mingseek-lo-pane .ms-lo-think {
         margin: 4px 8px 6px;
@@ -5153,6 +5231,10 @@
       const fetchImpl = rawFetch ? (win ? rawFetch.bind(win) : rawFetch) : null;
       const rawAtob = getWinGlobal("atob", win);
       const atobFn = rawAtob ? (win ? rawAtob.bind(win) : rawAtob) : null;
+      const rawSetTo = getWinGlobal("setTimeout", win);
+      const setTimeoutFn = rawSetTo ? (win ? rawSetTo.bind(win) : rawSetTo) : null;
+      const rawClearTo = getWinGlobal("clearTimeout", win);
+      const clearTimeoutFn = rawClearTo ? (win ? rawClearTo.bind(win) : rawClearTo) : null;
       const { MingSeekApiClient } = this._apiModule;
       return new MingSeekApiClient({
         serverUrl: cfg.serverUrl,
@@ -5164,6 +5246,9 @@
         atobFn,
         cryptoObj: getWinGlobal("crypto", win),
         TextDecoderCtor: getWinGlobal("TextDecoder", win),
+        AbortControllerCtor: getWinGlobal("AbortController", win),
+        setTimeoutFn,
+        clearTimeoutFn,
       });
     }
 
@@ -8059,7 +8144,14 @@
       });
       const st = this._multiPaperState;
       if (actionId && st && typeof st.runSingleSelectionAction === "function") {
-        void st.runSingleSelectionAction(actionId, normalizedSnippet);
+        void Promise.resolve(st.runSingleSelectionAction(actionId, normalizedSnippet)).catch((err) => {
+          log(`runSingleSelectionAction failed: ${err}`);
+          if (st.modeErrors) st.modeErrors.single = (err && err.message) || String(err);
+          st.singleErrorKey = target.canonicalKey;
+          if (typeof st.render === "function") {
+            try { st.render(); } catch {}
+          }
+        });
       } else if (st && typeof st.focusTextarea === "function") {
         st.focusTextarea();
       }
@@ -8394,7 +8486,9 @@
         return null;
       }
 
-      const settings = settingsOverride ? this.saveOutlineSettings(settingsOverride) : this.loadOutlineSettings();
+      const win = hostWin || (reader && reader._window) || getHostWindow();
+      const ACCtor = getWinGlobal("AbortController", win);
+      const abortController = ACCtor ? new ACCtor() : null;
       session.outlineError = "";
       session.outlineStreaming = true;
       session.outlineReasoning = "";
@@ -8402,13 +8496,11 @@
       session.outlineReasoningDurationMs = 0;
       session.outlineReasoningOpen = true;
       session.outlineReasoningUserToggled = false;
-      const win = hostWin || (reader && reader._window) || getHostWindow();
-      const ACCtor = getWinGlobal("AbortController", win);
-      const abortController = ACCtor ? new ACCtor() : null;
       session.outlineAbortController = abortController;
-      this._notifyPanesForCanonicalKey(canonicalKey);
 
       try {
+        const settings = settingsOverride ? this.saveOutlineSettings(settingsOverride) : this.loadOutlineSettings();
+        try { this._notifyPanesForCanonicalKey(canonicalKey); } catch (nErr) { log(`outline pre-notify failed: ${nErr}`); }
         if (!session.contextInfo) {
           session.contextInfo = await this._resolveCopilotContext(canonicalItem);
         }
@@ -8522,7 +8614,7 @@
         }
         return parsed;
       } catch (err) {
-        const aborted = err && (err.name === "AbortError" || (abortController && abortController.signal.aborted));
+        const aborted = Boolean(!(err && err.isTimeout) && ((err && err.name === "AbortError") || (abortController && abortController.signal.aborted)));
         if (!aborted) {
           session.outlineError = (err && err.message) || String(err);
           session.errorStatus = (err && typeof err.status === "number") ? err.status : 0;
@@ -8530,8 +8622,8 @@
         return null;
       } finally {
         session.outlineStreaming = false;
-        session.outlineAbortController = null;
-        this._notifyPanesForCanonicalKey(canonicalKey);
+        if (session.outlineAbortController === abortController) session.outlineAbortController = null;
+        try { this._notifyPanesForCanonicalKey(canonicalKey); } catch (nErr) { log(`outline finally notify failed: ${nErr}`); }
       }
     }
 
@@ -8552,7 +8644,14 @@
       });
       const st = this._multiPaperState;
       if (st && typeof st.askSingleQuestion === "function") {
-        void st.askSingleQuestion(q, { displayQuestion });
+        void Promise.resolve(st.askSingleQuestion(q, { displayQuestion })).catch((err) => {
+          log(`askSectionInRightCopilot failed: ${err}`);
+          if (st.modeErrors) st.modeErrors.single = (err && err.message) || String(err);
+          st.singleErrorKey = target.canonicalKey;
+          if (typeof st.render === "function") {
+            try { st.render(); } catch {}
+          }
+        });
       }
     }
 
@@ -9051,7 +9150,17 @@
         }
 
         if (session.outlineError) {
-          pane.appendChild(createHtmlEl(rDoc, "div", "ms-lo-err", session.outlineError));
+          const errBox = createHtmlEl(rDoc, "div", "ms-lo-err");
+          errBox.appendChild(createHtmlEl(rDoc, "span", "ms-lo-err-text", session.outlineError));
+          if (!session.outlineStreaming) {
+            const retryBtn = createHtmlEl(rDoc, "button", "ms-lo-err-retry", "重试");
+            retryBtn.type = "button";
+            retryBtn.addEventListener("click", () => {
+              void this.generateAiOutlineForPaper(canonicalItem, { hostWin, reader });
+            });
+            errBox.appendChild(retryBtn);
+          }
+          pane.appendChild(errBox);
         }
 
         if (session.outlineStreaming) {
@@ -9850,6 +9959,8 @@
           modeStreaming: { multi: false, radar: false, general: false },
           modeAborts: { multi: null, radar: null, general: null },
           modeErrors: { single: "", multi: "", radar: "", general: "" },
+          modeRetries: { single: null, multi: null, radar: null, general: null },
+          singleErrorKey: "",
           modeDrafts: { single: "", multi: "", radar: "", general: "" },
           modeSkills: { single: null, multi: null, radar: null, general: null },
           errorMessage: "",
@@ -9877,6 +9988,8 @@
         if (!st.modeStreaming) st.modeStreaming = { multi: false, radar: false, general: false };
         if (!st.modeAborts) st.modeAborts = { multi: null, radar: null, general: null };
         if (!st.modeErrors) st.modeErrors = { single: "", multi: "", radar: "", general: "" };
+        if (!st.modeRetries) st.modeRetries = { single: null, multi: null, radar: null, general: null };
+        if (typeof st.singleErrorKey !== "string") st.singleErrorKey = "";
         if (!st.modeDrafts) st.modeDrafts = { single: "", multi: "", radar: "", general: "" };
         if (!st.modeSkills) st.modeSkills = { single: null, multi: null, radar: null, general: null };
         st.visible = true;
@@ -10416,11 +10529,51 @@
 
       const isCurrentlyStreaming = () => isModeStreaming(state.contextMode || "multi");
 
-      const getModeError = (modeId) => (state.modeErrors && state.modeErrors[modeId]) || "";
-      const setModeError = (modeId, msg) => {
+      const getModeError = (modeId) => {
+        if (modeId === "single" && state.singleErrorKey && state.singleCanonicalKey && state.singleErrorKey !== state.singleCanonicalKey) {
+          return "";
+        }
+        return (state.modeErrors && state.modeErrors[modeId]) || "";
+      };
+      const getModeRetry = (modeId) => {
+        const r = state.modeRetries && state.modeRetries[modeId];
+        if (!r) return null;
+        if (modeId === "single" && r.canonicalKey && state.singleCanonicalKey && r.canonicalKey !== state.singleCanonicalKey) {
+          return null;
+        }
+        return r;
+      };
+      const setModeError = (modeId, msg, { retry = null, canonicalKey = "" } = {}) => {
         if (!state.modeErrors) state.modeErrors = { single: "", multi: "", radar: "", general: "" };
-        state.modeErrors[modeId] = String(msg || "");
-        if ((state.contextMode || "multi") === modeId) state.errorMessage = state.modeErrors[modeId];
+        if (!state.modeRetries) state.modeRetries = { single: null, multi: null, radar: null, general: null };
+        const cleanMsg = String(msg || "");
+        state.modeErrors[modeId] = cleanMsg;
+        state.modeRetries[modeId] = cleanMsg ? (retry || null) : null;
+        if (modeId === "single") {
+          state.singleErrorKey = cleanMsg ? (canonicalKey || state.singleCanonicalKey || "") : "";
+        }
+        if ((state.contextMode || "multi") === modeId) state.errorMessage = cleanMsg;
+      };
+      const retryModeRequest = (modeId) => {
+        const r = getModeRetry(modeId);
+        if (!r || isModeStreaming(modeId)) return;
+        let arr = null;
+        if (modeId === "single") {
+          const targetKey = r.canonicalKey || state.singleCanonicalKey;
+          const sess = targetKey ? this._getCopilotSession(targetKey) : null;
+          arr = sess && Array.isArray(sess.turns) ? sess.turns : null;
+        } else if (modeId === "multi") {
+          arr = state.turns;
+        } else if (modeId === "radar") {
+          arr = state.radarTurns;
+        } else {
+          arr = state.generalTurns;
+        }
+        if (arr && r.userTurn && arr[arr.length - 1] === r.userTurn) {
+          arr.pop();
+        }
+        setModeError(modeId, "");
+        void sendUnifiedQuestion(r.rawPrompt, r.opts);
       };
 
       let modeTipTimer = null;
@@ -10558,17 +10711,42 @@
           render();
           return;
         }
-        if (mode === "radar" && (!state.radarPacked || !state.radarPapers.length)) {
-          await loadRadarScope();
-          if (!state.radarPapers.length) {
-            setModeError("radar", "当前范围内没有可筛查的常规文献条目。");
-            render();
-            return;
+        const imgAtt = overrideImage || state.attachedImage;
+        const baseRetryOpts = {
+          displayQuestion,
+          skillLabel,
+          overrideSnippets,
+          keepSessionSnippets,
+          overrideScopeMode,
+          overrideRange,
+          overrideImage: imgAtt || null,
+          templateMeta,
+          forceMode: mode,
+        };
+
+        let extrasText = "";
+        let badges = [];
+        try {
+          if (mode === "radar" && (!state.radarPacked || !state.radarPapers.length)) {
+            await loadRadarScope();
+            if (!state.radarPapers.length) {
+              setModeError("radar", "当前范围内没有可筛查的常规文献条目。");
+              render();
+              return;
+            }
           }
+          const builtExtras = buildActiveExtras();
+          extrasText = builtExtras.extrasText;
+          badges = builtExtras.badges;
+        } catch (prepErr) {
+          setModeError(mode, (prepErr && prepErr.message) || String(prepErr), {
+            retry: { rawPrompt, opts: baseRetryOpts, canonicalKey: mode === "single" ? state.singleCanonicalKey : "", userTurn: null },
+            canonicalKey: mode === "single" ? state.singleCanonicalKey : "",
+          });
+          try { render(); } catch {}
+          return;
         }
 
-        const { extrasText, badges } = buildActiveExtras();
-        const imgAtt = overrideImage || state.attachedImage;
         const imageDataUrl = imgAtt && imgAtt.dataUrl ? imgAtt.dataUrl : "";
         const imagePage = imgAtt && imgAtt.pageNumber ? imgAtt.pageNumber : 0;
         const imageLabel = imgAtt ? (imgAtt.label || (imagePage > 0 ? `第 ${imagePage} 页截图` : "粘贴截图")) : "";
@@ -10616,152 +10794,157 @@
           const cKey = state.singleCanonicalKey;
           const itemSnapshot = state.singleItem;
           const sess = this._getCopilotSession(cKey);
-          if (!sess.contextInfo) {
-            sess.contextInfo = await this._resolveCopilotContext(itemSnapshot);
-          }
-          const ctxInfo = sess.contextInfo;
+          let turnsPushed = false;
+          sess.streaming = true;
+          sess.abortController = abortController;
 
-          const scopeMode = overrideScopeMode || state.singleScopeMode || "full";
-          let effectiveJobId = ctxInfo ? ctxInfo.jobId : "";
-          let effectiveContextText = ctxInfo ? ctxInfo.contextText : "";
-          let effectiveMetadata = ctxInfo ? ctxInfo.metadata : "";
-          let apiQuestion = question;
-          let scopeLabel = "";
+          try {
+            if (!sess.contextInfo) {
+              sess.contextInfo = await this._resolveCopilotContext(itemSnapshot);
+            }
+            const ctxInfo = sess.contextInfo;
 
-          const pageInfo = this._getReaderPageInfo(itemSnapshot, hostWin);
-          const activePageNum = pageInfo && pageInfo.pageNumber > 0 ? pageInfo.pageNumber : 0;
-          const activePagesCount = (pageInfo && pageInfo.pagesCount) || (ctxInfo && ctxInfo.totalPages) || 0;
+            const scopeMode = overrideScopeMode || state.singleScopeMode || "full";
+            let effectiveJobId = ctxInfo ? ctxInfo.jobId : "";
+            let effectiveContextText = ctxInfo ? ctxInfo.contextText : "";
+            let effectiveMetadata = ctxInfo ? ctxInfo.metadata : "";
+            let apiQuestion = question;
+            let scopeLabel = "";
 
-          if (scopeMode === "first_two_pages") {
-            effectiveJobId = "";
-            let firstTwo = "";
-            if (pageInfo && pageInfo.reader) {
-              const raw = await this._extractPagesFromReader(pageInfo.reader, [1, 2]);
-              if (raw && copilotMod) firstTwo = copilotMod.trimContextText(raw, copilotMod.DEFAULT_CONTEXT_MAX_CHARS);
-            }
-            if (!firstTwo && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages.length && copilotMod && typeof copilotMod.slicePagesText === "function") {
-              firstTwo = copilotMod.slicePagesText(ctxInfo.pages, { scopeMode: "range", rangeStart: 1, rangeEnd: 2 }).text;
-            }
-            if (!firstTwo && ctxInfo && ctxInfo.contextText) firstTwo = ctxInfo.contextText.slice(0, 14000);
-            effectiveContextText = firstTwo;
-            scopeLabel = "前两页";
-          } else if (scopeMode === "page") {
-            effectiveJobId = "";
-            const targetPage = imagePage || activePageNum || 1;
-            let pageText = "";
-            if (pageInfo && pageInfo.reader) {
-              const singleP = await this._extractSinglePageTextFromReader(pageInfo.reader, targetPage);
-              if (singleP) pageText = `--- [第 ${targetPage} 页] ---\n${singleP}`;
-            }
-            if (!pageText && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages.length && copilotMod && typeof copilotMod.slicePagesText === "function") {
-              pageText = copilotMod.slicePagesText(ctxInfo.pages, { scopeMode: "page", currentPage: targetPage }).text;
-            }
-            if (!pageText && !imageDataUrl) {
-              setModeError("single", pageInfo ? `第 ${targetPage} 页未提取到可选文字（纯扫描页可在「+」点「截取当前 PDF 页图」直接识图）。` : "请先打开该论文的 PDF 阅读器，再使用「仅当前页」模式。");
-              render();
-              return;
-            }
-            effectiveContextText = pageText;
-            scopeLabel = `第 ${targetPage} 页`;
-          } else if (scopeMode === "range") {
-            effectiveJobId = "";
-            let sPage = Math.max(1, Number((overrideRange && overrideRange.start) || state.singleRangeStart) || 1);
-            let ePage = Math.max(1, Number((overrideRange && overrideRange.end) || state.singleRangeEnd) || sPage);
-            if (activePagesCount > 0) {
-              sPage = Math.min(activePagesCount, sPage);
-              ePage = Math.min(activePagesCount, ePage);
-            }
-            if (sPage > ePage) { const tmp = sPage; sPage = ePage; ePage = tmp; }
-            if (ePage - sPage + 1 > 25) ePage = sPage + 24;
-            state.singleRangeStart = sPage;
-            state.singleRangeEnd = ePage;
-            let rangeText = "";
-            if (pageInfo && pageInfo.reader) {
-              const pNums = [];
-              for (let p = sPage; p <= ePage; p += 1) pNums.push(p);
-              const raw = await this._extractPagesFromReader(pageInfo.reader, pNums);
-              if (raw && copilotMod) rangeText = copilotMod.trimContextText(raw, copilotMod.DEFAULT_CONTEXT_MAX_CHARS);
-            }
-            if (!rangeText && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages.length && copilotMod && typeof copilotMod.slicePagesText === "function") {
-              rangeText = copilotMod.slicePagesText(ctxInfo.pages, { scopeMode: "range", rangeStart: sPage, rangeEnd: ePage }).text;
-            }
-            if (!rangeText && !imageDataUrl) {
-              setModeError("single", "未能提取指定页段文本，请先打开 PDF 阅读器，或切回「全文」模式。");
-              render();
-              return;
-            }
-            effectiveContextText = rangeText;
-            scopeLabel = sPage === ePage ? `第 ${sPage} 页` : `第 ${sPage}-${ePage} 页`;
-          } else {
-            scopeLabel = effectiveJobId ? "双语精读" : "";
-            if (activePageNum > 0) {
-              if (effectiveJobId) {
-                if (copilotMod && typeof copilotMod.appendActivePageHintToQuestion === "function") {
-                  apiQuestion = copilotMod.appendActivePageHintToQuestion(question, { pageNumber: activePageNum, pagesCount: activePagesCount });
-                }
-              } else {
-                if (copilotMod && typeof copilotMod.buildActivePageHint === "function") {
-                  const activeHint = copilotMod.buildActivePageHint({ pageNumber: activePageNum, pagesCount: activePagesCount });
-                  if (activeHint) effectiveMetadata = `${effectiveMetadata ? `${effectiveMetadata}\n` : ""}${activeHint}`;
-                }
-                const marker = `--- [第 ${activePageNum} 页] ---`;
-                if (effectiveContextText && !effectiveContextText.includes(marker)) {
-                  let curPageText = "";
-                  if (pageInfo && pageInfo.reader) curPageText = await this._extractSinglePageTextFromReader(pageInfo.reader, activePageNum);
-                  if (!curPageText && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages[activePageNum - 1]) {
-                    curPageText = String(ctxInfo.pages[activePageNum - 1] || "").trim();
+            const pageInfo = this._getReaderPageInfo(itemSnapshot, hostWin);
+            const activePageNum = pageInfo && pageInfo.pageNumber > 0 ? pageInfo.pageNumber : 0;
+            const activePagesCount = (pageInfo && pageInfo.pagesCount) || (ctxInfo && ctxInfo.totalPages) || 0;
+
+            if (scopeMode === "first_two_pages") {
+              effectiveJobId = "";
+              let firstTwo = "";
+              if (pageInfo && pageInfo.reader) {
+                const raw = await this._extractPagesFromReader(pageInfo.reader, [1, 2]);
+                if (raw && copilotMod) firstTwo = copilotMod.trimContextText(raw, copilotMod.DEFAULT_CONTEXT_MAX_CHARS);
+              }
+              if (!firstTwo && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages.length && copilotMod && typeof copilotMod.slicePagesText === "function") {
+                firstTwo = copilotMod.slicePagesText(ctxInfo.pages, { scopeMode: "range", rangeStart: 1, rangeEnd: 2 }).text;
+              }
+              if (!firstTwo && ctxInfo && ctxInfo.contextText) firstTwo = ctxInfo.contextText.slice(0, 14000);
+              effectiveContextText = firstTwo;
+              scopeLabel = "前两页";
+            } else if (scopeMode === "page") {
+              effectiveJobId = "";
+              const targetPage = imagePage || activePageNum || 1;
+              let pageText = "";
+              if (pageInfo && pageInfo.reader) {
+                const singleP = await this._extractSinglePageTextFromReader(pageInfo.reader, targetPage);
+                if (singleP) pageText = `--- [第 ${targetPage} 页] ---\n${singleP}`;
+              }
+              if (!pageText && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages.length && copilotMod && typeof copilotMod.slicePagesText === "function") {
+                pageText = copilotMod.slicePagesText(ctxInfo.pages, { scopeMode: "page", currentPage: targetPage }).text;
+              }
+              if (!pageText && !imageDataUrl) {
+                setModeError("single", pageInfo ? `第 ${targetPage} 页未提取到可选文字（纯扫描页可在「+」点「截取当前 PDF 页图」直接识图）。` : "请先打开该论文的 PDF 阅读器，再使用「仅当前页」模式。", { canonicalKey: cKey });
+                return;
+              }
+              effectiveContextText = pageText;
+              scopeLabel = `第 ${targetPage} 页`;
+            } else if (scopeMode === "range") {
+              effectiveJobId = "";
+              let sPage = Math.max(1, Number((overrideRange && overrideRange.start) || state.singleRangeStart) || 1);
+              let ePage = Math.max(1, Number((overrideRange && overrideRange.end) || state.singleRangeEnd) || sPage);
+              if (activePagesCount > 0) {
+                sPage = Math.min(activePagesCount, sPage);
+                ePage = Math.min(activePagesCount, ePage);
+              }
+              if (sPage > ePage) { const tmp = sPage; sPage = ePage; ePage = tmp; }
+              if (ePage - sPage + 1 > 25) ePage = sPage + 24;
+              state.singleRangeStart = sPage;
+              state.singleRangeEnd = ePage;
+              let rangeText = "";
+              if (pageInfo && pageInfo.reader) {
+                const pNums = [];
+                for (let p = sPage; p <= ePage; p += 1) pNums.push(p);
+                const raw = await this._extractPagesFromReader(pageInfo.reader, pNums);
+                if (raw && copilotMod) rangeText = copilotMod.trimContextText(raw, copilotMod.DEFAULT_CONTEXT_MAX_CHARS);
+              }
+              if (!rangeText && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages.length && copilotMod && typeof copilotMod.slicePagesText === "function") {
+                rangeText = copilotMod.slicePagesText(ctxInfo.pages, { scopeMode: "range", rangeStart: sPage, rangeEnd: ePage }).text;
+              }
+              if (!rangeText && !imageDataUrl) {
+                setModeError("single", "未能提取指定页段文本，请先打开 PDF 阅读器，或切回「全文」模式。", { canonicalKey: cKey });
+                return;
+              }
+              effectiveContextText = rangeText;
+              scopeLabel = sPage === ePage ? `第 ${sPage} 页` : `第 ${sPage}-${ePage} 页`;
+            } else {
+              scopeLabel = effectiveJobId ? "双语精读" : "";
+              if (activePageNum > 0) {
+                if (effectiveJobId) {
+                  if (copilotMod && typeof copilotMod.appendActivePageHintToQuestion === "function") {
+                    apiQuestion = copilotMod.appendActivePageHintToQuestion(question, { pageNumber: activePageNum, pagesCount: activePagesCount });
                   }
-                  if (curPageText) {
-                    effectiveContextText = `--- [当前停留页 · 第 ${activePageNum} 页] ---\n${curPageText.slice(0, 3500)}\n\n${effectiveContextText}`;
-                    if (copilotMod && typeof copilotMod.trimContextText === "function") {
-                      effectiveContextText = copilotMod.trimContextText(effectiveContextText, copilotMod.DEFAULT_CONTEXT_MAX_CHARS);
+                } else {
+                  if (copilotMod && typeof copilotMod.buildActivePageHint === "function") {
+                    const activeHint = copilotMod.buildActivePageHint({ pageNumber: activePageNum, pagesCount: activePagesCount });
+                    if (activeHint) effectiveMetadata = `${effectiveMetadata ? `${effectiveMetadata}\n` : ""}${activeHint}`;
+                  }
+                  const marker = `--- [第 ${activePageNum} 页] ---`;
+                  if (effectiveContextText && !effectiveContextText.includes(marker)) {
+                    let curPageText = "";
+                    if (pageInfo && pageInfo.reader) curPageText = await this._extractSinglePageTextFromReader(pageInfo.reader, activePageNum);
+                    if (!curPageText && ctxInfo && Array.isArray(ctxInfo.pages) && ctxInfo.pages[activePageNum - 1]) {
+                      curPageText = String(ctxInfo.pages[activePageNum - 1] || "").trim();
+                    }
+                    if (curPageText) {
+                      effectiveContextText = `--- [当前停留页 · 第 ${activePageNum} 页] ---\n${curPageText.slice(0, 3500)}\n\n${effectiveContextText}`;
+                      if (copilotMod && typeof copilotMod.trimContextText === "function") {
+                        effectiveContextText = copilotMod.trimContextText(effectiveContextText, copilotMod.DEFAULT_CONTEXT_MAX_CHARS);
+                      }
                     }
                   }
                 }
               }
             }
-          }
 
-          if (!effectiveJobId && effectiveContextText && effectiveContextText.includes("--- [第 ")) {
-            effectiveMetadata = `${effectiveMetadata ? `${effectiveMetadata}\n` : ""}分页提示：下文已标有 [第N页] 页码标记，引用具体位置时请在句末用 [第N页] 格式注明页码。`;
-          }
-          if (imageDataUrl) {
-            const imgHint = imagePage > 0
-              ? `附图说明：用户附上了论文第 ${imagePage} 页的页面截图，请优先结合图片中的图表、数值、图例与公式作答。`
-              : "附图说明：用户上传/粘贴了一张论文相关截图或图片，请重点结合图片中的图表、数值、图例、公式与论文上下文准确作答。";
-            effectiveMetadata = `${effectiveMetadata ? `${effectiveMetadata}\n` : ""}${imgHint}`;
-          }
+            if (!effectiveJobId && effectiveContextText && effectiveContextText.includes("--- [第 ")) {
+              effectiveMetadata = `${effectiveMetadata ? `${effectiveMetadata}\n` : ""}分页提示：下文已标有 [第N页] 页码标记，引用具体位置时请在句末用 [第N页] 格式注明页码。`;
+            }
+            if (imageDataUrl) {
+              const imgHint = imagePage > 0
+                ? `附图说明：用户附上了论文第 ${imagePage} 页的页面截图，请优先结合图片中的图表、数值、图例与公式作答。`
+                : "附图说明：用户上传/粘贴了一张论文相关截图或图片，请重点结合图片中的图表、数值、图例、公式与论文上下文准确作答。";
+              effectiveMetadata = `${effectiveMetadata ? `${effectiveMetadata}\n` : ""}${imgHint}`;
+            }
 
-          const activeSnippets = Array.isArray(overrideSnippets) && overrideSnippets.length
-            ? overrideSnippets
-            : (Array.isArray(sess.selectedSnippets) ? sess.selectedSnippets : []);
-          const snippetText = activeSnippets.length && copilotMod && typeof copilotMod.formatSelectedSnippetsForPrompt === "function"
-            ? copilotMod.formatSelectedSnippetsForPrompt(activeSnippets)
-            : (sess.selectedText || "");
-          const combinedSelected = [snippetText, extrasText].filter(Boolean).join("\n\n").slice(0, 3950);
-          const anchorSnippet = activeSnippets.find(
-            (s) => s && s.annotation && s.annotation.position && Array.isArray(s.annotation.position.rects) && s.annotation.position.rects.length
-          ) || null;
+            const activeSnippets = Array.isArray(overrideSnippets) && overrideSnippets.length
+              ? overrideSnippets
+              : (Array.isArray(sess.selectedSnippets) ? sess.selectedSnippets : []);
+            const snippetText = activeSnippets.length && copilotMod && typeof copilotMod.formatSelectedSnippetsForPrompt === "function"
+              ? copilotMod.formatSelectedSnippetsForPrompt(activeSnippets)
+              : (sess.selectedText || "");
+            const combinedSelected = [snippetText, extrasText].filter(Boolean).join("\n\n").slice(0, 3950);
+            const anchorSnippet = activeSnippets.find(
+              (s) => s && s.annotation && s.annotation.position && Array.isArray(s.annotation.position.rects) && s.annotation.position.rects.length
+            ) || null;
 
-          assistantTurn.selectedText = combinedSelected;
-          assistantTurn.anchorSnippet = anchorSnippet;
-          assistantTurn.scopeLabel = scopeLabel;
-          assistantTurn.channel = effectiveJobId ? "job" : "text";
+            assistantTurn.selectedText = combinedSelected;
+            assistantTurn.anchorSnippet = anchorSnippet;
+            assistantTurn.scopeLabel = scopeLabel;
+            assistantTurn.channel = effectiveJobId ? "job" : "text";
 
-          const historyPayload = (sess.turns || [])
-            .filter((t) => !t.pending && String(t.content || "").trim())
-            .slice(-12)
-            .map((t) => ({ role: t.role, content: String(t.content).slice(0, 4000) }));
+            const historyPayload = (sess.turns || [])
+              .filter((t) => !t.pending && String(t.content || "").trim())
+              .slice(-12)
+              .map((t) => ({ role: t.role, content: String(t.content).slice(0, 4000) }));
 
-          sess.turns.push(userTurn, assistantTurn);
-          sess.streaming = true;
-          sess.abortController = abortController;
-          this._notifyPanesForCanonicalKey(cKey);
-          if (state.contextMode === "single" && state.singleCanonicalKey === cKey) render();
-          else syncModeRunningDots();
+            sess.turns.push(userTurn, assistantTurn);
+            turnsPushed = true;
+            try {
+              this._notifyPanesForCanonicalKey(cKey);
+              if (state.contextMode === "single" && state.singleCanonicalKey === cKey) render();
+              else syncModeRunningDots();
+            } catch (uiErr) {
+              log(`Pre-stream single render warning: ${uiErr}`);
+            }
 
-          let lastRenderAt = 0;
-          try {
+            let lastRenderAt = 0;
             const client = this.createClient(cfg, hostWin);
             const result = await client.streamDualChannelCopilotChat({
               jobId: effectiveJobId,
@@ -10780,7 +10963,7 @@
                   ctxInfo.mode = ctxInfo.hasFulltext ? "text" : "meta";
                   ctxInfo.modeLabel = ctxInfo.hasFulltext ? "本地全文" : "题录摘要";
                   assistantTurn.channel = "text";
-                  this._notifyPanesForCanonicalKey(cKey);
+                  try { this._notifyPanesForCanonicalKey(cKey); } catch {}
                 }
               },
               onReasoning: (_piece, fullReasoning) => {
@@ -10790,7 +10973,7 @@
                 assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
                 if (now - lastRenderAt >= 85) {
                   lastRenderAt = now;
-                  this._notifyPanesForCanonicalKey(cKey, { reasoningOnly: true });
+                  try { this._notifyPanesForCanonicalKey(cKey, { reasoningOnly: true }); } catch {}
                 }
               },
               onDelta: (_piece, fullText) => {
@@ -10803,10 +10986,10 @@
                 }
                 if (firstChunk) {
                   lastRenderAt = now;
-                  this._notifyPanesForCanonicalKey(cKey, { messagesOnly: true });
+                  try { this._notifyPanesForCanonicalKey(cKey, { messagesOnly: true }); } catch {}
                 } else if (now - lastRenderAt >= 70) {
                   lastRenderAt = now;
-                  this._notifyPanesForCanonicalKey(cKey, { bodyOnly: true });
+                  try { this._notifyPanesForCanonicalKey(cKey, { bodyOnly: true }); } catch {}
                 }
               },
             });
@@ -10846,7 +11029,7 @@
                 });
                 assistantTurn.savedTemplateNote = true;
               } catch (tplErr) {
-                setModeError("single", (tplErr && tplErr.message) || "自动写入精读子笔记失败，可点击下方「存为精读笔记」重试。");
+                setModeError("single", (tplErr && tplErr.message) || "自动写入精读子笔记失败，可点击下方「存为精读笔记」重试。", { canonicalKey: cKey });
               }
             }
 
@@ -10875,60 +11058,78 @@
             }
             try { this._persistPaperHistory(cKey, sess); } catch (pErr) { log(`Persist single history failed: ${pErr}`); }
           } catch (err) {
-            const aborted = err && (err.name === "AbortError" || (abortController && abortController.signal.aborted));
+            const aborted = Boolean(!(err && err.isTimeout) && ((err && err.name === "AbortError") || (abortController && abortController.signal.aborted)));
             assistantTurn.pending = false;
-            if (aborted) {
-              if (!assistantTurn.content) sess.turns.pop();
-            } else {
-              if (!assistantTurn.content) sess.turns.pop();
-              setModeError("single", (err && err.message) || String(err));
+            if (turnsPushed && !assistantTurn.content && sess.turns[sess.turns.length - 1] === assistantTurn) {
+              sess.turns.pop();
+            }
+            if (!aborted) {
+              setModeError("single", (err && err.message) || String(err), {
+                retry: { rawPrompt, opts: baseRetryOpts, canonicalKey: cKey, userTurn: turnsPushed ? userTurn : null },
+                canonicalKey: cKey,
+              });
             }
           } finally {
+            assistantTurn.pending = false;
             sess.streaming = false;
-            sess.abortController = null;
-            this._notifyPanesForCanonicalKey(cKey);
+            if (sess.abortController === abortController) sess.abortController = null;
+            try { this._notifyPanesForCanonicalKey(cKey); } catch (nErr) { log(`Single finally notify failed: ${nErr}`); }
+            try {
+              if (state.contextMode === "single" && state.singleCanonicalKey === cKey) render();
+              else syncModeRunningDots();
+            } catch (rErr) {
+              log(`Single finally render failed: ${rErr}`);
+            }
           }
           return;
         }
 
         // Multi / Radar / General modes (fully independent concurrent streams!)
-        let reqTitle = "明识 AI 通用学术助手";
-        let reqMeta = "通用学术科研问答模式：请以清晰、严谨、直接的中文（或用户指定语言）作答，公式使用标准 LaTeX ($...$ / $$...$$)。";
-        let reqContext = "";
-        let targetTurns = state.generalTurns;
+        let targetTurns = mode === "multi" ? state.turns : (mode === "radar" ? state.radarTurns : state.generalTurns);
         const runMultiSessionId = mode === "multi" ? state.sessionId : "";
-
-        if (mode === "multi") {
-          if (!state.packed) rebuildPackedContext();
-          const packed = state.packed || { title: "多文献综述", metadata: "", contextText: "" };
-          reqTitle = packed.title;
-          reqMeta = packed.metadata;
-          reqContext = packed.contextText;
-          targetTurns = state.turns;
-        } else if (mode === "radar") {
-          const packed = state.radarPacked || { title: "文库快筛", metadata: "", contextText: "" };
-          reqTitle = packed.title;
-          reqMeta = packed.metadata;
-          reqContext = packed.contextText;
-          targetTurns = state.radarTurns;
-        } else if (extrasText) {
-          reqContext = extrasText;
-        }
-
-        const historyBefore = targetTurns
-          .filter((t) => !t.pending && String(t.content || "").trim())
-          .map((t) => ({ role: t.role, content: String(t.content).slice(0, 4000) }))
-          .slice(-16);
+        let turnsPushed = false;
 
         state.modeStreaming[mode] = true;
         state.modeAborts[mode] = abortController;
         state.streaming = Boolean(state.modeStreaming.multi || state.modeStreaming.radar || state.modeStreaming.general);
-        targetTurns.push(userTurn, assistantTurn);
-        if ((state.contextMode || "multi") === mode) render();
-        else syncModeRunningDots();
 
-        let lastRenderAt = 0;
         try {
+          let reqTitle = "明识 AI 通用学术助手";
+          let reqMeta = "通用学术科研问答模式：请以清晰、严谨、直接的中文（或用户指定语言）作答，公式使用标准 LaTeX ($...$ / $$...$$)。";
+          let reqContext = "";
+
+          if (mode === "multi") {
+            if (!state.packed) rebuildPackedContext();
+            const packed = state.packed || { title: "多文献综述", metadata: "", contextText: "" };
+            reqTitle = packed.title;
+            reqMeta = packed.metadata;
+            reqContext = packed.contextText;
+            targetTurns = state.turns;
+          } else if (mode === "radar") {
+            const packed = state.radarPacked || { title: "文库快筛", metadata: "", contextText: "" };
+            reqTitle = packed.title;
+            reqMeta = packed.metadata;
+            reqContext = packed.contextText;
+            targetTurns = state.radarTurns;
+          } else if (extrasText) {
+            reqContext = extrasText;
+          }
+
+          const historyBefore = targetTurns
+            .filter((t) => !t.pending && String(t.content || "").trim())
+            .map((t) => ({ role: t.role, content: String(t.content).slice(0, 4000) }))
+            .slice(-16);
+
+          targetTurns.push(userTurn, assistantTurn);
+          turnsPushed = true;
+          try {
+            if ((state.contextMode || "multi") === mode) render();
+            else syncModeRunningDots();
+          } catch (uiErr) {
+            log(`Pre-stream ${mode} render warning: ${uiErr}`);
+          }
+
+          let lastRenderAt = 0;
           const client = this.createClient(cfg, hostWin);
           const result = await client.streamTextCopilotChat({
             question,
@@ -10946,7 +11147,7 @@
               assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
               if ((state.contextMode || "multi") === mode && now - lastRenderAt >= 85) {
                 lastRenderAt = now;
-                if (!patchLiveMultiReasoning(assistantTurn)) render();
+                try { if (!patchLiveMultiReasoning(assistantTurn)) render(); } catch {}
               }
             },
             onDelta: (_piece, fullText) => {
@@ -10960,10 +11161,10 @@
               if ((state.contextMode || "multi") === mode) {
                 if (firstChunk) {
                   lastRenderAt = now;
-                  render();
+                  try { render(); } catch {}
                 } else if (now - lastRenderAt >= 70) {
                   lastRenderAt = now;
-                  if (!patchLiveMultiBody(assistantTurn)) render();
+                  try { if (!patchLiveMultiBody(assistantTurn)) render(); } catch {}
                 }
               }
             },
@@ -10981,22 +11182,29 @@
             log(`Persist workspace history failed: ${persistErr}`);
           }
         } catch (err) {
-          const aborted = err && (err.name === "AbortError" || (abortController && abortController.signal.aborted));
-          if (aborted) {
-            assistantTurn.pending = false;
-            if (!assistantTurn.content) targetTurns.pop();
-          } else {
+          const aborted = Boolean(!(err && err.isTimeout) && ((err && err.name === "AbortError") || (abortController && abortController.signal.aborted)));
+          assistantTurn.pending = false;
+          if (turnsPushed && !assistantTurn.content && targetTurns[targetTurns.length - 1] === assistantTurn) {
             targetTurns.pop();
-            setModeError(mode, (err && err.message) || String(err));
+          }
+          if (!aborted) {
+            setModeError(mode, (err && err.message) || String(err), {
+              retry: { rawPrompt, opts: baseRetryOpts, canonicalKey: "", userTurn: turnsPushed ? userTurn : null },
+            });
           }
         } finally {
+          assistantTurn.pending = false;
           state.modeStreaming[mode] = false;
           if (state.modeAborts[mode] === abortController) state.modeAborts[mode] = null;
           state.streaming = Boolean(state.modeStreaming.multi || state.modeStreaming.radar || state.modeStreaming.general);
-          if ((state.contextMode || "multi") === mode) {
-            render();
-          } else {
-            syncModeRunningDots();
+          try {
+            if ((state.contextMode || "multi") === mode) {
+              render();
+            } else {
+              syncModeRunningDots();
+            }
+          } catch (rErr) {
+            log(`Post-stream ${mode} render failed: ${rErr}`);
           }
         }
       };
@@ -11074,6 +11282,7 @@
         const streamingNow = isCurrentlyStreaming();
         const activeTurns = getActiveTurns();
         const activeError = getModeError(activeMode);
+        const activeRetry = getModeRetry(activeMode);
 
         // 1. Unified Minimalist Header Bar (v0.6.5 Plan A: 4 mode tabs + compact icon actions)
         const hdr = createHtmlEl(doc, "div", "ms-mp-header");
@@ -12204,8 +12413,37 @@
 
         // 3. Messages canvas
         const msgWrap = createHtmlEl(doc, "div", "ms-mp-messages");
-        if (activeError) {
-          msgWrap.appendChild(createHtmlEl(doc, "div", "ms-mp-err", activeError));
+        const buildErrorBanner = () => {
+          const errEl = createHtmlEl(doc, "div", "ms-mp-err");
+          const mainEl = createHtmlEl(doc, "div", "ms-mp-err-main");
+          const icoEl = createSvgIcon(doc, [
+            { tag: "circle", cx: 12, cy: 12, r: 9.5 },
+            { d: "M12 8v5M12 16h.01" },
+          ], 15, { strokeWidth: 2 });
+          icoEl.setAttribute("class", "ms-mp-err-ico");
+          mainEl.appendChild(icoEl);
+          mainEl.appendChild(createHtmlEl(doc, "span", "ms-mp-err-text", activeError));
+          errEl.appendChild(mainEl);
+          if (activeRetry) {
+            const retryBtn = createHtmlEl(doc, "button", "ms-mp-err-retry");
+            retryBtn.type = "button";
+            retryBtn.dataset.msAct = "retry-error";
+            retryBtn.disabled = streamingNow;
+            retryBtn.title = "重新发送刚才的请求";
+            retryBtn.appendChild(createSvgIcon(doc, [
+              { d: "M21 12a9 9 0 1 1-2.64-6.36" },
+              { d: "M21 3v6h-6" },
+            ], 12, { strokeWidth: 2.1 }));
+            retryBtn.appendChild(doc.createTextNode("重试"));
+            retryBtn.addEventListener("click", () => {
+              retryModeRequest(activeMode);
+            });
+            errEl.appendChild(retryBtn);
+          }
+          return errEl;
+        };
+        if (activeError && !activeTurns.length) {
+          msgWrap.appendChild(buildErrorBanner());
         }
 
         const presetsByMode = () => {
@@ -12617,6 +12855,9 @@
             }
             msgWrap.appendChild(aEl);
           });
+          if (activeError) {
+            msgWrap.appendChild(buildErrorBanner());
+          }
         }
         root.appendChild(msgWrap);
 

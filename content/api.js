@@ -121,6 +121,20 @@
     return `zotero-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
   }
 
+  const DEFAULT_SSE_CONNECT_TIMEOUT_MS = 30000;
+  const DEFAULT_SSE_IDLE_TIMEOUT_MS = 90000;
+
+  function createSseTimeoutError(stage = "connect") {
+    const isConnect = stage === "connect";
+    const err = new Error(
+      isConnect ? "连接明识服务器超时（请检查网络/代理）" : "模型响应超时"
+    );
+    err.code = isConnect ? "MINGSEEK_CONNECT_TIMEOUT" : "MINGSEEK_IDLE_TIMEOUT";
+    err.isTimeout = true;
+    err.timeoutStage = isConnect ? "connect" : "idle";
+    return err;
+  }
+
   function sanitizeFilename(name, fallback = "document.pdf") {
     const cleaned = String(name || "")
       .replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_")
@@ -141,6 +155,11 @@
       atobFn = null,
       cryptoObj = null,
       TextDecoderCtor = null,
+      AbortControllerCtor = null,
+      setTimeoutFn = null,
+      clearTimeoutFn = null,
+      sseConnectTimeoutMs = DEFAULT_SSE_CONNECT_TIMEOUT_MS,
+      sseIdleTimeoutMs = DEFAULT_SSE_IDLE_TIMEOUT_MS,
     }) {
       this.serverUrl = normalizeServerUrl(serverUrl);
       this.apiToken = String(apiToken || "").trim();
@@ -151,6 +170,19 @@
       this.atobFn = atobFn || (typeof atob === "function" ? atob : null);
       this.cryptoObj = cryptoObj || (typeof crypto !== "undefined" ? crypto : null);
       this.TextDecoderCtor = TextDecoderCtor || (typeof TextDecoder === "function" ? TextDecoder : null);
+      this.AbortControllerCtor = AbortControllerCtor || (typeof AbortController === "function" ? AbortController : null);
+      this.setTimeoutFn = typeof setTimeoutFn === "function"
+        ? setTimeoutFn
+        : (typeof setTimeout === "function" ? setTimeout.bind(globalThis) : null);
+      this.clearTimeoutFn = typeof clearTimeoutFn === "function"
+        ? clearTimeoutFn
+        : (typeof clearTimeout === "function" ? clearTimeout.bind(globalThis) : null);
+      this.sseConnectTimeoutMs = Number.isFinite(Number(sseConnectTimeoutMs)) && Number(sseConnectTimeoutMs) > 0
+        ? Number(sseConnectTimeoutMs)
+        : DEFAULT_SSE_CONNECT_TIMEOUT_MS;
+      this.sseIdleTimeoutMs = Number.isFinite(Number(sseIdleTimeoutMs)) && Number(sseIdleTimeoutMs) > 0
+        ? Number(sseIdleTimeoutMs)
+        : DEFAULT_SSE_IDLE_TIMEOUT_MS;
       if (!this.fetchImpl) {
         throw new Error("当前 Zotero 环境缺少 fetch 接口");
       }
@@ -367,44 +399,219 @@
       return this.requestJson("/v1/copilot/quota");
     }
 
-    async _postSse(path, payload, { signal = undefined, onDelta = null, onReasoning = null, onDone = null, onError = null } = {}) {
+    async _postSse(
+      path,
+      payload,
+      {
+        signal = undefined,
+        onDelta = null,
+        onReasoning = null,
+        onDone = null,
+        onError = null,
+        connectTimeoutMs = undefined,
+        idleTimeoutMs = undefined,
+      } = {}
+    ) {
       const copilotHelper = this._resolveCopilotHelper();
-      const resp = await this.fetchImpl(`${this.serverUrl}${path}`, {
-        method: "POST",
-        headers: this._authHeaders({
-          "Content-Type": "application/json",
-          Accept: "text/event-stream",
-        }),
-        body: JSON.stringify(payload),
-        signal,
-      });
-      if (!resp.ok) {
-        const text = await resp.text().catch(() => "");
-        let data = null;
-        if (text) {
-          try {
-            data = JSON.parse(text);
-          } catch {
-            data = { detail: text.slice(0, 300) };
+      const setTo = this.setTimeoutFn;
+      const clearTo = this.clearTimeoutFn;
+      const connectMs = (connectTimeoutMs === 0 || connectTimeoutMs === null)
+        ? 0
+        : (Number.isFinite(Number(connectTimeoutMs)) && Number(connectTimeoutMs) > 0
+          ? Number(connectTimeoutMs)
+          : this.sseConnectTimeoutMs);
+      const idleMs = (idleTimeoutMs === 0 || idleTimeoutMs === null)
+        ? 0
+        : (Number.isFinite(Number(idleTimeoutMs)) && Number(idleTimeoutMs) > 0
+          ? Number(idleTimeoutMs)
+          : this.sseIdleTimeoutMs);
+
+      const reqController = this.AbortControllerCtor ? new this.AbortControllerCtor() : null;
+      let userAborted = Boolean(signal && signal.aborted);
+      let connectTimedOut = false;
+      let idleTimedOut = false;
+
+      if (userAborted) {
+        if (reqController) {
+          try { reqController.abort(); } catch {}
+        }
+        const abortErr = new Error("The operation was aborted.");
+        abortErr.name = "AbortError";
+        throw abortErr;
+      }
+
+      let onExternalAbort = null;
+      if (signal && typeof signal.addEventListener === "function") {
+        onExternalAbort = () => {
+          userAborted = true;
+          if (reqController) {
+            try { reqController.abort(); } catch {}
+          }
+        };
+        signal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+      const effectiveSignal = reqController ? reqController.signal : signal;
+
+      try {
+        // Layer 1: Connect / HTTP response-header timeout (default 30s)
+        let resp;
+        let connectTimer = null;
+        try {
+          const fetchPromise = this.fetchImpl(`${this.serverUrl}${path}`, {
+            method: "POST",
+            headers: this._authHeaders({
+              "Content-Type": "application/json",
+              Accept: "text/event-stream",
+            }),
+            body: JSON.stringify(payload),
+            signal: effectiveSignal,
+          });
+          if (connectMs > 0 && setTo) {
+            resp = await new Promise((resolve, reject) => {
+              let settled = false;
+              connectTimer = setTo(() => {
+                if (settled) return;
+                settled = true;
+                connectTimer = null;
+                if (!userAborted) {
+                  connectTimedOut = true;
+                  if (reqController) {
+                    try { reqController.abort(); } catch {}
+                  }
+                  reject(createSseTimeoutError("connect"));
+                }
+              }, connectMs);
+              Promise.resolve(fetchPromise).then(
+                (val) => {
+                  if (settled) return;
+                  settled = true;
+                  if (connectTimer !== null && clearTo) {
+                    try { clearTo(connectTimer); } catch {}
+                    connectTimer = null;
+                  }
+                  resolve(val);
+                },
+                (err) => {
+                  if (settled) return;
+                  settled = true;
+                  if (connectTimer !== null && clearTo) {
+                    try { clearTo(connectTimer); } catch {}
+                    connectTimer = null;
+                  }
+                  reject(err);
+                }
+              );
+            });
+          } else {
+            resp = await fetchPromise;
+          }
+        } catch (fetchErr) {
+          if (connectTimedOut && !userAborted) {
+            throw createSseTimeoutError("connect");
+          }
+          throw fetchErr;
+        } finally {
+          if (connectTimer !== null && clearTo) {
+            try { clearTo(connectTimer); } catch {}
+            connectTimer = null;
           }
         }
-        const err = new Error(extractErrorMessage(data, resp.status));
-        err.status = resp.status;
-        err.payload = data;
-        throw err;
+
+        if (!resp.ok) {
+          let text = "";
+          if (typeof resp.text === "function") {
+            const errBodyMs = connectMs > 0 ? Math.min(connectMs, 15000) : 15000;
+            let bodyTimer = null;
+            try {
+              text = await new Promise((resolve) => {
+                let done = false;
+                if (setTo) {
+                  bodyTimer = setTo(() => {
+                    if (done) return;
+                    done = true;
+                    bodyTimer = null;
+                    resolve("");
+                  }, errBodyMs);
+                }
+                Promise.resolve(resp.text()).then(
+                  (t) => {
+                    if (done) return;
+                    done = true;
+                    if (bodyTimer !== null && clearTo) {
+                      try { clearTo(bodyTimer); } catch {}
+                      bodyTimer = null;
+                    }
+                    resolve(t || "");
+                  },
+                  () => {
+                    if (done) return;
+                    done = true;
+                    if (bodyTimer !== null && clearTo) {
+                      try { clearTo(bodyTimer); } catch {}
+                      bodyTimer = null;
+                    }
+                    resolve("");
+                  }
+                );
+              });
+            } finally {
+              if (bodyTimer !== null && clearTo) {
+                try { clearTo(bodyTimer); } catch {}
+                bodyTimer = null;
+              }
+            }
+          }
+          let data = null;
+          if (text) {
+            try {
+              data = JSON.parse(text);
+            } catch {
+              data = { detail: text.slice(0, 300) };
+            }
+          }
+          const err = new Error(extractErrorMessage(data, resp.status));
+          err.status = resp.status;
+          err.payload = data;
+          throw err;
+        }
+
+        // Layer 2: Connected SSE idle-output timeout (default 90s)
+        try {
+          return await copilotHelper.parseSseStream(resp, {
+            onDelta,
+            onReasoning,
+            onDone,
+            onError,
+            TextDecoderCtor: this.TextDecoderCtor,
+            idleTimeoutMs: idleMs,
+            signal: effectiveSignal,
+            setTimeoutFn: setTo,
+            clearTimeoutFn: clearTo,
+            onIdleTimeout: () => {
+              if (!userAborted) {
+                idleTimedOut = true;
+                if (reqController) {
+                  try { reqController.abort(); } catch {}
+                }
+              }
+            },
+          });
+        } catch (streamErr) {
+          if (idleTimedOut && !userAborted) {
+            throw createSseTimeoutError("idle");
+          }
+          throw streamErr;
+        }
+      } finally {
+        if (onExternalAbort && signal && typeof signal.removeEventListener === "function") {
+          try { signal.removeEventListener("abort", onExternalAbort); } catch {}
+        }
       }
-      return copilotHelper.parseSseStream(resp, {
-        onDelta,
-        onReasoning,
-        onDone,
-        onError,
-        TextDecoderCtor: this.TextDecoderCtor,
-      });
     }
 
     async streamJobCopilotChat(
       jobId,
-      { question, selectedText = "", imageDataUrl = "", blockId = null, history = [], signal = undefined, onDelta = null, onReasoning = null, onDone = null } = {}
+      { question, selectedText = "", imageDataUrl = "", blockId = null, history = [], signal = undefined, onDelta = null, onReasoning = null, onDone = null, connectTimeoutMs = undefined, idleTimeoutMs = undefined } = {}
     ) {
       const body = {
         question: String(question || "").trim(),
@@ -415,7 +622,7 @@
       if (cleanSel) body.selected_text = cleanSel.slice(0, 4000);
       const cleanImg = String(imageDataUrl || "").trim();
       if (cleanImg) body.image_data_url = cleanImg;
-      return this._postSse(`/v1/jobs/${jobId}/copilot/chat`, body, { signal, onDelta, onReasoning, onDone });
+      return this._postSse(`/v1/jobs/${jobId}/copilot/chat`, body, { signal, onDelta, onReasoning, onDone, connectTimeoutMs, idleTimeoutMs });
     }
 
     async streamTextCopilotChat({
@@ -431,6 +638,8 @@
       onDelta = null,
       onReasoning = null,
       onDone = null,
+      connectTimeoutMs = undefined,
+      idleTimeoutMs = undefined,
     } = {}) {
       const body = {
         question: String(question || "").trim(),
@@ -443,7 +652,7 @@
       };
       const cleanImg = String(imageDataUrl || "").trim();
       if (cleanImg) body.image_data_url = cleanImg;
-      return this._postSse("/v1/copilot/text-chat", body, { signal, onDelta, onReasoning, onDone });
+      return this._postSse("/v1/copilot/text-chat", body, { signal, onDelta, onReasoning, onDone, connectTimeoutMs, idleTimeoutMs });
     }
 
     async streamDualChannelCopilotChat({
@@ -460,6 +669,8 @@
       onReasoning = null,
       onDone = null,
       onFallbackToText = null,
+      connectTimeoutMs = undefined,
+      idleTimeoutMs = undefined,
     } = {}) {
       const cleanJobId = String(jobId || "").trim();
       if (cleanJobId) {
@@ -471,6 +682,8 @@
             imageDataUrl,
             history,
             signal,
+            connectTimeoutMs,
+            idleTimeoutMs,
             onReasoning: (piece, full) => {
               emittedDelta = true;
               if (typeof onReasoning === "function") onReasoning(piece, full);
@@ -504,6 +717,8 @@
               onDelta,
               onReasoning,
               onDone,
+              connectTimeoutMs,
+              idleTimeoutMs,
             });
             return { ...fallbackRes, channel: "text", fellBackFromJob: true };
           }
@@ -522,6 +737,8 @@
         onDelta,
         onReasoning,
         onDone,
+        connectTimeoutMs,
+        idleTimeoutMs,
       });
       return { ...res, channel: "text", fellBackFromJob: false };
     }
@@ -535,6 +752,8 @@
     normalizeServerUrl,
     sanitizeFilename,
     extractErrorMessage,
+    DEFAULT_SSE_CONNECT_TIMEOUT_MS,
+    DEFAULT_SSE_IDLE_TIMEOUT_MS,
   };
 
   if (typeof module !== "undefined" && module.exports) {

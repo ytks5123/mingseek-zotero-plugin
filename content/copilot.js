@@ -6,6 +6,7 @@
   const COMPLETED_JOB_PRUNE_MS = 14 * 24 * 60 * 60 * 1000;
   const MAX_COMPLETED_JOB_ENTRIES = 200;
   const DEFAULT_CONTEXT_MAX_CHARS = 28000;
+  const DEFAULT_SSE_IDLE_TIMEOUT_MS = 90000;
 
   const QUICK_PROMPTS = [
     {
@@ -229,11 +230,121 @@
     }
   }
 
-  async function parseSseStream(response, { onDelta = null, onReasoning = null, onDone = null, onError = null, TextDecoderCtor = null } = {}) {
+  function createSseTimeoutError(stage = "idle", message = "") {
+    const isConnect = stage === "connect";
+    const err = new Error(
+      message || (isConnect ? "连接明识服务器超时（请检查网络/代理）" : "模型响应超时")
+    );
+    err.code = isConnect ? "MINGSEEK_CONNECT_TIMEOUT" : "MINGSEEK_IDLE_TIMEOUT";
+    err.isTimeout = true;
+    err.timeoutStage = isConnect ? "connect" : "idle";
+    return err;
+  }
+
+  async function parseSseStream(
+    response,
+    {
+      onDelta = null,
+      onReasoning = null,
+      onDone = null,
+      onError = null,
+      TextDecoderCtor = null,
+      idleTimeoutMs = DEFAULT_SSE_IDLE_TIMEOUT_MS,
+      signal = undefined,
+      onIdleTimeout = null,
+      setTimeoutFn = null,
+      clearTimeoutFn = null,
+    } = {}
+  ) {
     let fullText = "";
     let reasoningText = "";
     let doneEvent = null;
     let streamError = null;
+
+    const setTo = typeof setTimeoutFn === "function"
+      ? setTimeoutFn
+      : (typeof setTimeout === "function" ? setTimeout.bind(globalThis) : null);
+    const clearTo = typeof clearTimeoutFn === "function"
+      ? clearTimeoutFn
+      : (typeof clearTimeout === "function" ? clearTimeout.bind(globalThis) : null);
+    const effectiveIdleMs = (idleTimeoutMs === 0 || idleTimeoutMs === null)
+      ? 0
+      : (Number.isFinite(Number(idleTimeoutMs)) && Number(idleTimeoutMs) > 0
+        ? Number(idleTimeoutMs)
+        : DEFAULT_SSE_IDLE_TIMEOUT_MS);
+
+    const makeAbortError = () => {
+      const e = new Error("The operation was aborted.");
+      e.name = "AbortError";
+      return e;
+    };
+
+    const raceWithIdleAndAbort = (promise, { onTimeoutCancel = null } = {}) => {
+      if (signal && signal.aborted) {
+        if (typeof onTimeoutCancel === "function") {
+          try { onTimeoutCancel(); } catch {}
+        }
+        return Promise.reject(makeAbortError());
+      }
+      if (!effectiveIdleMs && !signal) {
+        return promise;
+      }
+      return new Promise((resolve, reject) => {
+        let settled = false;
+        let timerId = null;
+        let onAbort = null;
+        const cleanup = () => {
+          if (timerId !== null && clearTo) {
+            try { clearTo(timerId); } catch {}
+            timerId = null;
+          }
+          if (onAbort && signal && typeof signal.removeEventListener === "function") {
+            try { signal.removeEventListener("abort", onAbort); } catch {}
+            onAbort = null;
+          }
+        };
+        if (effectiveIdleMs > 0 && setTo) {
+          timerId = setTo(() => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            if (typeof onTimeoutCancel === "function") {
+              try { onTimeoutCancel(); } catch {}
+            }
+            if (typeof onIdleTimeout === "function") {
+              try { onIdleTimeout(); } catch {}
+            }
+            reject(createSseTimeoutError("idle"));
+          }, effectiveIdleMs);
+        }
+        if (signal && typeof signal.addEventListener === "function") {
+          onAbort = () => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            if (typeof onTimeoutCancel === "function") {
+              try { onTimeoutCancel(); } catch {}
+            }
+            reject(makeAbortError());
+          };
+          signal.addEventListener("abort", onAbort, { once: true });
+        }
+        Promise.resolve(promise).then(
+          (val) => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            resolve(val);
+          },
+          (err) => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            reject(err);
+          }
+        );
+      });
+    };
 
     const handleEvent = (ev) => {
       if (!ev || typeof ev !== "object") return;
@@ -286,15 +397,25 @@
           ? TextDecoderCtor
           : (typeof TextDecoder === "function" ? TextDecoder : null);
       if (!TDCtor) {
-        const fallbackText = await response.text();
+        const fallbackText = await raceWithIdleAndAbort(response.text());
         drainBuffer(fallbackText, true);
       } else {
         const decoder = new TDCtor("utf-8");
         const reader = response.body.getReader();
         let buffer = "";
+        const cancelReader = () => {
+          try {
+            const p = reader.cancel();
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          } catch {
+            // ignore
+          }
+        };
         try {
           while (true) {
-            const { value, done } = await reader.read();
+            const { value, done } = await raceWithIdleAndAbort(reader.read(), {
+              onTimeoutCancel: cancelReader,
+            });
             if (done) break;
             if (value) {
               buffer += decoder.decode(value, { stream: true });
@@ -315,7 +436,7 @@
         }
       }
     } else if (response && typeof response.text === "function") {
-      const fallbackText = await response.text();
+      const fallbackText = await raceWithIdleAndAbort(response.text());
       drainBuffer(fallbackText, true);
     }
 
@@ -3603,6 +3724,8 @@ ${parts.join("\n")}
     buildLibraryRadarContext,
     extractCitedPaperIndices,
     parseStudioRect,
+    DEFAULT_SSE_IDLE_TIMEOUT_MS,
+    createSseTimeoutError,
   };
 
   if (typeof module !== "undefined" && module.exports) {
