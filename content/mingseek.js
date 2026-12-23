@@ -14,7 +14,7 @@
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.7.1-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.7.1-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.7.2-mp-v1";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -1392,6 +1392,43 @@
       #mingseek-sel-ctxmenu button.ms-ctx-btn:hover {
         background: rgba(37, 99, 235, 0.09) !important;
         color: var(--accent-blue, #1d4ed8) !important;
+      }
+      #mingseek-mode-tip {
+        position: fixed;
+        z-index: 2147483647;
+        pointer-events: none;
+        max-width: 268px;
+        padding: 9px 11px;
+        border-radius: 10px;
+        background: var(--material-background, #ffffff);
+        border: 1px solid rgba(15, 23, 42, 0.12);
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        color: var(--fill-primary, #0f172a);
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      #mingseek-mode-tip .ms-mt-title {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--fill-primary, #0f172a);
+        line-height: 1.3;
+      }
+      #mingseek-mode-tip .ms-mt-desc {
+        font-size: 11.5px;
+        font-weight: 400;
+        color: var(--fill-secondary, #475569);
+        line-height: 1.5;
+      }
+      #mingseek-mode-tip .ms-mt-run {
+        margin-top: 2px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--accent-blue, #2563eb);
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body h4 {
         margin: 12px 0 6px;
@@ -10386,6 +10423,53 @@
         if ((state.contextMode || "multi") === modeId) state.errorMessage = state.modeErrors[modeId];
       };
 
+      let modeTipTimer = null;
+      const hideModeTooltip = () => {
+        const clearTo = getWinGlobal("clearTimeout", hostWin);
+        if (modeTipTimer && clearTo) {
+          try { (hostWin ? clearTo.bind(hostWin) : clearTo)(modeTipTimer); } catch {}
+        }
+        modeTipTimer = null;
+        const stale = doc.getElementById("mingseek-mode-tip");
+        if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+      };
+      const showModeTooltip = (anchorEl, { tipTitle, tipDesc, running = false }) => {
+        hideModeTooltip();
+        if (!anchorEl || !anchorEl.isConnected || state.openMenu) return;
+        const mountTip = () => {
+          modeTipTimer = null;
+          if (!anchorEl.isConnected || !state.visible || state.openMenu) return;
+          const stale = doc.getElementById("mingseek-mode-tip");
+          if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+          const tip = createHtmlEl(doc, "div");
+          tip.id = "mingseek-mode-tip";
+          tip.setAttribute("role", "tooltip");
+          tip.appendChild(createHtmlEl(doc, "div", "ms-mt-title", tipTitle));
+          tip.appendChild(createHtmlEl(doc, "div", "ms-mt-desc", tipDesc));
+          if (running) {
+            const runLine = createHtmlEl(doc, "div", "ms-mt-run");
+            runLine.appendChild(createHtmlEl(doc, "span", "ms-mp-run-dot"));
+            runLine.appendChild(doc.createTextNode("正在后台生成回答，点击随时切回查看"));
+            tip.appendChild(runLine);
+          }
+          (doc.documentElement || doc.body).appendChild(tip);
+          const ar = anchorEl.getBoundingClientRect();
+          const tr = tip.getBoundingClientRect();
+          const curVw = Number(hostWin.innerWidth) || 1280;
+          const curVh = Number(hostWin.innerHeight) || 800;
+          const left = Math.max(8, Math.min(curVw - (tr.width || 250) - 8, ar.left));
+          const top = Math.min(curVh - (tr.height || 70) - 8, ar.bottom + 8);
+          tip.style.left = `${Math.round(left)}px`;
+          tip.style.top = `${Math.round(Math.max(8, top))}px`;
+        };
+        const setTo = getWinGlobal("setTimeout", hostWin);
+        if (setTo) {
+          modeTipTimer = (hostWin ? setTo.bind(hostWin) : setTo)(mountTip, 150);
+        } else {
+          mountTip();
+        }
+      };
+
       const syncModeRunningDots = () => {
         if (!root || !root.isConnected || !state.visible) return;
         for (const modeId of ["single", "multi", "radar", "general"]) {
@@ -10395,10 +10479,8 @@
           const existingDot = btn.querySelector(".ms-mp-run-dot");
           if (running && !existingDot) {
             btn.appendChild(createHtmlEl(doc, "span", "ms-mp-run-dot"));
-            btn.title = "正在后台生成回答，随时可点击切回查看";
           } else if (!running && existingDot) {
             existingDot.remove();
-            btn.title = "";
           }
         }
       };
@@ -10960,6 +11042,7 @@
       };
 
       const render = () => {
+        hideModeTooltip();
         if (!state.visible) {
           root.className = "";
           this._syncToolbarLogoState(hostWin, false);
@@ -11002,18 +11085,39 @@
         // 4-Mode Context Switcher (Plan A: kept directly accessible on 1 line)
         const modeSeg = createHtmlEl(doc, "div", "ms-mp-mode-seg");
         const modeDefs = [
-          { id: "single", label: "单篇" },
-          { id: "multi", label: "多文献", count: state.papers.length },
-          { id: "radar", narrowPrefix: "分类", label: "快筛" },
-          { id: "general", label: "通用" },
+          {
+            id: "single",
+            label: "单篇",
+            tipTitle: "单篇深度研读",
+            tipDesc: "精读当前 1 篇论文全文，支持划词解析与标回原文、页码范围切换、截取本页图表和精读模板笔记。",
+          },
+          {
+            id: "multi",
+            label: "多文献",
+            count: state.papers.length,
+            tipTitle: "多文献横向对比与综述",
+            tipDesc: "同时读最多 15 篇论文全文，一键生成对比表、撰写 Related Work，点 [文献# P页码] 直跳原文。",
+          },
+          {
+            id: "radar",
+            narrowPrefix: "分类",
+            label: "快筛",
+            tipTitle: "分类 / 文库题录快筛",
+            tipDesc: "快速扫描当前分类或全库（最多 120 篇题录与摘要），聚类选题、筛出必读文献并一键拉入多文献深读。",
+          },
+          {
+            id: "general",
+            label: "通用",
+            tipTitle: "通用学术 AI 助手",
+            tipDesc: "不绑定论文，随时润色学术英文、中英专业互译、写审稿回复或拆解公式，支持剪贴板与 Ctrl+V 贴图。",
+          },
         ];
         for (const md of modeDefs) {
           const isRunningBg = isModeStreaming(md.id);
           const mb = createHtmlEl(doc, "button", activeMode === md.id ? "ms-mp-mode-btn is-active" : "ms-mp-mode-btn");
           mb.type = "button";
           mb.dataset.msMode = md.id;
-          // Always allow free switching between modes even while an agent is streaming!
-          if (isRunningBg) mb.title = "正在后台生成回答，随时可点击切回查看";
+          mb.setAttribute("aria-label", `${md.tipTitle}：${md.tipDesc}`);
           if (md.narrowPrefix) {
             mb.appendChild(createHtmlEl(doc, "span", "ms-mp-narrow-hide", md.narrowPrefix));
           }
@@ -11024,7 +11128,13 @@
           if (isRunningBg) {
             mb.appendChild(createHtmlEl(doc, "span", "ms-mp-run-dot"));
           }
+          mb.addEventListener("mouseenter", () => {
+            showModeTooltip(mb, { tipTitle: md.tipTitle, tipDesc: md.tipDesc, running: isModeStreaming(md.id) });
+          });
+          mb.addEventListener("mouseleave", hideModeTooltip);
+          mb.addEventListener("mousedown", hideModeTooltip);
           mb.addEventListener("click", async () => {
+            hideModeTooltip();
             if (state.contextMode === md.id) return;
             const curTa = root.querySelector("textarea.ms-mp-textarea");
             if (curTa && state.modeDrafts) state.modeDrafts[activeMode] = curTa.value;
@@ -13394,6 +13504,15 @@
         this._tabNotifierID = null;
       }
       if (this._sidebarHosts) this._sidebarHosts.clear();
+      try {
+        for (const w of Zotero.getMainWindows()) {
+          const d = w && w.document;
+          const mt = d && d.getElementById("mingseek-mode-tip");
+          if (mt && mt.parentNode) mt.parentNode.removeChild(mt);
+          const cm = d && d.getElementById("mingseek-sel-ctxmenu");
+          if (cm && cm.parentNode) cm.parentNode.removeChild(cm);
+        }
+      } catch {}
       this._clearAllPdfQuoteHighlights();
       this._copilotSessions.clear();
       this._fulltextCache.clear();
