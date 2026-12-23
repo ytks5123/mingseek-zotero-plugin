@@ -9997,6 +9997,14 @@
     }
 
     async _detectTargetPdfLanguage(attachment, loadedPdf = null) {
+      // MingSeek-generated translated/comparison PDFs always contain the Chinese translation right half / body
+      if (attachment && isGeneratedAttachment(attachment)) {
+        try {
+          const title = String(attachment.getField("title") || "");
+          if (title.startsWith(COMPARISON_TITLE_PREFIX)) return "bilingual";
+        } catch {}
+        return "zh";
+      }
       try {
         if (loadedPdf && typeof loadedPdf.getPageData === "function") {
           const sampleParts = [];
@@ -10008,7 +10016,8 @@
               : pdfTextItemsToPlainText(pd.items);
             if (txt) sampleParts.push(txt);
           }
-          const sample = sampleParts.join("\n").slice(0, 4000);
+          // Keep full page sample (up to 24k chars) so side-by-side bilingual PDFs never drop the right-hand Chinese text!
+          const sample = sampleParts.join("\n").slice(0, 24000);
           const nonSpace = sample.replace(/\s+/g, "");
           if (nonSpace.length >= 40) {
             const cjk = (nonSpace.match(/[\u3400-\u9fff]/g) || []).length;
@@ -10020,13 +10029,6 @@
         }
       } catch (err) {
         log(`_detectTargetPdfLanguage fallback: ${err}`);
-      }
-      if (attachment && isGeneratedAttachment(attachment)) {
-        try {
-          const title = String(attachment.getField("title") || "");
-          if (title.startsWith(COMPARISON_TITLE_PREFIX)) return "bilingual";
-        } catch {}
-        return "zh";
       }
       return "auto";
     }
@@ -10043,11 +10045,11 @@
           let txt = (pd.chars && pd.chars.length)
             ? zoteroCharsToPlainText(pd.chars)
             : pdfTextItemsToPlainText(pd.items);
-          // For bilingual side-by-side PDFs, prefer Chinese paragraphs if a page is very dense so neither Chinese body nor tail pages get truncated out
-          if (targetPdfLang === "bilingual" && txt.length > 2200) {
+          // For bilingual side-by-side PDFs, prefer the Chinese translation side so highlights land accurately on the right-hand Chinese column and budget covers all pages
+          if (targetPdfLang === "bilingual" && txt.length > 800) {
             const zhLines = txt.split("\n").filter((ln) => /[\u3400-\u9fff]/.test(ln));
             const zhJoined = zhLines.join("\n").trim();
-            if (zhJoined.length >= 200) {
+            if (zhJoined.length >= 120) {
               txt = zhJoined;
             }
           }
@@ -10319,12 +10321,19 @@
           effectiveMeta = `${effectiveMeta ? `${effectiveMeta}\n` : ""}分页提示：下文已按当前打开的 PDF 真实分页标注 [第N页]，请务必逐字照抄对应页中的自然语言原句作为 quote 并核准 page 页码。`;
         }
 
+        // Invariant: never ask LLM to output English quotes when the context sent to LLM is Chinese (prevents back-translation synonym misses!)
+        let promptTargetLang = effectiveJobId ? "zh" : targetPdfLang;
+        if (!effectiveJobId && targetPdfLang === "bilingual" && effectiveContextText) {
+          const zhCnt = (effectiveContextText.match(/[\u3400-\u9fff]/g) || []).length;
+          if (zhCnt >= 80) promptTargetLang = "zh";
+        }
+
         const prompt = copilotMod.buildAutoAnnotatePrompt({
           title: (ctxInfo && ctxInfo.title) || "",
           totalPages,
           categories,
           maxHighlights,
-          targetPdfLang,
+          targetPdfLang: promptTargetLang,
         });
 
         let lastRenderAt = 0;

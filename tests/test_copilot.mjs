@@ -1508,3 +1508,27 @@ test("v0.8.2 left outline survives React sidebar unmount/remount, uses chrome Mu
   assert.equal(/if \(this\._mountLeftOutlineInDoc\(reader, rDoc\)\)\s*\{\s*try \{ obs\.disconnect\(\)/.test(loBody), false, "observer must stay alive across React sidebar unmount/remount");
   assert.match(loBody, /msLoClickBound/);
 });
+
+
+test("v0.8.3 bilingual comparison PDF prioritizes generated-attachment detection, samples full 24k chars, and enforces jobId->zh language invariant", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  const detStart = msSrc.indexOf("    async _detectTargetPdfLanguage(");
+  const detEnd = msSrc.indexOf("    async _extractPaginatedTextForAutoAnnotate(");
+  assert.ok(detStart > 0 && detEnd > detStart, "locate _detectTargetPdfLanguage bounds");
+  const detBody = msSrc.slice(detStart, detEnd);
+  const genIdx = detBody.indexOf("isGeneratedAttachment(attachment)");
+  const loadIdx = detBody.indexOf("loadedPdf.getPageData");
+  assert.ok(genIdx > 0 && loadIdx > genIdx, "isGeneratedAttachment must run before page sampling");
+  assert.match(detBody, /\.slice\(0,\s*24000\)/);
+  assert.equal(/\.slice\(0,\s*4000\)/.test(detBody), false, "must not truncate bilingual sample at 4000 chars");
+
+  const annStart = msSrc.indexOf("    async generateAutoAnnotationsForPaper(");
+  const annEnd = msSrc.indexOf("    async saveAutoAnnotateSummaryAsNote(");
+  assert.ok(annStart > 0 && annEnd > annStart, "locate generateAutoAnnotationsForPaper bounds");
+  const annBody = msSrc.slice(annStart, annEnd);
+  assert.match(annBody, /let promptTargetLang = effectiveJobId \? "zh" : targetPdfLang;/);
+  assert.match(annBody, /targetPdfLang:\s*promptTargetLang/);
+});
