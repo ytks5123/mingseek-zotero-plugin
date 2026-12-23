@@ -1477,3 +1477,34 @@ test("v0.8.1 mingseek.js Xray unwrapping & native Zotero chars guardrails are wi
   // Ensure no raw unwaived `const page = await pdfDoc.getPage(` remains anywhere in mingseek.js
   assert.equal(/const page = await pdfDoc\.getPage\(/.test(msSrc), false, "unwaived pdfDoc.getPage must not exist");
 });
+
+
+test("v0.8.2 left outline survives React sidebar unmount/remount, uses chrome MutationObserver, and generateAiOutlineForPaper has no undefined usedOpenPdfText", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  // 1. generateAiOutlineForPaper must NOT reference usedOpenPdfText
+  const genStart = msSrc.indexOf("async generateAiOutlineForPaper(");
+  const genEnd = msSrc.indexOf("async openLeftOutlineForItem(");
+  assert.ok(genStart > 0 && genEnd > genStart, "locate generateAiOutlineForPaper bounds");
+  const genBody = msSrc.slice(genStart, genEnd);
+  assert.equal(/\busedOpenPdfText\b/.test(genBody), false, "generateAiOutlineForPaper must not reference usedOpenPdfText");
+
+  // 2. generateAutoAnnotationsForPaper MUST use usedOpenPdfText for modeLabel
+  const annStart = msSrc.indexOf("async generateAutoAnnotationsForPaper(");
+  const annEnd = msSrc.indexOf("async saveAutoAnnotateSummaryAsNote(");
+  assert.ok(annStart > 0 && annEnd > annStart, "locate generateAutoAnnotationsForPaper bounds");
+  const annBody = msSrc.slice(annStart, annEnd);
+  assert.match(annBody, /let usedOpenPdfText = false;/);
+  assert.match(annBody, /parsed\.modeLabel = usedOpenPdfText \?/);
+
+  // 3. _setupReaderLeftOutline must prefer chrome-realm MutationObserver (getWinGlobal) and NOT disconnect on first mount
+  const loStart = msSrc.indexOf("    _setupReaderLeftOutline(reader, rDoc) {");
+  const loEnd = msSrc.indexOf("    _mountLeftOutlineInDoc(reader, rDoc) {");
+  assert.ok(loStart > 0 && loEnd > loStart, "locate _setupReaderLeftOutline bounds");
+  const loBody = msSrc.slice(loStart, loEnd);
+  assert.match(loBody, /const MO = getWinGlobal\("MutationObserver"/);
+  assert.equal(/if \(this\._mountLeftOutlineInDoc\(reader, rDoc\)\)\s*\{\s*try \{ obs\.disconnect\(\)/.test(loBody), false, "observer must stay alive across React sidebar unmount/remount");
+  assert.match(loBody, /msLoClickBound/);
+});

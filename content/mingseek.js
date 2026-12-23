@@ -8730,10 +8730,25 @@
           {
             notify(event, type) {
               if (type !== "tab" || event !== "select") return;
+              const win = getHostWindow();
+              const setTo = getWinGlobal("setTimeout", win);
+              const syncReaderTab = () => {
+                try {
+                  const activeTabID = win && win.Zotero_Tabs && win.Zotero_Tabs.selectedID;
+                  const reader = activeTabID && Zotero.Reader && typeof Zotero.Reader.getByTabID === "function"
+                    ? Zotero.Reader.getByTabID(activeTabID)
+                    : null;
+                  const rDoc = reader && reader._iframeWindow && reader._iframeWindow.document;
+                  if (reader && rDoc) self._setupReaderLeftOutline(reader, rDoc);
+                } catch {}
+              };
+              if (setTo) {
+                try { setTo.call(win, syncReaderTab, 80); } catch {}
+              } else {
+                syncReaderTab();
+              }
               const st = self._multiPaperState;
               if (st && st.visible && st.viewMode === "dock" && typeof st.syncSidebarHostForActiveTab === "function") {
-                const win = getHostWindow();
-                const setTo = getWinGlobal("setTimeout", win);
                 if (setTo) {
                   try { setTo.call(win, () => void st.syncSidebarHostForActiveTab(), 60); } catch {}
                 } else {
@@ -9713,7 +9728,7 @@
         }
         const activePreset = settings.presets.find((p) => p.id === settings.activePresetId) || settings.presets[0];
         parsed.model = (result.doneEvent && result.doneEvent.model) || "deepseek-flash";
-        parsed.modeLabel = usedOpenPdfText ? "当前 PDF 原文" : ((ctxInfo && ctxInfo.modeLabel) || "本地全文");
+        parsed.modeLabel = (ctxInfo && ctxInfo.modeLabel) || "本地全文";
         parsed.presetName = activePreset ? activePreset.name : "默认";
         parsed.pageRangeLabel = cleanRange ? `P${cleanRange.start}-P${cleanRange.end}` : "全文";
         parsed.generatedAt = Date.now();
@@ -10393,7 +10408,7 @@
         }
 
         parsed.model = (result.doneEvent && result.doneEvent.model) || "deepseek-flash";
-        parsed.modeLabel = (ctxInfo && ctxInfo.modeLabel) || "本地全文";
+        parsed.modeLabel = usedOpenPdfText ? "当前 PDF 原文" : ((ctxInfo && ctxInfo.modeLabel) || "本地全文");
         parsed.highlightHits = highlightHits;
         parsed.pinHits = pinHits;
         parsed.attachmentID = attachment.id;
@@ -10576,19 +10591,81 @@
       if (!reader || !rDoc) return;
       try {
         ensureLeftOutlineStyles(rDoc);
-        const mounted = this._mountLeftOutlineInDoc(reader, rDoc);
-        if (!mounted && !this._leftOutlineObservers.has(rDoc)) {
-          const MO = (rDoc.defaultView && rDoc.defaultView.MutationObserver) || getWinGlobal("MutationObserver");
-          if (MO && rDoc.body) {
+        this._mountLeftOutlineInDoc(reader, rDoc);
+
+        const hostWin = (reader && reader._window) || getHostWindow();
+        if (!this._leftOutlineObservers.has(rDoc)) {
+          // CRITICAL: Must prefer chrome-realm MutationObserver (getWinGlobal) over content-compartment rDoc.defaultView.MutationObserver!
+          // In Firefox/Gecko XPConnect, content-compartment MutationObserver fails to invoke chrome callbacks.
+          // Also NEVER disconnect after first mount: Zotero Reader's React unmounts & recreates <Sidebar> whenever sidebarOpen toggles!
+          const MO = getWinGlobal("MutationObserver", hostWin) || (rDoc.defaultView && rDoc.defaultView.MutationObserver);
+          const observeRoot = rDoc.body || rDoc.documentElement;
+          if (MO && observeRoot) {
+            let scheduled = false;
+            const setTo = getWinGlobal("setTimeout", hostWin);
+            const ensureMounted = () => {
+              scheduled = false;
+              try {
+                const ov = rDoc.getElementById("outlineView");
+                if (!ov || !ov.parentElement) return;
+                const sw = rDoc.getElementById("mingseek-lo-switcher");
+                const pn = rDoc.getElementById("mingseek-lo-pane");
+                if (sw && pn && sw.isConnected && pn.isConnected && sw.parentElement === ov.parentElement && pn.parentElement === ov.parentElement) {
+                  return;
+                }
+                ensureLeftOutlineStyles(rDoc);
+                this._mountLeftOutlineInDoc(reader, rDoc);
+              } catch (err) {
+                log(`_setupReaderLeftOutline remount skipped: ${err}`);
+              }
+            };
             const obs = new MO(() => {
-              if (this._mountLeftOutlineInDoc(reader, rDoc)) {
-                try { obs.disconnect(); } catch {}
-                this._leftOutlineObservers.delete(rDoc);
+              const ov = rDoc.getElementById("outlineView");
+              if (!ov || !ov.parentElement) return;
+              const sw = rDoc.getElementById("mingseek-lo-switcher");
+              if (sw && sw.isConnected && sw.parentElement === ov.parentElement) return;
+              if (scheduled) return;
+              scheduled = true;
+              if (setTo) {
+                (hostWin ? setTo.bind(hostWin) : setTo)(ensureMounted, 16);
+              } else {
+                ensureMounted();
               }
             });
-            obs.observe(rDoc.body, { childList: true, subtree: true });
+            obs.observe(observeRoot, { childList: true, subtree: true });
             this._leftOutlineObservers.set(rDoc, obs);
+            try {
+              if (rDoc.defaultView && typeof rDoc.defaultView.addEventListener === "function") {
+                rDoc.defaultView.addEventListener("unload", () => {
+                  try { obs.disconnect(); } catch {}
+                  this._leftOutlineObservers.delete(rDoc);
+                }, { once: true });
+              }
+            } catch {}
           }
+        }
+
+        // Belt-and-suspenders: also re-check right after sidebar toggle / outline tab clicks
+        const rootEl = rDoc.documentElement;
+        if (rootEl && !rootEl.dataset.msLoClickBound) {
+          rootEl.dataset.msLoClickBound = "1";
+          const setTo = getWinGlobal("setTimeout", hostWin);
+          rDoc.addEventListener("click", () => {
+            if (!setTo) {
+              try { this._mountLeftOutlineInDoc(reader, rDoc); } catch {}
+              return;
+            }
+            (hostWin ? setTo.bind(hostWin) : setTo)(() => {
+              try {
+                const ov = rDoc.getElementById("outlineView");
+                const sw = rDoc.getElementById("mingseek-lo-switcher");
+                if (ov && (!sw || !sw.isConnected || sw.parentElement !== ov.parentElement)) {
+                  ensureLeftOutlineStyles(rDoc);
+                  this._mountLeftOutlineInDoc(reader, rDoc);
+                }
+              } catch {}
+            }, 60);
+          }, true);
         }
       } catch (err) {
         log(`_setupReaderLeftOutline skipped: ${err}`);
@@ -10608,10 +10685,16 @@
       const { canonicalItem, canonicalKey } = target;
       const hostWin = (reader && reader._window) || getHostWindow();
 
-      // Already mounted cleanly for this exact doc & canonicalKey?
+      // Already mounted cleanly inside this exact outlineView wrapper for this canonicalKey?
       const existingSwitcher = rDoc.getElementById("mingseek-lo-switcher");
       const existingPane = rDoc.getElementById("mingseek-lo-pane");
-      if (existingSwitcher && existingPane && existingPane.dataset.canonicalKey === canonicalKey) {
+      if (
+        existingSwitcher && existingPane
+        && existingSwitcher.isConnected && existingPane.isConnected
+        && existingSwitcher.parentElement === wrapper
+        && existingPane.parentElement === wrapper
+        && existingPane.dataset.canonicalKey === canonicalKey
+      ) {
         return true;
       }
       if (existingSwitcher && existingSwitcher.parentNode) existingSwitcher.parentNode.removeChild(existingSwitcher);
@@ -10625,8 +10708,9 @@
 
       const session = this._getCopilotSession(canonicalKey);
       const copilotMod = this._copilotModule;
+      const rememberedMode = (rDoc.documentElement && rDoc.documentElement.dataset && rDoc.documentElement.dataset.msLoMode) || "native";
       const state = {
-        mode: "native", // "native" | "ai" | "annotate"
+        mode: (rememberedMode === "ai" || rememberedMode === "annotate") ? rememberedMode : "native", // "native" | "ai" | "annotate"
         settingsOpen: false,
         filterQuery: "",
         activeSectionId: "",
@@ -10677,6 +10761,9 @@
 
       const setMode = (nextMode) => {
         state.mode = (nextMode === "ai" || nextMode === "annotate") ? nextMode : "native";
+        if (rDoc.documentElement && rDoc.documentElement.dataset) {
+          rDoc.documentElement.dataset.msLoMode = state.mode;
+        }
         wrapper.setAttribute("data-ms-outline-mode", state.mode);
         nativeTab.className = state.mode === "native" ? "ms-lo-seg-btn is-active" : "ms-lo-seg-btn";
         aiTab.className = state.mode === "ai" ? "ms-lo-seg-btn is-active" : "ms-lo-seg-btn";
@@ -10687,7 +10774,10 @@
       nativeTab.addEventListener("click", () => setMode("native"));
       aiTab.addEventListener("click", () => setMode("ai"));
       annTab.addEventListener("click", () => setMode("annotate"));
-      wrapper.setAttribute("data-ms-outline-mode", "native");
+      wrapper.setAttribute("data-ms-outline-mode", state.mode);
+      nativeTab.className = state.mode === "native" ? "ms-lo-seg-btn is-active" : "ms-lo-seg-btn";
+      aiTab.className = state.mode === "ai" ? "ms-lo-seg-btn is-active" : "ms-lo-seg-btn";
+      annTab.className = state.mode === "annotate" ? "ms-lo-seg-btn is-active" : "ms-lo-seg-btn";
 
       const jumpToPage = (pageNum, secId = "") => {
         if (secId) {
@@ -11495,6 +11585,9 @@
         },
       };
       this._leftOutlineBindings.add(binding);
+      if (state.mode === "ai" || state.mode === "annotate") {
+        try { render(); } catch {}
+      }
       return true;
     }
 
