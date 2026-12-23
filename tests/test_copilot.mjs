@@ -1244,3 +1244,120 @@ test("v0.7.3 dual-layer SSE timeouts (connect 30s / idle 90s), chunk timer reset
     (err) => err && err.name === "AbortError" && !err.isTimeout
   );
 });
+
+
+test("v0.8.0 AI Auto-Annotate prompt, JSON parser, fuzzy PDF text-to-rects matcher (EN & CJK), and persistence", () => {
+  // 1. Prompt respects language hint & category list
+  const pEn = copilot.buildAutoAnnotatePrompt({ title: "Hybrid Jaya FJSP", totalPages: 14, targetPdfLang: "en", maxHighlights: 6 });
+  assert.ok(pEn.includes("英文原版"));
+  assert.ok(pEn.includes("Hybrid Jaya FJSP"));
+  const pZh = copilot.buildAutoAnnotatePrompt({ title: "混合Jaya", totalPages: 14, targetPdfLang: "zh" });
+  assert.ok(pZh.includes("中文版本"));
+
+  // 2. Resilient JSON parser handles fenced JSON + LaTeX backslashes + clamps pages & score
+  const rawResp = `<think>分析中...</think>
+\`\`\`json
+{
+  "evaluation": {
+    "score": 8.7,
+    "one_liner": "提出基于多关键路径的混合 Jaya 算法，有效突破 FJSP 局部最优。",
+    "strengths": ["结合禁忌搜索处理多条关键路径", "在 6 组真实工厂规模算例验证扩展性"],
+    "weaknesses": ["未考虑机器突发故障的动态重调度"],
+    "reading_advice": "重点精读第 4-6 页算法设计与第 11 页案例研究。"
+  },
+  "highlights": [
+    { "category": "problem", "page": 1, "quote": "multiple critical paths are a major obstacle to metaheuristics", "comment": "指出核心瓶颈：多条关键路径导致单路径邻域搜索失效。" },
+    { "category": "method", "page": 99, "quote": "hybrid Jaya algorithm with tabu search", "comment": "核心公式 $\\\\min C_{\\\\max}$ 通过增量估计加速。" },
+    { "category": "method", "page": 2, "quote": "hybrid Jaya algorithm with tabu search", "comment": "重复项应被去重" }
+  ]
+}
+\`\`\``;
+  const parsed = copilot.parseAutoAnnotateResponse(rawResp, { totalPages: 14 });
+  assert.ok(parsed);
+  assert.equal(parsed.evaluation.score, 8.7);
+  assert.equal(parsed.evaluation.strengths.length, 2);
+  assert.equal(parsed.highlights.length, 2); // duplicate quote removed
+  assert.equal(parsed.highlights[0].color, "#ff6666");
+  assert.equal(parsed.highlights[1].page, 14); // clamped from 99 to 14
+  assert.equal(parsed.highlights[1].color, "#2ea8e5");
+
+  // 3. Fuzzy PDF.js text-to-rects matcher (English multi-line + line-end hyphenation + proportional clipping)
+  const enItems = [
+    { str: "In practice, multi-", transform: [10, 0, 0, 10, 72, 700], width: 110, height: 10, hasEOL: true },
+    { str: "ple critical paths are a major", transform: [10, 0, 0, 10, 72, 684], width: 170, height: 10, hasEOL: true },
+    { str: "obstacle to metaheuristics in FJSP.", transform: [10, 0, 0, 10, 72, 668], width: 190, height: 10, hasEOL: true },
+  ];
+  const mEn = copilot.matchQuoteToPdfTextItems("multiple critical paths are a major obstacle to metaheuristics", enItems, { pageIndex: 2 });
+  assert.ok(mEn, "Expected English hyphenated multi-line match");
+  assert.equal(mEn.rects.length, 3); // 3 merged visual lines
+  assert.ok(mEn.rects[0][0] > 100); // clipped proportionally to start at "multi-" instead of "In practice"
+  assert.ok(mEn.rects[2][2] < 245); // clipped proportionally before " in FJSP."
+  assert.ok(mEn.sortIndex.startsWith("00002|"));
+
+  // 4. CJK split-char PDF.js items match cleanly & merge same-line rects
+  const zhItems = [
+    { str: "然而，", transform: [11, 0, 0, 11, 60, 500], width: 33, height: 11, hasEOL: false },
+    { str: "在实际中，", transform: [11, 0, 0, 11, 93, 500], width: 55, height: 11, hasEOL: false },
+    { str: "企业通常同时接收多个", transform: [11, 0, 0, 11, 148, 500], width: 110, height: 11, hasEOL: true },
+    { str: "最终产品的订单。", transform: [11, 0, 0, 11, 60, 482], width: 88, height: 11, hasEOL: true },
+  ];
+  const mZh = copilot.matchQuoteToPdfTextItems("在实际中，企业通常同时接收多个最终产品的订单", zhItems, { pageIndex: 10 });
+  assert.ok(mZh, "Expected CJK split-run match");
+  assert.equal(mZh.rects.length, 2); // 2 lines merged cleanly!
+  assert.ok(mZh.rects[0][0] >= 92 && mZh.rects[0][2] >= 257);
+
+  // 5. Tier 3 fuzzy match still recovers quote with slight OCR/symbol drift
+  const mFuzzy = copilot.matchQuoteToPdfTextItems("multiple critical path is major obstacle for metaheuristics", enItems, { pageIndex: 0 });
+  assert.ok(mFuzzy && mFuzzy.rects.length >= 1 && mFuzzy.score >= 0.56);
+
+  // 6. Summary Note HTML + Persistence round-trip
+  const noteHtml = copilot.buildAutoAnnotateSummaryNoteHtml({
+    title: "Hybrid Jaya",
+    modeLabel: "双语精读",
+    evaluation: parsed.evaluation,
+    highlights: parsed.highlights,
+  });
+  assert.ok(noteHtml.includes("综合评价") && noteHtml.includes("8.7") && noteHtml.includes("#ff6666"));
+
+  const store = copilot.upsertPersistedPaperHistory({}, "1:FAN2021", {
+    title: "Hybrid Jaya",
+    autoAnnotations: parsed,
+  });
+  const reloaded = copilot.parsePersistedHistoryStore(copilot.serializePersistedHistoryStore(store));
+  assert.ok(reloaded.papers["1:FAN2021"].autoAnnotations);
+  assert.equal(reloaded.papers["1:FAN2021"].autoAnnotations.highlights.length, 2);
+});
+
+test("v0.8.0 Note AI Writing presets/context/HTML and Batch Job Queue helpers", () => {
+  assert.ok(copilot.NOTE_WRITING_PRESETS.length >= 5);
+  const ctx = copilot.buildNoteWritingContext({
+    noteTitle: "FJSP 综述草稿",
+    noteText: "现有研究主要集中在静态调度问题，较少考虑多条关键路径。",
+    selectedText: "较少考虑多条关键路径",
+    parentPaperTitle: "Hybrid Jaya Algorithm",
+  });
+  assert.ok(ctx.title.includes("FJSP 综述草稿"));
+  assert.ok(ctx.metadata.includes("Hybrid Jaya Algorithm"));
+  assert.equal(ctx.selectedText, "较少考虑多条关键路径");
+  const html = copilot.buildNoteInsertHtml("```markdown\n**核心结论**：算法显著降低了完工时间。\n```");
+  assert.ok(html.includes("<strong>核心结论</strong>"));
+  assert.ok(!html.includes("```"));
+
+  const q = copilot.createBatchJobQueue(
+    [
+      { canonicalKey: "1:A", title: "Paper A", shortLabel: "A, 2021" },
+      { canonicalKey: "1:B", title: "Paper B", shortLabel: "B, 2022" },
+      { canonicalKey: "1:A", title: "Paper A dup", shortLabel: "A, 2021" },
+    ],
+    { taskTypes: ["annotate", "outline", "invalid"], skipExisting: true }
+  );
+  assert.equal(q.items.length, 2); // deduplicated
+  assert.deepEqual(q.taskTypes, ["annotate", "outline"]);
+  q.items[0].status = "done";
+  q.items[1].status = "error";
+  const prog = copilot.summarizeBatchProgress(q);
+  assert.equal(prog.total, 2);
+  assert.equal(prog.done, 1);
+  assert.equal(prog.error, 1);
+  assert.equal(prog.percent, 100);
+});

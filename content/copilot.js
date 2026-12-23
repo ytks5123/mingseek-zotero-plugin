@@ -2338,13 +2338,15 @@
             ? entry.turns.map(sanitizeTurnForStorage).filter(Boolean).slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER)
             : [];
           const outline = sanitizeOutlineForStorage(entry.outline);
-          if (!turns.length && !outline) continue;
+          const autoAnnotations = sanitizeAutoAnnotationsForStorage(entry.autoAnnotations);
+          if (!turns.length && !outline && !autoAnnotations) continue;
           const rec = {
             title: String(entry.title || "").slice(0, 240),
             updatedAt: Number(entry.updatedAt) || 0,
             turns,
           };
           if (outline) rec.outline = outline;
+          if (autoAnnotations) rec.autoAnnotations = autoAnnotations;
           cleanPapers[key] = rec;
         }
       }
@@ -2364,7 +2366,7 @@
   function upsertPersistedPaperHistory(
     store,
     canonicalKey,
-    { title = "", turns = undefined, outline = undefined, now = Date.now(), maxPapers = COPILOT_HISTORY_MAX_PAPERS } = {}
+    { title = "", turns = undefined, outline = undefined, autoAnnotations = undefined, now = Date.now(), maxPapers = COPILOT_HISTORY_MAX_PAPERS } = {}
   ) {
     const base = parsePersistedHistoryStore(store);
     const key = String(canonicalKey || "").trim();
@@ -2376,7 +2378,10 @@
     const cleanOutline = outline === undefined
       ? (existing ? sanitizeOutlineForStorage(existing.outline) : null)
       : sanitizeOutlineForStorage(outline);
-    if (!cleanTurns.length && !cleanOutline) {
+    const cleanAutoAnns = autoAnnotations === undefined
+      ? (existing ? sanitizeAutoAnnotationsForStorage(existing.autoAnnotations) : null)
+      : sanitizeAutoAnnotationsForStorage(autoAnnotations);
+    if (!cleanTurns.length && !cleanOutline && !cleanAutoAnns) {
       delete base.papers[key];
       return base;
     }
@@ -2386,6 +2391,7 @@
       turns: cleanTurns,
     };
     if (cleanOutline) nextRec.outline = cleanOutline;
+    if (cleanAutoAnns) nextRec.autoAnnotations = cleanAutoAnns;
     base.papers[key] = nextRec;
     const entries = Object.entries(base.papers);
     const limit = Math.max(1, Number(maxPapers) || COPILOT_HISTORY_MAX_PAPERS);
@@ -3630,6 +3636,719 @@ ${parts.join("\n")}
     }
   }
 
+
+  /* ---------------- v0.8.0 AI Auto-Annotate, Note Writing Assistant & Batch Queue ---------------- */
+
+  const AI_ANNOTATE_COMMENT_PREFIX = "【明识 AI ·";
+  const AUTO_ANNOTATE_MAX_HIGHLIGHTS = 12;
+  const BATCH_MAX_ITEMS = 30;
+
+  const AUTO_ANNOTATE_CATEGORIES = [
+    { id: "problem", label: "研究问题", color: "#ff6666", desc: "核心痛点、研究缺口与动机" },
+    { id: "method", label: "核心方法", color: "#2ea8e5", desc: "关键算法、模型架构与创新设计" },
+    { id: "result", label: "关键结论", color: "#5fb236", desc: "核心实验结果、提升幅度与主要发现" },
+    { id: "limitation", label: "局限反思", color: "#ffd400", desc: "假设限制、边界条件与未来方向" },
+    { id: "concept", label: "定义公式", color: "#a28ae5", desc: "核心概念、关键公式与定理" },
+  ];
+
+  const AUTO_ANNOTATE_CATEGORY_MAP = Object.fromEntries(
+    AUTO_ANNOTATE_CATEGORIES.map((c) => [c.id, c])
+  );
+
+  function normalizeAutoAnnotateCategory(raw) {
+    const k = String(raw || "").trim().toLowerCase();
+    if (AUTO_ANNOTATE_CATEGORY_MAP[k]) return AUTO_ANNOTATE_CATEGORY_MAP[k];
+    if (/problem|motiv|gap|question|问题|动机|背景/.test(k)) return AUTO_ANNOTATE_CATEGORY_MAP.problem;
+    if (/method|approach|model|alg|innov|design|方法|创新|模型|算法/.test(k)) return AUTO_ANNOTATE_CATEGORY_MAP.method;
+    if (/result|conclu|finding|exp|eval|结论|结果|实验|发现/.test(k)) return AUTO_ANNOTATE_CATEGORY_MAP.result;
+    if (/limit|weak|future|caveat|局限|不足|缺点|未来/.test(k)) return AUTO_ANNOTATE_CATEGORY_MAP.limitation;
+    if (/concept|def|formula|theorem|定义|公式|概念|定理/.test(k)) return AUTO_ANNOTATE_CATEGORY_MAP.concept;
+    return AUTO_ANNOTATE_CATEGORY_MAP.method;
+  }
+
+  function buildAutoAnnotatePrompt({
+    title = "",
+    totalPages = 0,
+    categories = null,
+    maxHighlights = 8,
+    targetPdfLang = "auto",
+  } = {}) {
+    const activeCats = Array.isArray(categories) && categories.length
+      ? categories.map((id) => normalizeAutoAnnotateCategory(id))
+      : AUTO_ANNOTATE_CATEGORIES;
+    const catIds = [...new Set(activeCats.map((c) => c.id))];
+    const catDesc = activeCats
+      .map((c) => `- "${c.id}"（${c.label}）：${c.desc}`)
+      .join("\n");
+    const cap = Math.max(3, Math.min(AUTO_ANNOTATE_MAX_HIGHLIGHTS, Number(maxHighlights) || 8));
+    const pageHint = totalPages > 0 ? `全文共 ${totalPages} 页。` : "";
+    let langRule = "quote 必须逐字照抄目标 PDF 对应页上真实存在的连续原文句子片段（18~160字符），严禁改写、省略中间词或翻译 quote。";
+    if (targetPdfLang === "zh") {
+      langRule = "目标 PDF 为中文版本：quote 必须逐字照抄中文 PDF 对应页上的连续原句片段（12~120字），严禁改写或写成英文！";
+    } else if (targetPdfLang === "en") {
+      langRule = "目标 PDF 为英文原版：quote 必须逐字照抄英文 PDF 对应页上的连续英文原句片段（25~170字符），严禁翻译或改写 quote！";
+    }
+
+    return [
+      `请通读论文${title ? `《${String(title).slice(0, 180)}》` : ""}，完成「文献综合评价」并精选 ${cap} 处最值得高亮标注的关键原文句子。${pageHint}`,
+      "",
+      "可用标注类别（category 只能取以下枚举值之一）：",
+      catDesc,
+      "",
+      "严格输出规范：",
+      "1. 仅输出合法 JSON（不要 Markdown 解释文字，不要注释），结构如下：",
+      '{"evaluation":{"score":8.5,"one_liner":"一句话总评核心贡献与价值","strengths":["优点1","优点2"],"weaknesses":["不足或局限1"],"reading_advice":"建议重点精读的章节与页码"},"highlights":[{"category":"problem","page":1,"quote":"逐字原文片段","comment":"简洁准确的中文解读（30~120字），点明为何关键及在全文中的作用"}]}',
+      `2. ${langRule}`,
+      `3. category 仅限：${catIds.join(" / ")}；highlights 数量控制在 ${Math.max(4, cap - 2)}~${cap} 条，均匀覆盖全文关键页。`,
+      "4. page 必须是 1 开始的正整数页码；comment 必须使用通俗、精准的简体中文，公式可用简洁文本或标准 LaTeX。",
+    ].join("\n");
+  }
+
+  function parseAutoAnnotateResponse(rawText, { totalPages = 0 } = {}) {
+    const cleaned = String(rawText || "")
+      .replace(/<think>[\s\S]*?<\/think>/gi, "")
+      .trim();
+    if (!cleaned) return null;
+
+    const tryParseJson = (str) => {
+      if (!str) return null;
+      const attempts = [
+        str,
+        str.replace(/,\s*([}\]])/g, "$1"),
+        repairJsonLatexEscapes(str),
+        repairJsonLatexEscapes(str.replace(/,\s*([}\]])/g, "$1")),
+      ];
+      for (const candidate of attempts) {
+        try {
+          const obj = JSON.parse(candidate);
+          if (obj && typeof obj === "object") return obj;
+        } catch {
+          // try next repair pass
+        }
+      }
+      return null;
+    };
+
+    let parsed = null;
+    const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fenceMatch) {
+      parsed = tryParseJson(fenceMatch[1].trim());
+    }
+    if (!parsed) {
+      const firstBrace = cleaned.indexOf("{");
+      const lastBrace = cleaned.lastIndexOf("}");
+      if (firstBrace >= 0 && lastBrace > firstBrace) {
+        parsed = tryParseJson(cleaned.slice(firstBrace, lastBrace + 1));
+      }
+    }
+    if (!parsed || typeof parsed !== "object") return null;
+
+    const rawEval = parsed.evaluation && typeof parsed.evaluation === "object" ? parsed.evaluation : {};
+    const rawScore = Number(rawEval.score);
+    const score = Number.isFinite(rawScore) && rawScore > 0
+      ? Math.round(Math.max(1, Math.min(10, rawScore)) * 10) / 10
+      : 0;
+    const toStrList = (val) => (Array.isArray(val) ? val : [])
+      .map((s) => String(s || "").trim())
+      .filter(Boolean)
+      .slice(0, 6);
+
+    const evaluation = {
+      score,
+      oneLiner: String(rawEval.one_liner || rawEval.oneLiner || rawEval.summary || "").trim().slice(0, 400),
+      strengths: toStrList(rawEval.strengths || rawEval.pros),
+      weaknesses: toStrList(rawEval.weaknesses || rawEval.cons || rawEval.limitations),
+      readingAdvice: String(rawEval.reading_advice || rawEval.readingAdvice || "").trim().slice(0, 400),
+    };
+
+    const rawList = Array.isArray(parsed.highlights)
+      ? parsed.highlights
+      : (Array.isArray(parsed.annotations) ? parsed.annotations : []);
+    const seenQuotes = new Set();
+    const highlights = [];
+    for (let i = 0; i < rawList.length; i += 1) {
+      const h = rawList[i];
+      if (!h || typeof h !== "object") continue;
+      const quote = String(h.quote || h.text || h.excerpt || "").replace(/\s+/g, " ").trim().slice(0, 320);
+      const comment = String(h.comment || h.note || h.explanation || "").trim().slice(0, 800);
+      if (!quote && !comment) continue;
+      const dedupKey = quote.toLowerCase().slice(0, 80);
+      if (dedupKey && seenQuotes.has(dedupKey)) continue;
+      if (dedupKey) seenQuotes.add(dedupKey);
+      const cat = normalizeAutoAnnotateCategory(h.category || h.type);
+      let page = Math.floor(Number(h.page || h.pageNumber || 1));
+      if (!Number.isFinite(page) || page < 1) page = 1;
+      if (totalPages > 0 && page > totalPages) page = totalPages;
+      highlights.push({
+        id: `aa-${i + 1}-${Math.random().toString(36).slice(2, 6)}`,
+        category: cat.id,
+        categoryLabel: cat.label,
+        color: cat.color,
+        page,
+        quote,
+        comment,
+        annotationKey: "",
+        annotationItemID: null,
+        attachmentID: null,
+        matched: false,
+        matchMode: "",
+      });
+      if (highlights.length >= AUTO_ANNOTATE_MAX_HIGHLIGHTS) break;
+    }
+
+    if (!highlights.length && !evaluation.oneLiner && !evaluation.strengths.length) {
+      return null;
+    }
+    return {
+      evaluation,
+      highlights,
+      generatedAt: Date.now(),
+    };
+  }
+
+  function sanitizeAutoAnnotationsForStorage(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const ev = raw.evaluation && typeof raw.evaluation === "object" ? {
+      score: Number.isFinite(Number(raw.evaluation.score)) ? Number(raw.evaluation.score) : 0,
+      oneLiner: String(raw.evaluation.oneLiner || "").slice(0, 400),
+      strengths: (Array.isArray(raw.evaluation.strengths) ? raw.evaluation.strengths : []).map((s) => String(s || "").slice(0, 240)).filter(Boolean).slice(0, 6),
+      weaknesses: (Array.isArray(raw.evaluation.weaknesses) ? raw.evaluation.weaknesses : []).map((s) => String(s || "").slice(0, 240)).filter(Boolean).slice(0, 6),
+      readingAdvice: String(raw.evaluation.readingAdvice || "").slice(0, 400),
+    } : null;
+    const highlights = (Array.isArray(raw.highlights) ? raw.highlights : [])
+      .filter((h) => h && typeof h === "object" && (h.quote || h.comment))
+      .slice(0, AUTO_ANNOTATE_MAX_HIGHLIGHTS)
+      .map((h) => {
+        const cat = normalizeAutoAnnotateCategory(h.category);
+        return {
+          id: String(h.id || ""),
+          category: cat.id,
+          categoryLabel: cat.label,
+          color: cat.color,
+          page: Math.max(1, Math.floor(Number(h.page) || 1)),
+          quote: String(h.quote || "").slice(0, 320),
+          comment: String(h.comment || "").slice(0, 800),
+          annotationKey: String(h.annotationKey || ""),
+          annotationItemID: Number.isFinite(Number(h.annotationItemID)) ? Number(h.annotationItemID) : null,
+          attachmentID: Number.isFinite(Number(h.attachmentID)) ? Number(h.attachmentID) : null,
+          matched: Boolean(h.matched),
+          matchMode: String(h.matchMode || ""),
+        };
+      });
+    if (!highlights.length && (!ev || !ev.oneLiner)) return null;
+    return {
+      evaluation: ev,
+      highlights,
+      model: String(raw.model || "").slice(0, 80),
+      modeLabel: String(raw.modeLabel || "").slice(0, 40),
+      generatedAt: Number(raw.generatedAt || 0) || Date.now(),
+    };
+  }
+
+  function buildAutoAnnotateComment({ categoryLabel = "重点", comment = "" } = {}) {
+    const cleanComment = latexToUnicodePlain(String(comment || "").trim()).slice(0, 1400);
+    const cleanCat = String(categoryLabel || "重点").trim();
+    return `${AI_ANNOTATE_COMMENT_PREFIX} ${cleanCat}】\n${cleanComment}`.trim();
+  }
+
+  function _normalizePdfMatchText(str) {
+    return String(str || "")
+      .replace(/ﬁ/g, "fi")
+      .replace(/ﬂ/g, "fl")
+      .replace(/ﬀ/g, "ff")
+      .replace(/ﬃ/g, "ffi")
+      .replace(/ﬄ/g, "ffl")
+      .replace(/[“”„‟]/g, '"')
+      .replace(/[‘’‚‛]/g, "'")
+      .replace(/[–—−‐‑]/g, "-")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+  }
+
+  function _isCjkChar(ch) {
+    const code = ch ? ch.charCodeAt(0) : 0;
+    return (code >= 0x4e00 && code <= 0x9fff) || (code >= 0x3400 && code <= 0x4dbf);
+  }
+
+  function _extractMatchTokens(normStr) {
+    const tokens = [];
+    const wordRe = /[a-z0-9]{2,}|[\u4e00-\u9fff]{2}/g;
+    let m;
+    while ((m = wordRe.exec(normStr)) !== null) {
+      tokens.push(m[0]);
+    }
+    // Also add overlapping CJK bigrams for Chinese phrases
+    const cjkRuns = normStr.match(/[\u4e00-\u9fff]{2,}/g) || [];
+    for (const run of cjkRuns) {
+      for (let i = 0; i < run.length - 1; i += 1) {
+        tokens.push(run.slice(i, i + 2));
+      }
+    }
+    return [...new Set(tokens)];
+  }
+
+  function matchQuoteToPdfTextItems(quote, textItems, { pageIndex = 0 } = {}) {
+    const rawQuote = String(quote || "").trim();
+    if (!rawQuote || !Array.isArray(textItems) || !textItems.length) return null;
+
+    // Build normalized stream with char -> { itemIdx, charOffset, itemLen } provenance
+    const chars = [];
+    const map = [];
+    const pushChar = (ch, itemIdx, charOffset, itemLen) => {
+      if (ch === " ") {
+        if (!chars.length || chars[chars.length - 1] === " ") return;
+        // Skip spaces between CJK characters (PDF.js splits Chinese runs with spaces)
+        if (_isCjkChar(chars[chars.length - 1])) return;
+      } else if (_isCjkChar(ch) && chars.length && chars[chars.length - 1] === " " && chars.length >= 2 && _isCjkChar(chars[chars.length - 2])) {
+        chars.pop();
+        map.pop();
+      }
+      chars.push(ch);
+      map.push({ itemIdx, charOffset, itemLen });
+    };
+
+    for (let idx = 0; idx < textItems.length; idx += 1) {
+      const it = textItems[idx];
+      if (!it || typeof it.str !== "string" || !it.str.length) continue;
+      const raw = it.str
+        .replace(/ﬁ/g, "fi")
+        .replace(/ﬂ/g, "fl")
+        .replace(/ﬀ/g, "ff")
+        .replace(/[“”„‟]/g, '"')
+        .replace(/[‘’‚‛]/g, "'")
+        .replace(/[–—−‐‑]/g, "-")
+        .toLowerCase();
+      const len = raw.length;
+      // Handle line-end hyphenation ("schedul-" + hasEOL + "ing")
+      const stripTrailingHyphen = Boolean(it.hasEOL && len >= 2 && raw[len - 1] === "-" && /[a-z]/.test(raw[len - 2]));
+      const effectiveLen = stripTrailingHyphen ? len - 1 : len;
+      for (let c = 0; c < effectiveLen; c += 1) {
+        const ch = /\s/.test(raw[c]) ? " " : raw[c];
+        pushChar(ch, idx, c, Math.max(1, len));
+      }
+      if (!stripTrailingHyphen) {
+        pushChar(" ", idx, Math.max(0, len - 1), Math.max(1, len));
+      }
+    }
+
+    const pageNorm = chars.join("").trimEnd();
+    if (!pageNorm) return null;
+
+    let normQuote = _normalizePdfMatchText(rawQuote)
+      .replace(/([a-z])-\s+([a-z])/g, "$1$2")
+      .replace(/([\u4e00-\u9fff])\s+([\u4e00-\u9fff])/g, "$1$2");
+    // Repeat CJK space collapse for 3+ consecutive spaced chars
+    while (/([\u4e00-\u9fff])\s+([\u4e00-\u9fff])/.test(normQuote)) {
+      normQuote = normQuote.replace(/([\u4e00-\u9fff])\s+([\u4e00-\u9fff])/g, "$1$2");
+    }
+    if (!normQuote) return null;
+
+    let matchStart = -1;
+    let matchEnd = -1;
+    let matchScore = 0;
+    let matchMode = "";
+
+    // Tier 1: Exact normalized substring match
+    const exactIdx = pageNorm.indexOf(normQuote);
+    if (exactIdx >= 0) {
+      matchStart = exactIdx;
+      matchEnd = exactIdx + normQuote.length - 1;
+      matchScore = 1.0;
+      matchMode = "exact";
+    }
+
+    // Tier 1b: Punctuation-stripped exact match (alphanumeric + CJK only)
+    if (matchStart < 0) {
+      const compactChars = [];
+      const compactToNorm = [];
+      for (let i = 0; i < pageNorm.length; i += 1) {
+        if (/[a-z0-9\u4e00-\u9fff]/.test(pageNorm[i])) {
+          compactChars.push(pageNorm[i]);
+          compactToNorm.push(i);
+        }
+      }
+      const compactPage = compactChars.join("");
+      const compactQuote = normQuote.replace(/[^a-z0-9\u4e00-\u9fff]/g, "");
+      if (compactQuote.length >= 10) {
+        const ci = compactPage.indexOf(compactQuote);
+        if (ci >= 0) {
+          matchStart = compactToNorm[ci];
+          matchEnd = compactToNorm[ci + compactQuote.length - 1];
+          matchScore = 0.96;
+          matchMode = "compact";
+        } else if (compactQuote.length >= 24) {
+          // Tier 2: Head + Tail anchor match on compact stream
+          const anchorLen = Math.min(20, Math.max(10, Math.floor(compactQuote.length * 0.28)));
+          const headAnchor = compactQuote.slice(0, anchorLen);
+          const tailAnchor = compactQuote.slice(-anchorLen);
+          let searchPos = 0;
+          while (searchPos < compactPage.length) {
+            const hi = compactPage.indexOf(headAnchor, searchPos);
+            if (hi < 0) break;
+            const winMax = Math.min(compactPage.length, hi + Math.ceil(compactQuote.length * 1.45) + 24);
+            const ti = compactPage.indexOf(tailAnchor, hi + Math.floor(anchorLen * 0.6));
+            if (ti >= 0 && ti + anchorLen <= winMax) {
+              matchStart = compactToNorm[hi];
+              matchEnd = compactToNorm[ti + anchorLen - 1];
+              matchScore = 0.88;
+              matchMode = "anchor";
+              break;
+            }
+            searchPos = hi + 1;
+          }
+        }
+      }
+    }
+
+    // Tier 3: Sliding-window token overlap match
+    if (matchStart < 0) {
+      const qTokens = _extractMatchTokens(normQuote);
+      if (qTokens.length >= 3) {
+        const qSet = new Set(qTokens);
+        const winLen = Math.max(24, Math.min(pageNorm.length, Math.round(normQuote.length * 1.15)));
+        const step = Math.max(6, Math.floor(winLen * 0.12));
+        let bestScore = 0;
+        let bestStart = -1;
+        let bestEnd = -1;
+        for (let s = 0; s < pageNorm.length; s += step) {
+          const e = Math.min(pageNorm.length, s + winLen);
+          const slice = pageNorm.slice(s, e);
+          const sTokens = _extractMatchTokens(slice);
+          if (!sTokens.length) continue;
+          let hits = 0;
+          for (const tk of sTokens) {
+            if (qSet.has(tk)) hits += 1;
+          }
+          const recall = hits / qSet.size;
+          if (recall > bestScore) {
+            bestScore = recall;
+            bestStart = s;
+            bestEnd = e - 1;
+          }
+          if (e >= pageNorm.length) break;
+        }
+        if (bestScore >= 0.56 && bestStart >= 0) {
+          // Trim window edges to first & last matching token
+          const seg = pageNorm.slice(bestStart, bestEnd + 1);
+          let firstHit = -1;
+          let lastHitEnd = -1;
+          for (const tk of qSet) {
+            const idx1 = seg.indexOf(tk);
+            if (idx1 >= 0 && (firstHit < 0 || idx1 < firstHit)) firstHit = idx1;
+            const idx2 = seg.lastIndexOf(tk);
+            if (idx2 >= 0 && idx2 + tk.length > lastHitEnd) lastHitEnd = idx2 + tk.length;
+          }
+          if (firstHit >= 0 && lastHitEnd > firstHit) {
+            matchStart = bestStart + firstHit;
+            matchEnd = bestStart + lastHitEnd - 1;
+          } else {
+            matchStart = bestStart;
+            matchEnd = bestEnd;
+          }
+          matchScore = Math.round(bestScore * 100) / 100;
+          matchMode = "fuzzy";
+        }
+      }
+    }
+
+    if (matchStart < 0 || matchEnd < matchStart || !map[matchStart] || !map[matchEnd]) {
+      return null;
+    }
+
+    // Collect per-item char spans and compute exact PDF bottom-left rects
+    const itemSpans = new Map();
+    for (let pos = matchStart; pos <= matchEnd && pos < map.length; pos += 1) {
+      const entry = map[pos];
+      if (!entry) continue;
+      const cur = itemSpans.get(entry.itemIdx);
+      if (!cur) {
+        itemSpans.set(entry.itemIdx, {
+          minChar: entry.charOffset,
+          maxChar: entry.charOffset,
+          itemLen: entry.itemLen,
+        });
+      } else {
+        if (entry.charOffset < cur.minChar) cur.minChar = entry.charOffset;
+        if (entry.charOffset > cur.maxChar) cur.maxChar = entry.charOffset;
+      }
+    }
+
+    const rawRects = [];
+    let firstItemIdx = Infinity;
+    for (const [itemIdx, span] of itemSpans.entries()) {
+      if (itemIdx < firstItemIdx) firstItemIdx = itemIdx;
+      const it = textItems[itemIdx];
+      if (!it || !Array.isArray(it.transform) || it.transform.length < 6) continue;
+      const t = it.transform;
+      const baseX = Number(t[4]);
+      const baseY = Number(t[5]);
+      const itemW = Math.abs(Number(it.width || 0));
+      const itemH = Math.abs(Number(it.height || 0)) || Math.hypot(Number(t[2] || 0), Number(t[3] || 0)) || 10;
+      if (!Number.isFinite(baseX) || !Number.isFinite(baseY) || !(itemW > 0)) continue;
+      const len = Math.max(1, span.itemLen);
+      const fracStart = Math.max(0, Math.min(1, span.minChar / len));
+      const fracEnd = Math.max(fracStart + (1 / len), Math.min(1, (span.maxChar + 1) / len));
+      const x1 = baseX + itemW * fracStart;
+      const x2 = baseX + itemW * fracEnd;
+      const y1 = baseY - itemH * 0.16;
+      const y2 = baseY + itemH * 0.94;
+      if (x2 > x1 + 0.5 && y2 > y1 + 0.5) {
+        rawRects.push([x1, y1, x2, y2]);
+      }
+    }
+
+    if (!rawRects.length) return null;
+
+    // Merge rects belonging to the same visual text line
+    rawRects.sort((a, b) => {
+      const yDiff = b[1] - a[1]; // PDF y increases upward -> higher y is earlier on page
+      if (Math.abs(yDiff) > 4.5) return yDiff;
+      return a[0] - b[0];
+    });
+    const merged = [];
+    for (const r of rawRects) {
+      const prev = merged[merged.length - 1];
+      if (prev) {
+        const minH = Math.min(prev[3] - prev[1], r[3] - r[1]);
+        const sameLine = Math.abs(prev[1] - r[1]) <= Math.max(4, minH * 0.65)
+          && Math.abs(prev[3] - r[3]) <= Math.max(4, minH * 0.65)
+          && r[0] <= prev[2] + Math.max(24, minH * 3.5);
+        if (sameLine) {
+          prev[0] = Math.min(prev[0], r[0]);
+          prev[1] = Math.min(prev[1], r[1]);
+          prev[2] = Math.max(prev[2], r[2]);
+          prev[3] = Math.max(prev[3], r[3]);
+          continue;
+        }
+      }
+      merged.push([...r]);
+    }
+
+    const rounded = merged.map((r) => r.map((v) => Math.round(v * 100) / 100));
+    const safePageIdx = Math.max(0, Math.floor(Number(pageIndex) || 0));
+    const safeOffset = Number.isFinite(firstItemIdx) ? Math.max(0, firstItemIdx) : 0;
+    const sortIndex = `${String(safePageIdx).padStart(5, "0")}|${String(safeOffset).padStart(6, "0")}|00000`;
+
+    return {
+      rects: rounded,
+      matchedText: pageNorm.slice(matchStart, matchEnd + 1).trim(),
+      score: matchScore,
+      matchMode,
+      sortIndex,
+    };
+  }
+
+  function buildAutoAnnotateSummaryNoteHtml({ title = "", modeLabel = "", evaluation = null, highlights = [] } = {}) {
+    const parts = [];
+    parts.push(`<h1>明识 AI 文献评价与重点标注${title ? `：${escapeHtml(title)}` : ""}</h1>`);
+    if (modeLabel) {
+      parts.push(`<p><em>解析通道：${escapeHtml(modeLabel)} · 共 ${highlights.length} 处标注</em></p>`);
+    }
+    if (evaluation) {
+      parts.push("<h2>综合评价</h2>");
+      if (evaluation.score > 0) {
+        parts.push(`<p><strong>推荐评分：</strong>${escapeHtml(String(evaluation.score))} / 10</p>`);
+      }
+      if (evaluation.oneLiner) {
+        parts.push(`<p><strong>核心总评：</strong>${renderInlineTokensToHtml(evaluation.oneLiner)}</p>`);
+      }
+      if (Array.isArray(evaluation.strengths) && evaluation.strengths.length) {
+        parts.push(`<p><strong>主要亮点：</strong></p><ul>${evaluation.strengths.map((s) => `<li>${renderInlineTokensToHtml(s)}</li>`).join("")}</ul>`);
+      }
+      if (Array.isArray(evaluation.weaknesses) && evaluation.weaknesses.length) {
+        parts.push(`<p><strong>局限与不足：</strong></p><ul>${evaluation.weaknesses.map((s) => `<li>${renderInlineTokensToHtml(s)}</li>`).join("")}</ul>`);
+      }
+      if (evaluation.readingAdvice) {
+        parts.push(`<p><strong>阅读建议：</strong>${renderInlineTokensToHtml(evaluation.readingAdvice)}</p>`);
+      }
+    }
+    if (Array.isArray(highlights) && highlights.length) {
+      parts.push("<h2>原文重点标注</h2>");
+      for (const h of highlights) {
+        const cat = normalizeAutoAnnotateCategory(h.category);
+        parts.push(
+          `<blockquote style="border-left: 3px solid ${escapeHtml(cat.color)}; padding-left: 10px; margin: 8px 0;">`
+          + `<p><strong>[${escapeHtml(cat.label)} · 第 ${Math.max(1, Number(h.page) || 1)} 页]</strong> ${escapeHtml(h.quote || "")}</p>`
+          + (h.comment ? `<p>${renderInlineTokensToHtml(h.comment)}</p>` : "")
+          + `</blockquote>`
+        );
+      }
+    }
+    return `<div data-schema-version="9">${parts.join("")}</div>`;
+  }
+
+  /* ---------------- Feature 2: Note AI Writing Assistant Helpers ---------------- */
+
+  const NOTE_WRITING_PRESETS = [
+    {
+      id: "note_polish",
+      label: "学术润色",
+      desc: "润色为地道严谨的学术表达，保留原意与语言",
+      requiresSelection: true,
+      defaultAction: "replace",
+      prompt: "请将我选中的笔记段落润色为地道、流畅、严谨的学术表达（保持原语言与核心含义不变）。请直接输出润色后的正文内容，不要添加客套话或额外解释。",
+    },
+    {
+      id: "note_expand",
+      label: "逻辑扩写",
+      desc: "结合上下文与论文信息补充论证细节",
+      requiresSelection: true,
+      defaultAction: "replace",
+      prompt: "请结合当前笔记上下文和关联文献，对选中的段落进行有理有据的学术扩写，补充逻辑衔接、机制解释或关键细节。请直接输出可直接替换的完整段落。",
+    },
+    {
+      id: "note_concise",
+      label: "精简提炼",
+      desc: "压缩冗余，保留核心论点与关键数据",
+      requiresSelection: true,
+      defaultAction: "replace",
+      prompt: "请将我选中的笔记段落大幅精简，去除冗余措辞，保留核心观点、方法与关键数据。请直接输出精炼后的正文。",
+    },
+    {
+      id: "note_translate",
+      label: "中英互译",
+      desc: "中文转顶刊英文，英文转流畅学术中文",
+      requiresSelection: true,
+      defaultAction: "replace",
+      prompt: "请自动识别选中段落的语言：若是中文则译为地道、自然的英文顶刊学术表达；若是英文则译为流畅准确的中文学术表达。请直接输出译文。",
+    },
+    {
+      id: "note_continue",
+      label: "顺着续写",
+      desc: "衔接笔记当前思路继续往下写 1–2 段",
+      requiresSelection: false,
+      defaultAction: "insert",
+      prompt: "请顺着当前笔记的写作思路、语气与结构，结合关联文献上下文，自然衔接并续写 1–2 段高质量内容。请直接输出续写正文。",
+    },
+    {
+      id: "note_structure",
+      label: "整理条理",
+      desc: "把零散草稿整理成带小标题的结构化要点",
+      requiresSelection: false,
+      defaultAction: "replace",
+      prompt: "请将当前选中内容（若未选中则整理整篇笔记草稿）重排为逻辑清晰、层次分明的结构化 Markdown 笔记（含小标题与要点列表），不要遗漏重要信息。请直接输出整理后的正文。",
+    },
+  ];
+
+  function buildNoteWritingContext({
+    noteTitle = "",
+    noteText = "",
+    selectedText = "",
+    parentPaperTitle = "",
+    parentPaperMeta = "",
+    maxChars = 16000,
+  } = {}) {
+    const cleanTitle = String(noteTitle || "Zotero 笔记").trim().slice(0, 200);
+    const cleanSel = String(selectedText || "").trim().slice(0, 3800);
+    const cleanNote = String(noteText || "").trim();
+    const metaLines = [
+      `角色：Zotero 笔记内 AI 写作助手。`,
+      `当前笔记标题：${cleanTitle}`,
+    ];
+    if (parentPaperTitle) metaLines.push(`所属论文：${String(parentPaperTitle).slice(0, 220)}`);
+    if (parentPaperMeta) metaLines.push(String(parentPaperMeta).slice(0, 1000));
+    metaLines.push("输出规范：直接给出可插入/替换到笔记中的高质量内容，语言简洁精准，公式使用标准 LaTeX ($...$ / $$...$$)，除非用户明确要求否则不要写多余寒暄。");
+
+    const contextSections = [];
+    if (cleanNote) {
+      contextSections.push(`=== 当前笔记全文上下文 ===\n${trimContextText(cleanNote, maxChars)}`);
+    }
+    return {
+      title: `笔记写作：${cleanTitle}`.slice(0, 300),
+      metadata: metaLines.join("\n").slice(0, 2000),
+      contextText: contextSections.join("\n\n").slice(0, 31000),
+      selectedText: cleanSel,
+    };
+  }
+
+  function buildNoteInsertHtml(markdown) {
+    const clean = String(markdown || "")
+      .replace(/^```(?:markdown|md|html)?\s*\n/i, "")
+      .replace(/\n```\s*$/i, "")
+      .trim();
+    if (!clean) return "";
+    return renderMarkdownToHtml(formatCitationsPlain(clean));
+  }
+
+  /* ---------------- Feature 3: Main-List Batch Task Queue Helpers ---------------- */
+
+  const BATCH_TASK_TYPES = [
+    { id: "annotate", label: "AI 自动标注与评价", desc: "自动在 PDF 原文打多色高亮并写中文解读 + 文献综合评价" },
+    { id: "outline", label: "AI 章节大纲", desc: "按章节提炼逐段摘要与页码直跳，自动缓存至本地" },
+    { id: "template", label: "AI 精读笔记", desc: "按所选结构化模板生成精读卡，自动写入 Zotero 子笔记" },
+  ];
+
+  function createBatchJobQueue(
+    papers,
+    {
+      taskTypes = ["annotate"],
+      templateId = "",
+      templateName = "",
+      skipExisting = true,
+      saveOutlineNote = false,
+      saveEvalNote = true,
+    } = {}
+  ) {
+    const validTypes = new Set(BATCH_TASK_TYPES.map((t) => t.id));
+    const cleanTasks = [...new Set((Array.isArray(taskTypes) ? taskTypes : [taskTypes]).filter((t) => validTypes.has(t)))];
+    const effectiveTasks = cleanTasks.length ? cleanTasks : ["annotate"];
+    const seenKeys = new Set();
+    const items = [];
+    for (const raw of Array.isArray(papers) ? papers : []) {
+      if (!raw || !raw.canonicalKey) continue;
+      const key = String(raw.canonicalKey);
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      items.push({
+        canonicalKey: key,
+        canonicalItem: raw.canonicalItem || null,
+        itemID: raw.itemID || (raw.canonicalItem && raw.canonicalItem.id) || null,
+        title: String(raw.title || raw.shortLabel || "未命名文献").slice(0, 180),
+        shortLabel: String(raw.shortLabel || raw.title || "文献").slice(0, 48),
+        status: "pending", // pending | running | done | skipped | error | cancelled
+        stepLabel: "",
+        detail: "",
+        error: "",
+        startedAt: 0,
+        finishedAt: 0,
+      });
+      if (items.length >= BATCH_MAX_ITEMS) break;
+    }
+    return {
+      id: `batch-${Date.now().toString(36)}`,
+      taskTypes: effectiveTasks,
+      templateId: String(templateId || ""),
+      templateName: String(templateName || ""),
+      skipExisting: Boolean(skipExisting),
+      saveOutlineNote: Boolean(saveOutlineNote),
+      saveEvalNote: Boolean(saveEvalNote),
+      items,
+      running: false,
+      cancelled: false,
+      startedAt: 0,
+      finishedAt: 0,
+    };
+  }
+
+  function summarizeBatchProgress(queue) {
+    const items = (queue && Array.isArray(queue.items)) ? queue.items : [];
+    let pending = 0, running = 0, done = 0, skipped = 0, error = 0, cancelled = 0;
+    for (const it of items) {
+      if (!it) continue;
+      if (it.status === "running") running += 1;
+      else if (it.status === "done") done += 1;
+      else if (it.status === "skipped") skipped += 1;
+      else if (it.status === "error") error += 1;
+      else if (it.status === "cancelled") cancelled += 1;
+      else pending += 1;
+    }
+    const total = items.length;
+    const completed = done + skipped + error + cancelled;
+    const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
+    return { total, pending, running, done, skipped, error, cancelled, completed, percent };
+  }
+
   const exportsObj = {
     COMPLETED_JOB_RETENTION_MS,
     COMPLETED_JOB_PRUNE_MS,
@@ -3726,6 +4445,23 @@ ${parts.join("\n")}
     parseStudioRect,
     DEFAULT_SSE_IDLE_TIMEOUT_MS,
     createSseTimeoutError,
+    AI_ANNOTATE_COMMENT_PREFIX,
+    AUTO_ANNOTATE_MAX_HIGHLIGHTS,
+    AUTO_ANNOTATE_CATEGORIES,
+    normalizeAutoAnnotateCategory,
+    buildAutoAnnotatePrompt,
+    parseAutoAnnotateResponse,
+    sanitizeAutoAnnotationsForStorage,
+    buildAutoAnnotateComment,
+    matchQuoteToPdfTextItems,
+    buildAutoAnnotateSummaryNoteHtml,
+    NOTE_WRITING_PRESETS,
+    buildNoteWritingContext,
+    buildNoteInsertHtml,
+    BATCH_MAX_ITEMS,
+    BATCH_TASK_TYPES,
+    createBatchJobQueue,
+    summarizeBatchProgress,
   };
 
   if (typeof module !== "undefined" && module.exports) {

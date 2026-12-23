@@ -12,9 +12,12 @@
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
   const COPILOT_CSS_VERSION = "0.6.7-v1";
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
-  const LEFT_OUTLINE_CSS_VERSION = "0.7.1-lo-v1";
+  const LEFT_OUTLINE_CSS_VERSION = "0.8.0-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.7.2-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.8.0-mp-v1";
+  const BATCH_PANEL_ID = "mingseek-batch-panel";
+  const BATCH_STYLE_ID = "mingseek-batch-style";
+  const BATCH_CSS_VERSION = "0.8.0-batch-v1";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -113,6 +116,288 @@
     }
     svg.appendChild(g);
     return svg;
+  }
+
+
+  function ensureBatchPanelStyles(doc) {
+    if (!doc) return;
+    let style = doc.getElementById(BATCH_STYLE_ID);
+    if (style && style.dataset && style.dataset.cssVersion === BATCH_CSS_VERSION) return;
+    if (!style) {
+      style = createHtmlEl(doc, "style");
+      style.id = BATCH_STYLE_ID;
+      const parent = doc.head || doc.documentElement;
+      if (parent) parent.appendChild(style);
+    }
+    style.dataset.cssVersion = BATCH_CSS_VERSION;
+    style.textContent = `
+      #${BATCH_PANEL_ID} {
+        position: fixed;
+        right: 22px;
+        bottom: 22px;
+        width: 440px;
+        max-width: calc(100vw - 32px);
+        max-height: calc(100vh - 90px);
+        z-index: 2147483000;
+        display: flex;
+        flex-direction: column;
+        border-radius: 14px;
+        border: 1px solid rgba(15, 23, 42, 0.13);
+        background: var(--material-background, #ffffff);
+        color: var(--fill-primary, #111827);
+        box-shadow: 0 18px 46px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+        overflow: hidden;
+      }
+      #${BATCH_PANEL_ID}.is-minimized {
+        width: auto;
+        min-width: 240px;
+        max-height: none;
+        border-radius: 999px;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 11px 14px;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+        background: rgba(248, 250, 252, 0.92);
+      }
+      #${BATCH_PANEL_ID}.is-minimized .ms-bp-hdr {
+        border-bottom: none;
+        padding: 8px 14px;
+        cursor: pointer;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-hdr-l {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        font-size: 13.5px;
+        font-weight: 700;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-hdr-r {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex: 0 0 auto;
+      }
+      #${BATCH_PANEL_ID} button.ms-bp-ico {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        width: 26px;
+        height: 26px;
+        border-radius: 7px !important;
+        border: none !important;
+        background: transparent !important;
+        color: var(--fill-secondary, #6b7280) !important;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 14px;
+      }
+      #${BATCH_PANEL_ID} button.ms-bp-ico:hover {
+        background: rgba(15, 23, 42, 0.07) !important;
+        color: var(--fill-primary, #111827) !important;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-body {
+        padding: 12px 14px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-height: 460px;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-sub {
+        font-size: 12px;
+        color: var(--fill-secondary, #6b7280);
+        margin: 0;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-task-card {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        padding: 9px 11px;
+        border-radius: 10px;
+        border: 1px solid rgba(15, 23, 42, 0.10);
+        background: rgba(249, 250, 251, 0.7);
+        cursor: pointer;
+        transition: border-color 120ms ease, background 120ms ease;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-task-card.is-checked {
+        border-color: rgba(37, 99, 235, 0.42);
+        background: rgba(37, 99, 235, 0.05);
+      }
+      #${BATCH_PANEL_ID} .ms-bp-task-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-task-copy strong {
+        font-size: 12.5px;
+        color: var(--fill-primary, #111827);
+      }
+      #${BATCH_PANEL_ID} .ms-bp-task-copy span {
+        font-size: 11.5px;
+        color: var(--fill-secondary, #6b7280);
+        line-height: 1.4;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-tpl-select {
+        margin-top: 6px;
+        width: 100%;
+        padding: 5px 8px;
+        border-radius: 7px;
+        border: 1px solid rgba(15, 23, 42, 0.18);
+        background: #ffffff;
+        color: #111827;
+        font-size: 12px;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-opts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        font-size: 12px;
+        color: var(--fill-secondary, #4b5563);
+        padding: 2px 2px;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-opts label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        cursor: pointer;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-prog-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-prog-bar {
+        height: 7px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.08);
+        overflow: hidden;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-prog-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #2563eb, #0ea5e9);
+        transition: width 220ms ease;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-prog-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        color: var(--fill-secondary, #4b5563);
+      }
+      #${BATCH_PANEL_ID} .ms-bp-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 290px;
+        overflow-y: auto;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 9px;
+        border-radius: 8px;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        background: rgba(255, 255, 255, 0.9);
+        font-size: 12px;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-row-main {
+        min-width: 0;
+        flex: 1 1 auto;
+        cursor: pointer;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-row-title {
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: var(--fill-primary, #111827);
+      }
+      #${BATCH_PANEL_ID} .ms-bp-row-detail {
+        font-size: 11px;
+        color: var(--fill-secondary, #6b7280);
+        margin-top: 2px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-row-detail.is-err {
+        color: #b91c1c;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-badge {
+        flex: 0 0 auto;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 999px;
+      }
+      #${BATCH_PANEL_ID} .ms-bp-badge.is-pending { background: rgba(107,114,128,0.12); color: #4b5563; }
+      #${BATCH_PANEL_ID} .ms-bp-badge.is-running { background: rgba(37,99,235,0.12); color: #1d4ed8; }
+      #${BATCH_PANEL_ID} .ms-bp-badge.is-done { background: rgba(16,185,129,0.13); color: #047857; }
+      #${BATCH_PANEL_ID} .ms-bp-badge.is-skipped { background: rgba(107,114,128,0.12); color: #6b7280; }
+      #${BATCH_PANEL_ID} .ms-bp-badge.is-error { background: rgba(220,38,38,0.12); color: #b91c1c; }
+      #${BATCH_PANEL_ID} .ms-bp-badge.is-cancelled { background: rgba(156,163,175,0.15); color: #6b7280; }
+      #${BATCH_PANEL_ID} .ms-bp-foot {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 10px 14px;
+        border-top: 1px solid rgba(15, 23, 42, 0.08);
+        background: rgba(248, 250, 252, 0.85);
+      }
+      #${BATCH_PANEL_ID} button.ms-bp-btn {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        padding: 6px 13px !important;
+        border-radius: 8px !important;
+        border: 1px solid rgba(15, 23, 42, 0.16) !important;
+        background: #ffffff !important;
+        color: #1f2937 !important;
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+        cursor: pointer;
+      }
+      #${BATCH_PANEL_ID} button.ms-bp-btn-primary {
+        border-color: #2563eb !important;
+        background: #2563eb !important;
+        color: #ffffff !important;
+      }
+      #${BATCH_PANEL_ID} button.ms-bp-btn-primary:hover:not(:disabled) {
+        background: #1d4ed8 !important;
+      }
+      #${BATCH_PANEL_ID} button.ms-bp-btn-danger {
+        border-color: rgba(220, 38, 38, 0.35) !important;
+        background: rgba(220, 38, 38, 0.08) !important;
+        color: #b91c1c !important;
+      }
+      #${BATCH_PANEL_ID} button.ms-bp-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      #${BATCH_PANEL_ID} button.ms-bp-row-retry {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        padding: 2px 7px !important;
+        border-radius: 6px !important;
+        border: 1px solid rgba(220, 38, 38, 0.35) !important;
+        background: #ffffff !important;
+        color: #b91c1c !important;
+        font-size: 11px !important;
+        font-weight: 600 !important;
+        cursor: pointer;
+      }
+    `;
   }
 
   function ensureMultiPaperStyles(doc) {
@@ -756,7 +1041,7 @@
         opacity: 0.42;
         cursor: default;
       }
-      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-scope-pill {
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-scope-pill {
         height: 20px !important;
         border: 1px solid rgba(37, 99, 235, 0.22) !important;
         background: rgba(37, 99, 235, 0.08) !important;
@@ -2067,10 +2352,11 @@
     }
     style.dataset.cssVersion = LEFT_OUTLINE_CSS_VERSION;
     style.textContent = `
-      .viewWrapper[data-ms-outline-mode="ai"] > #outlineView {
+      .viewWrapper[data-ms-outline-mode="ai"] > #outlineView,
+      .viewWrapper[data-ms-outline-mode="annotate"] > #outlineView {
         display: none !important;
       }
-      .viewWrapper:not([data-ms-outline-mode="ai"]) > #mingseek-lo-pane {
+      .viewWrapper:not([data-ms-outline-mode="ai"]):not([data-ms-outline-mode="annotate"]) > #mingseek-lo-pane {
         display: none !important;
       }
 
@@ -2557,6 +2843,141 @@
       }
       #mingseek-lo-pane button.ms-lo-err-retry:hover:not(:disabled) {
         background: rgba(220, 38, 38, 0.12) !important;
+      }
+      #mingseek-lo-pane .ms-aa-eval {
+        margin: 6px 8px 8px;
+        padding: 10px 11px;
+        border-radius: 9px;
+        border: 1px solid var(--fill-quinary, rgba(0, 0, 0, 0.08));
+        background: var(--material-background, rgba(255, 255, 255, 0.86));
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      #mingseek-lo-pane .ms-aa-eval-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      #mingseek-lo-pane .ms-aa-eval-title {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--fill-primary, #1f2328);
+      }
+      #mingseek-lo-pane .ms-aa-score {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: rgba(37, 99, 235, 0.12);
+        color: #1d4ed8;
+      }
+      #mingseek-lo-pane .ms-aa-oneliner {
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--fill-primary, #1f2328);
+        margin: 0;
+      }
+      #mingseek-lo-pane .ms-aa-eval-list {
+        margin: 0;
+        padding-left: 16px;
+        font-size: 11.5px;
+        line-height: 1.48;
+        color: var(--fill-secondary, #4b5563);
+      }
+      #mingseek-lo-pane .ms-aa-eval-sub {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--fill-secondary, #6b7280);
+        margin-top: 2px;
+      }
+      #mingseek-lo-pane .ms-aa-cats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        padding: 2px 8px 6px;
+      }
+      #mingseek-lo-pane button.ms-aa-cat-pill {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px !important;
+        border-radius: 999px !important;
+        border: 1px solid var(--fill-quinary, rgba(0, 0, 0, 0.10)) !important;
+        background: transparent !important;
+        color: var(--fill-secondary, #4b5563) !important;
+        font-size: 11px !important;
+        cursor: pointer;
+      }
+      #mingseek-lo-pane button.ms-aa-cat-pill.is-active {
+        background: rgba(37, 99, 235, 0.12) !important;
+        border-color: rgba(37, 99, 235, 0.35) !important;
+        color: #1d4ed8 !important;
+        font-weight: 600;
+      }
+      #mingseek-lo-pane .ms-aa-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        flex: 0 0 auto;
+      }
+      #mingseek-lo-pane .ms-aa-list {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        padding: 2px 8px 10px;
+      }
+      #mingseek-lo-pane .ms-aa-card {
+        border-radius: 8px;
+        border: 1px solid var(--fill-quinary, rgba(0, 0, 0, 0.08));
+        border-left-width: 3.5px;
+        background: var(--material-background, rgba(255, 255, 255, 0.9));
+        padding: 8px 10px;
+        cursor: pointer;
+        transition: background 120ms ease, box-shadow 120ms ease;
+      }
+      #mingseek-lo-pane .ms-aa-card:hover {
+        background: rgba(37, 99, 235, 0.04);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+      }
+      #mingseek-lo-pane .ms-aa-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 4px;
+      }
+      #mingseek-lo-pane .ms-aa-card-cat {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--fill-primary, #1f2328);
+      }
+      #mingseek-lo-pane .ms-aa-card-pg {
+        font-size: 10.5px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: rgba(128, 128, 128, 0.12);
+        color: var(--fill-secondary, #4b5563);
+        font-weight: 600;
+      }
+      #mingseek-lo-pane .ms-aa-card-quote {
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: var(--fill-secondary, #6b7280);
+        margin: 0 0 5px;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      #mingseek-lo-pane .ms-aa-card-cmt {
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--fill-primary, #1f2328);
+        margin: 0;
       }
       #mingseek-lo-pane .ms-lo-think {
         margin: 4px 8px 6px;
@@ -5557,6 +5978,7 @@
       ensureCopilotStyles(doc);
       this._syncSidenavIconsInWindow(win);
       this._mountMainToolbarLogoButton(win);
+      this._initNoteEditorMonitor(win);
       this._injectedWindows.add(win);
       if (doc.getElementById("mingseek-itemmenu")) return;
       const itemMenu = doc.getElementById("zotero-itemmenu");
@@ -5592,6 +6014,8 @@
       popup.appendChild(doc.createXULElement("menuseparator"));
       addItem("mingseek-open-copilot", "明识 AI 研读对话", (w) => this.openCopilotForSelectedItem(w, { view: "chat" }));
       addItem("mingseek-open-outline", "明识 AI 大纲（章节摘要与跳转）", (w) => this.openCopilotForSelectedItem(w, { view: "outline", autoGenerateOutline: true }));
+      addItem("mingseek-open-auto-annotate", "明识 AI 自动标注与评价", (w) => this.runAutoAnnotateForSelectedItems(w));
+      addItem("mingseek-open-batch-tasks", "明识 AI 批量任务（大纲 / 标注 / 精读笔记）…", (w) => this.openBatchTaskPanelForSelectedItems(w));
       addItem("mingseek-open-multi-paper", "明识 AI 多文献对比与综述…", (w) => this.openMultiPaperStudioForSelectedItems(w));
       popup.addEventListener("popupshowing", () => {
         try {
@@ -5600,6 +6024,14 @@
           const mi = doc.getElementById("mingseek-open-multi-paper");
           if (mi) {
             mi.setAttribute("label", sel.length >= 2 ? `明识 AI 多文献对比与综述（已选 ${sel.length} 篇）` : "明识 AI 多文献对比与综述…");
+          }
+          const bi = doc.getElementById("mingseek-open-batch-tasks");
+          if (bi) {
+            bi.setAttribute("label", sel.length >= 2 ? `明识 AI 批量任务（已选 ${sel.length} 篇）…` : "明识 AI 批量任务（大纲 / 标注 / 精读笔记）…");
+          }
+          const ai = doc.getElementById("mingseek-open-auto-annotate");
+          if (ai) {
+            ai.setAttribute("label", sel.length >= 2 ? `明识 AI 自动标注与评价（批量 ${sel.length} 篇）…` : "明识 AI 自动标注与评价");
           }
         } catch {}
       });
@@ -5624,6 +6056,17 @@
             void this.openMultiPaperStudioForSelectedCollection(win);
           });
           colMenu.appendChild(cmi);
+        }
+        if (colMenu && !doc.getElementById("mingseek-collection-batch-item")) {
+          const cbmi = doc.createXULElement("menuitem");
+          cbmi.id = "mingseek-collection-batch-item";
+          cbmi.setAttribute("label", "明识 AI 批量处理本分类文献…");
+          cbmi.setAttribute("class", "menuitem-iconic");
+          cbmi.setAttribute("image", this.iconUrl);
+          cbmi.addEventListener("command", () => {
+            void this.openBatchTaskPanelForSelectedCollection(win);
+          });
+          colMenu.appendChild(cbmi);
         }
       } catch (colErr) {
         log(`collection menu inject skipped: ${colErr}`);
@@ -5655,7 +6098,7 @@
 
     detachFromWindow(win) {
       if (!win || !win.document) return;
-      for (const id of ["mingseek-toolbar-ai-btn", "mingseek-itemmenu", "mingseek-collection-multi-item", MULTI_STUDIO_BACKDROP_ID, MULTI_STUDIO_ROOT_ID, MULTI_STUDIO_STYLE_ID, COPILOT_STYLE_ID, TOAST_STACK_ID, TOAST_STYLE_ID, IMG_HOVER_POP_ID, IMG_LIGHTBOX_ID]) {
+      for (const id of ["mingseek-toolbar-ai-btn", "mingseek-itemmenu", "mingseek-collection-multi-item", "mingseek-collection-batch-item", BATCH_PANEL_ID, BATCH_STYLE_ID, MULTI_STUDIO_BACKDROP_ID, MULTI_STUDIO_ROOT_ID, MULTI_STUDIO_STYLE_ID, COPILOT_STYLE_ID, TOAST_STACK_ID, TOAST_STYLE_ID, IMG_HOVER_POP_ID, IMG_LIGHTBOX_ID]) {
         const el = win.document.getElementById(id);
         if (el && el.parentNode) el.parentNode.removeChild(el);
       }
@@ -6019,6 +6462,16 @@
                 },
                 {
                   menuType: "menuitem",
+                  label: "明识 AI 自动标注与评价",
+                  onCommand: (_ev, ctx) => void this.runAutoAnnotateForSelectedItems(ctx?.window || getHostWindow()),
+                },
+                {
+                  menuType: "menuitem",
+                  label: "明识 AI 批量任务（大纲 / 标注 / 精读笔记）…",
+                  onCommand: (_ev, ctx) => void this.openBatchTaskPanelForSelectedItems(ctx?.window || getHostWindow()),
+                },
+                {
+                  menuType: "menuitem",
                   label: "明识 AI 多文献对比与综述…",
                   onCommand: (_ev, ctx) => void this.openMultiPaperStudioForSelectedItems(ctx?.window || getHostWindow()),
                 },
@@ -6131,6 +6584,10 @@
             sess.outline = saved.outline;
             changed = true;
           }
+          if (saved.autoAnnotations && !sess.autoAnnotations && !sess.autoAnnotateStreaming) {
+            sess.autoAnnotations = saved.autoAnnotations;
+            changed = true;
+          }
           if (changed) this._notifyPanesForCanonicalKey(canonicalKey);
         }
         return this._historyStore;
@@ -6176,6 +6633,7 @@
         title,
         turns: session.turns || [],
         outline: session.outline || null,
+        autoAnnotations: session.autoAnnotations || null,
         now: Date.now(),
       });
       if (!session.turns || !session.turns.length) {
@@ -6394,6 +6852,7 @@
           ? saved.turns.map((t) => ({ ...t }))
           : [];
         const initialOutline = saved && saved.outline ? saved.outline : null;
+        const initialAutoAnns = saved && saved.autoAnnotations ? saved.autoAnnotations : null;
         this._copilotSessions.set(canonicalKey, {
           turns: initialTurns,
           restoredFromHistory: initialTurns.length > 0,
@@ -6410,6 +6869,16 @@
           outlineFilter: "",
           outlineCollapsedIds: new Set(),
           pendingGenerateOutline: false,
+          autoAnnotations: initialAutoAnns,
+          autoAnnotateStreaming: false,
+          autoAnnotateAbortController: null,
+          autoAnnotateReasoning: "",
+          autoAnnotateReasoningStartedAt: 0,
+          autoAnnotateReasoningDurationMs: 0,
+          autoAnnotateReasoningOpen: true,
+          autoAnnotateReasoningUserToggled: false,
+          autoAnnotateError: "",
+          autoAnnotateProgress: "",
           selectedText: "",
           selectedSnippets: [],
           attachedImage: null, // { dataUrl, pageNumber, sizeKb }
@@ -8157,6 +8626,432 @@
       }
     }
 
+
+    _isWrapperAlive(obj) {
+      if (!obj) return false;
+      try {
+        if (typeof Components !== "undefined" && Components.utils && typeof Components.utils.isDeadWrapper === "function") {
+          if (Components.utils.isDeadWrapper(obj)) return false;
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    _inspectNoteEditorCandidate(inst, fallbackWin = null) {
+      if (!inst || !this._isWrapperAlive(inst)) return null;
+      let iframeWin = null;
+      let iframeDoc = null;
+      try {
+        iframeWin = inst._iframeWindow || inst.iframeWindow || (inst.contentWindow ? inst.contentWindow : null);
+        if (iframeWin && this._isWrapperAlive(iframeWin)) {
+          iframeDoc = iframeWin.document;
+        }
+      } catch {
+        iframeWin = null;
+        iframeDoc = null;
+      }
+      if (!iframeDoc && inst.ownerDocument) {
+        iframeDoc = inst.ownerDocument;
+        iframeWin = iframeDoc.defaultView || fallbackWin;
+      }
+      if (!iframeDoc || !this._isWrapperAlive(iframeDoc)) return null;
+      let pmEl = null;
+      try {
+        pmEl = iframeDoc.querySelector('.ProseMirror[contenteditable="true"], .ProseMirror, [contenteditable="true"]');
+      } catch {}
+      if (!pmEl || !pmEl.isConnected) return null;
+      let noteItem = null;
+      try {
+        noteItem = inst._item || inst.item || (inst.noteID && Zotero.Items ? Zotero.Items.get(inst.noteID) : null) || null;
+      } catch {}
+      let hasFocus = false;
+      try {
+        hasFocus = Boolean(iframeDoc.hasFocus && iframeDoc.hasFocus());
+      } catch {}
+      return { instance: inst, iframeWin, iframeDoc, pmEl, noteItem, hasFocus };
+    }
+
+    _findAllNoteEditors(preferredWin = null) {
+      const out = [];
+      const seenPm = new Set();
+      const pushRef = (ref) => {
+        if (!ref || !ref.pmEl || seenPm.has(ref.pmEl)) return;
+        seenPm.add(ref.pmEl);
+        out.push(ref);
+      };
+
+      try {
+        const instances = (Zotero.Notes && Array.isArray(Zotero.Notes._editorInstances))
+          ? Zotero.Notes._editorInstances
+          : [];
+        for (const inst of instances) {
+          pushRef(this._inspectNoteEditorCandidate(inst, preferredWin));
+        }
+      } catch {}
+
+      try {
+        const wins = [];
+        const hw = getHostWindow(preferredWin);
+        if (hw) wins.push(hw);
+        if (Zotero.getMainWindows) {
+          for (const w of Zotero.getMainWindows()) {
+            if (w && !wins.includes(w)) wins.push(w);
+          }
+        }
+        for (const w of wins) {
+          const d = w && w.document;
+          if (!d) continue;
+          const nodes = d.querySelectorAll('note-editor, zotero-note-editor, iframe[src*="note-editor"], iframe.note-editor-iframe, .ProseMirror[contenteditable="true"]');
+          for (const node of nodes) {
+            if (node._editorInstance) {
+              pushRef(this._inspectNoteEditorCandidate(node._editorInstance, w));
+            } else if (node.tagName && String(node.tagName).toLowerCase() === "iframe") {
+              pushRef(this._inspectNoteEditorCandidate({ _iframeWindow: node.contentWindow, _item: node._item || null }, w));
+            } else if (node.classList && node.classList.contains("ProseMirror")) {
+              pushRef({
+                instance: null,
+                iframeWin: w,
+                iframeDoc: d,
+                pmEl: node,
+                noteItem: node._zoteroNoteItem || null,
+                hasFocus: Boolean(d.activeElement && (d.activeElement === node || node.contains(d.activeElement))),
+              });
+            }
+          }
+        }
+      } catch {}
+
+      return out;
+    }
+
+    _findActiveNoteEditor(preferredWin = null) {
+      const all = this._findAllNoteEditors(preferredWin);
+      if (!all.length) return null;
+      const focused = all.find((r) => r.hasFocus);
+      if (focused) return focused;
+
+      // Prefer last interacted note editor if still connected
+      if (this._lastNoteContext && this._lastNoteContext.pmEl && this._lastNoteContext.pmEl.isConnected) {
+        const matchLast = all.find((r) => r.pmEl === this._lastNoteContext.pmEl);
+        if (matchLast) return matchLast;
+      }
+
+      // Prefer note editor matching currently selected Zotero item
+      try {
+        const win = getHostWindow(preferredWin);
+        const zp = (win && win.ZoteroPane) || (Zotero.getActiveZoteroPane && Zotero.getActiveZoteroPane());
+        const sel = zp && typeof zp.getSelectedItems === "function" ? zp.getSelectedItems() : [];
+        const selNote = sel.find((it) => it && typeof it.isNote === "function" && it.isNote());
+        if (selNote) {
+          const byId = all.find((r) => r.noteItem && r.noteItem.id === selNote.id);
+          if (byId) return byId;
+        }
+      } catch {}
+
+      return all[all.length - 1];
+    }
+
+    _snapshotNoteEditorContext(editorRef, { preferLiveSelection = true } = {}) {
+      if (!editorRef || !editorRef.pmEl || !editorRef.pmEl.isConnected) return null;
+      const { iframeWin, iframeDoc, pmEl, noteItem } = editorRef;
+      let selectedText = "";
+      let savedRange = null;
+      if (preferLiveSelection) {
+        try {
+          const sel = (iframeWin && iframeWin.getSelection ? iframeWin.getSelection() : null)
+            || (iframeDoc && iframeDoc.getSelection ? iframeDoc.getSelection() : null);
+          if (sel && sel.rangeCount > 0) {
+            const r = sel.getRangeAt(0);
+            if (r && (pmEl.contains(r.commonAncestorContainer) || r.commonAncestorContainer === pmEl)) {
+              savedRange = r.cloneRange();
+              selectedText = String(sel.toString() || "").trim();
+            }
+          }
+        } catch {}
+      }
+
+      // Preserve last cached selection for the exact same note editor if focus moved into MingSeek AI panel
+      const prev = this._lastNoteContext;
+      const sameEditor = Boolean(prev && prev.pmEl === pmEl);
+      if (!selectedText && sameEditor && prev.selectedText && prev.savedRange) {
+        try {
+          if (pmEl.contains(prev.savedRange.commonAncestorContainer) || prev.savedRange.commonAncestorContainer === pmEl) {
+            selectedText = prev.selectedText;
+            if (!savedRange) savedRange = prev.savedRange.cloneRange();
+          }
+        } catch {}
+      }
+      if (!savedRange && sameEditor && prev.savedRange) {
+        try {
+          if (pmEl.contains(prev.savedRange.commonAncestorContainer) || prev.savedRange.commonAncestorContainer === pmEl) {
+            savedRange = prev.savedRange.cloneRange();
+          }
+        } catch {}
+      }
+
+      let noteText = "";
+      try {
+        noteText = String(pmEl.innerText || pmEl.textContent || "").trim();
+      } catch {}
+      if (!noteText && noteItem && typeof noteItem.getNote === "function" && this._copilotModule) {
+        try { noteText = this._copilotModule.stripNoteHtmlToText(noteItem.getNote()); } catch {}
+      }
+
+      let noteTitle = "";
+      try {
+        if (noteItem && typeof noteItem.getNoteTitle === "function") noteTitle = String(noteItem.getNoteTitle() || "").trim();
+      } catch {}
+      if (!noteTitle && noteText) {
+        noteTitle = noteText.split(/\r?\n/)[0].trim().slice(0, 48);
+      }
+      if (!noteTitle) noteTitle = "当前笔记";
+
+      let parentPaperTitle = "";
+      let parentPaperMeta = "";
+      try {
+        if (noteItem && noteItem.parentItemID && Zotero.Items) {
+          const parent = Zotero.Items.get(noteItem.parentItemID);
+          if (parent && parent.isRegularItem && parent.isRegularItem()) {
+            parentPaperTitle = String(parent.getField("title") || "").trim();
+            const abs = String(parent.getField("abstractNote") || "").trim();
+            if (abs) parentPaperMeta = `关联论文摘要：${abs.slice(0, 700)}`;
+          }
+        }
+      } catch {}
+
+      const snap = {
+        editorRef,
+        pmEl,
+        noteItem,
+        noteItemID: (noteItem && noteItem.id) || null,
+        noteTitle,
+        noteText,
+        selectedText,
+        savedRange,
+        parentPaperTitle,
+        parentPaperMeta,
+        updatedAt: Date.now(),
+      };
+      if (selectedText || savedRange || editorRef.hasFocus || !this._lastNoteContext) {
+        this._lastNoteContext = snap;
+      }
+      return snap;
+    }
+
+    _getActiveNoteContext(preferredWin = null) {
+      this._scanAndHookNoteEditors(preferredWin);
+      const editorRef = this._findActiveNoteEditor(preferredWin);
+      if (!editorRef) return null;
+      return this._snapshotNoteEditorContext(editorRef, { preferLiveSelection: true });
+    }
+
+    _hookNoteEditorInstance(editorRef, hostWin = null) {
+      if (!editorRef || !editorRef.iframeDoc || !editorRef.pmEl) return;
+      if (!this._noteHookedDocs) this._noteHookedDocs = new WeakSet();
+      if (this._noteHookedDocs.has(editorRef.iframeDoc)) return;
+      this._noteHookedDocs.add(editorRef.iframeDoc);
+
+      const { iframeDoc, pmEl } = editorRef;
+      const syncSel = () => {
+        try {
+          this._snapshotNoteEditorContext(editorRef, { preferLiveSelection: true });
+        } catch {}
+      };
+      try {
+        iframeDoc.addEventListener("selectionchange", syncSel);
+        pmEl.addEventListener("mouseup", syncSel);
+        pmEl.addEventListener("keyup", syncSel);
+      } catch {}
+
+      // Inject sleek inline "✨ 明识 AI" writing assistant trigger button inside Note Editor toolbar
+      try {
+        if (iframeDoc.getElementById("mingseek-note-ai-trigger")) return;
+        const toolbar =
+          iframeDoc.querySelector(".editor-toolbar, .toolbar, [role='toolbar']")
+          || (pmEl.parentElement && pmEl.parentElement.parentElement);
+        if (!toolbar) return;
+        const btn = createHtmlEl(iframeDoc, "button", "mingseek-note-ai-btn");
+        btn.id = "mingseek-note-ai-trigger";
+        btn.type = "button";
+        btn.title = "打开明识 AI 笔记写作助手（支持润色 / 扩写 / 翻译 / 续写并直接替换或插入）";
+        btn.style.cssText =
+          "display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;margin-left:6px;" +
+          "border-radius:6px;border:1px solid rgba(37,99,235,0.28);background:rgba(37,99,235,0.08);" +
+          "color:#1d4ed8;font-size:11.5px;font-weight:600;cursor:pointer;vertical-align:middle;";
+        btn.appendChild(createMingSeekLogoSvg(iframeDoc, 13));
+        btn.appendChild(iframeDoc.createTextNode("AI 写作"));
+        btn.addEventListener("mousedown", (ev) => {
+          ev.preventDefault(); // preserve ProseMirror selection before opening AI studio!
+          syncSel();
+        });
+        btn.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          syncSel();
+          void this.openNoteWritingAssistant(hostWin || getHostWindow());
+        });
+        toolbar.appendChild(btn);
+      } catch (err) {
+        log(`Inject note AI button skipped: ${err}`);
+      }
+    }
+
+    _scanAndHookNoteEditors(preferredWin = null) {
+      try {
+        const all = this._findAllNoteEditors(preferredWin);
+        for (const ref of all) {
+          this._hookNoteEditorInstance(ref, preferredWin);
+        }
+      } catch {}
+    }
+
+    _initNoteEditorMonitor(win) {
+      if (!win || !win.document) return;
+      this._scanAndHookNoteEditors(win);
+      if (this._noteSelectionListenerAttached) return;
+      this._noteSelectionListenerAttached = true;
+      try {
+        const onSelectOrClick = () => {
+          const setTo = getWinGlobal("setTimeout", win);
+          if (setTo) {
+            (win ? setTo.bind(win) : setTo)(() => this._scanAndHookNoteEditors(win), 180);
+          } else {
+            this._scanAndHookNoteEditors(win);
+          }
+        };
+        win.document.addEventListener("click", onSelectOrClick, true);
+      } catch {}
+    }
+
+    async openNoteWritingAssistant(hostWin = null) {
+      const win = getHostWindow(hostWin);
+      this._scanAndHookNoteEditors(win);
+      const curState = this._multiPaperState;
+      const keepView = curState && curState.visible && (curState.viewMode === "float" || curState.viewMode === "tab")
+        ? curState.viewMode
+        : "dock";
+      await this.openMultiPaperStudioForItems([], win, {
+        contextMode: "general",
+        preferViewMode: keepView,
+      });
+      if (this._multiPaperState) {
+        this._multiPaperState.noteLinkEnabled = true;
+        if (typeof this._multiPaperState.render === "function") this._multiPaperState.render();
+        if (typeof this._multiPaperState.focusTextarea === "function") this._multiPaperState.focusTextarea();
+      }
+    }
+
+    async applyMarkdownToActiveNote({ mode = "insert", markdown = "", hostWin = null } = {}) {
+      const copilotMod = this._copilotModule;
+      const cleanMd = String(markdown || "").trim();
+      if (!cleanMd) throw new Error("回答内容为空，无法写入笔记");
+      const html = copilotMod && typeof copilotMod.buildNoteInsertHtml === "function"
+        ? copilotMod.buildNoteInsertHtml(cleanMd)
+        : `<p>${cleanMd}</p>`;
+      const plain = copilotMod && typeof copilotMod.formatCitationsPlain === "function"
+        ? copilotMod.formatCitationsPlain(cleanMd)
+        : cleanMd;
+
+      const ctx = this._getActiveNoteContext(hostWin) || this._lastNoteContext;
+      const editorRef = (ctx && ctx.editorRef) || this._findActiveNoteEditor(hostWin);
+      const pmEl = editorRef && editorRef.pmEl && editorRef.pmEl.isConnected ? editorRef.pmEl : null;
+
+      if (pmEl && editorRef.iframeDoc) {
+        const { iframeWin, iframeDoc } = editorRef;
+        const beforeHtml = pmEl.innerHTML;
+        const restoreRange = () => {
+          try {
+            pmEl.focus();
+            const sel = (iframeWin && iframeWin.getSelection ? iframeWin.getSelection() : null)
+              || (iframeDoc && iframeDoc.getSelection ? iframeDoc.getSelection() : null);
+            if (!sel) return;
+            if (ctx && ctx.savedRange) {
+              const r = ctx.savedRange.cloneRange();
+              if (pmEl.contains(r.commonAncestorContainer) || r.commonAncestorContainer === pmEl) {
+                if (mode === "insert") r.collapse(false);
+                sel.removeAllRanges();
+                sel.addRange(r);
+                return;
+              }
+            }
+            if (sel.rangeCount === 0 || !pmEl.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+              const endRange = iframeDoc.createRange();
+              endRange.selectNodeContents(pmEl);
+              endRange.collapse(false);
+              sel.removeAllRanges();
+              sel.addRange(endRange);
+            } else if (mode === "insert") {
+              const curR = sel.getRangeAt(0).cloneRange();
+              curR.collapse(false);
+              sel.removeAllRanges();
+              sel.addRange(curR);
+            }
+          } catch {}
+        };
+
+        // Tier 1: Synthetic ClipboardEvent("paste") directly into Zotero's ProseMirror editor (preserves schema + Undo + auto-save!)
+        try {
+          restoreRange();
+          const DTCtor = (iframeWin && iframeWin.DataTransfer) || getWinGlobal("DataTransfer", hostWin);
+          const PasteCtor = (iframeWin && iframeWin.ClipboardEvent) || getWinGlobal("ClipboardEvent", hostWin);
+          if (DTCtor && PasteCtor) {
+            const dt = new DTCtor();
+            dt.setData("text/html", html);
+            dt.setData("text/plain", plain);
+            const ev = new PasteCtor("paste", { bubbles: true, cancelable: true, clipboardData: dt });
+            pmEl.dispatchEvent(ev);
+          }
+        } catch (pasteErr) {
+          log(`Note Tier-1 synthetic paste skipped: ${pasteErr}`);
+        }
+
+        if (pmEl.innerHTML !== beforeHtml) {
+          this._snapshotNoteEditorContext(editorRef, { preferLiveSelection: true });
+          return { applied: true, method: "prosemirror_paste" };
+        }
+
+        // Tier 2: execCommand("insertHTML") -> ProseMirror DOMObserver ingests into Transaction + Undo stack!
+        try {
+          restoreRange();
+          if (typeof iframeDoc.execCommand === "function") {
+            iframeDoc.execCommand("insertHTML", false, html);
+            if (pmEl.innerHTML === beforeHtml) {
+              iframeDoc.execCommand("insertText", false, plain);
+            }
+          }
+        } catch (execErr) {
+          log(`Note Tier-2 execCommand skipped: ${execErr}`);
+        }
+
+        if (pmEl.innerHTML !== beforeHtml) {
+          this._snapshotNoteEditorContext(editorRef, { preferLiveSelection: true });
+          return { applied: true, method: "execCommand" };
+        }
+      }
+
+      // Tier 3: Direct Zotero Note item HTML update fallback
+      const noteItem = (ctx && ctx.noteItem) || (editorRef && editorRef.noteItem) || null;
+      if (noteItem && typeof noteItem.getNote === "function" && typeof noteItem.setNote === "function") {
+        const curHtml = String(noteItem.getNote() || "");
+        let nextHtml = curHtml;
+        if (mode === "replace" && ctx && ctx.selectedText && curHtml.includes(ctx.selectedText)) {
+          nextHtml = curHtml.replace(ctx.selectedText, html);
+        } else if (curHtml.includes("</div>")) {
+          const idx = curHtml.lastIndexOf("</div>");
+          nextHtml = `${curHtml.slice(0, idx)}\n${html}\n${curHtml.slice(idx)}`;
+        } else {
+          nextHtml = `${curHtml}\n${html}`;
+        }
+        noteItem.setNote(nextHtml);
+        await noteItem.saveTx();
+        return { applied: true, method: "note_item_save" };
+      }
+
+      throw new Error("未检测到可写入的 Zotero 笔记编辑器，请先打开一篇笔记后再试。");
+    }
+
     _registerCopilotItemPane() {
       if (!Zotero.ItemPaneManager || typeof Zotero.ItemPaneManager.registerSection !== "function") {
         log("Zotero.ItemPaneManager.registerSection unavailable; skipping Copilot section");
@@ -8472,7 +9367,7 @@
       return clean;
     }
 
-    async generateAiOutlineForPaper(item, { hostWin = null, reader = null, pageRange = null, settingsOverride = null } = {}) {
+    async generateAiOutlineForPaper(item, { hostWin = null, reader = null, pageRange = null, settingsOverride = null, signal = null, saveNoteOverride = null } = {}) {
       const target = this._resolveCanonicalTarget(item);
       if (!target) return null;
       const { canonicalItem, canonicalKey } = target;
@@ -8489,6 +9384,14 @@
       const win = hostWin || (reader && reader._window) || getHostWindow();
       const ACCtor = getWinGlobal("AbortController", win);
       const abortController = ACCtor ? new ACCtor() : null;
+      let onExtAbort = null;
+      if (signal && abortController && typeof signal.addEventListener === "function") {
+        if (signal.aborted) abortController.abort();
+        else {
+          onExtAbort = () => { try { abortController.abort(); } catch {} };
+          signal.addEventListener("abort", onExtAbort, { once: true });
+        }
+      }
       session.outlineError = "";
       session.outlineStreaming = true;
       session.outlineReasoning = "";
@@ -8601,7 +9504,8 @@
         session.outlineCollapsedIds = new Set();
         this._persistPaperHistory(canonicalKey, session);
 
-        if (settings.autoSaveNote) {
+        const shouldSaveNote = typeof saveNoteOverride === "boolean" ? saveNoteOverride : Boolean(settings.autoSaveNote);
+        if (shouldSaveNote) {
           try {
             await this.saveOutlineAsNote(canonicalItem, {
               title: (ctxInfo && ctxInfo.title) || "",
@@ -8621,6 +9525,9 @@
         }
         return null;
       } finally {
+        if (onExtAbort && signal && typeof signal.removeEventListener === "function") {
+          try { signal.removeEventListener("abort", onExtAbort); } catch {}
+        }
         session.outlineStreaming = false;
         if (session.outlineAbortController === abortController) session.outlineAbortController = null;
         try { this._notifyPanesForCanonicalKey(canonicalKey); } catch (nErr) { log(`outline finally notify failed: ${nErr}`); }
@@ -8711,6 +9618,608 @@
       return false;
     }
 
+
+    async _loadPdfDocumentForAttachment(attachment, { reader = null, hostWin = null } = {}) {
+      if (reader) {
+        const directDoc = this._getReaderPdfDocument(reader);
+        if (directDoc && typeof directDoc.getPage === "function") {
+          return { pdfDoc: directDoc, cleanup: null };
+        }
+      }
+      try {
+        const readers = (Zotero.Reader && Array.isArray(Zotero.Reader._readers)) ? Zotero.Reader._readers : [];
+        for (const r of readers) {
+          if (r && attachment && r.itemID === attachment.id) {
+            const d = this._getReaderPdfDocument(r);
+            if (d && typeof d.getPage === "function") return { pdfDoc: d, cleanup: null };
+          }
+        }
+      } catch {}
+
+      if (!attachment || typeof attachment.getFilePathAsync !== "function") {
+        return { pdfDoc: null, cleanup: null };
+      }
+      const filePath = await attachment.getFilePathAsync();
+      if (!filePath) return { pdfDoc: null, cleanup: null };
+
+      // Try obtaining pdfjsLib from any open reader iframe or Zotero bundled resource without opening a tab
+      let pdfjsLib = null;
+      try {
+        const win = hostWin || getHostWindow();
+        if (win && win.pdfjsLib && typeof win.pdfjsLib.getDocument === "function") {
+          pdfjsLib = win.pdfjsLib;
+        }
+      } catch {}
+      if (!pdfjsLib) {
+        try {
+          const readers = (Zotero.Reader && Array.isArray(Zotero.Reader._readers)) ? Zotero.Reader._readers : [];
+          for (const r of readers) {
+            const pWins = this._getReaderPdfViewWindows(r);
+            for (const pw of pWins) {
+              if (pw && pw.pdfjsLib && typeof pw.pdfjsLib.getDocument === "function") {
+                pdfjsLib = pw.pdfjsLib;
+                break;
+              }
+            }
+            if (pdfjsLib) break;
+          }
+        } catch {}
+      }
+      if (!pdfjsLib && typeof ChromeUtils !== "undefined" && typeof ChromeUtils.importESModule === "function") {
+        for (const modUri of [
+          "resource://zotero/reader/pdf/build/pdf.mjs",
+          "resource://zotero/reader/pdf/pdf.mjs",
+        ]) {
+          try {
+            const mod = ChromeUtils.importESModule(modUri);
+            if (mod && typeof mod.getDocument === "function") {
+              pdfjsLib = mod;
+              break;
+            }
+          } catch {}
+        }
+      }
+
+      if (pdfjsLib && typeof pdfjsLib.getDocument === "function") {
+        try {
+          const IOUtilsRef = getWinGlobal("IOUtils", hostWin);
+          if (IOUtilsRef && typeof IOUtilsRef.read === "function") {
+            const bytes = await IOUtilsRef.read(filePath);
+            if (bytes && bytes.byteLength > 0) {
+              const loadingTask = pdfjsLib.getDocument({ data: bytes, disableWorker: true, isEvalSupported: false });
+              const pdfDoc = await loadingTask.promise;
+              return {
+                pdfDoc,
+                cleanup: () => {
+                  try { if (pdfDoc && typeof pdfDoc.destroy === "function") void pdfDoc.destroy(); } catch {}
+                  try { if (loadingTask && typeof loadingTask.destroy === "function") void loadingTask.destroy(); } catch {}
+                },
+              };
+            }
+          }
+        } catch (err) {
+          log(`_loadPdfDocumentForAttachment pdfjsLib fallback skipped: ${err}`);
+        }
+      }
+      return { pdfDoc: null, cleanup: null };
+    }
+
+    async _detectTargetPdfLanguage(attachment, pdfDoc = null) {
+      if (attachment && isGeneratedAttachment(attachment)) return "zh";
+      try {
+        if (pdfDoc && typeof pdfDoc.getPage === "function") {
+          const page = await pdfDoc.getPage(1);
+          const tc = await page.getTextContent();
+          const sample = ((tc && tc.items) || []).map((i) => (i && i.str) || "").join("").slice(0, 1200);
+          if (sample.length >= 20) {
+            const cjk = (sample.match(/[\u4e00-\u9fff]/g) || []).length;
+            return (cjk / sample.length) >= 0.22 ? "zh" : "en";
+          }
+        }
+      } catch {}
+      return "auto";
+    }
+
+    async _writeSingleAutoAnnotationToPdf(attachment, highlight, { pageItemsCache, pdfDoc, pageSlotCounts, existingAnns = [] } = {}) {
+      const copilotMod = this._copilotModule;
+      if (!attachment || !highlight || !copilotMod) return { written: false, matchMode: "" };
+
+      const totalPages = (pdfDoc && Number(pdfDoc.numPages)) || 0;
+      const targetPage = Math.max(1, Math.floor(Number(highlight.page) || 1));
+      const candidatePages = [targetPage];
+      if (targetPage > 1) candidatePages.push(targetPage - 1);
+      if (!totalPages || targetPage < totalPages) candidatePages.push(targetPage + 1);
+
+      const getPageItems = async (pNum) => {
+        if (!pdfDoc || typeof pdfDoc.getPage !== "function") return null;
+        if (totalPages > 0 && (pNum < 1 || pNum > totalPages)) return null;
+        if (pageItemsCache.has(pNum)) return pageItemsCache.get(pNum);
+        try {
+          const page = await pdfDoc.getPage(pNum);
+          const tc = await page.getTextContent();
+          const items = (tc && Array.isArray(tc.items)) ? tc.items : [];
+          pageItemsCache.set(pNum, items);
+          return items;
+        } catch {
+          pageItemsCache.set(pNum, []);
+          return [];
+        }
+      };
+
+      let matched = null;
+      let matchedPage = targetPage;
+      if (pdfDoc && highlight.quote) {
+        for (const pNum of candidatePages) {
+          const items = await getPageItems(pNum);
+          if (!items || !items.length) continue;
+          const m = copilotMod.matchQuoteToPdfTextItems(highlight.quote, items, { pageIndex: pNum - 1 });
+          if (m && Array.isArray(m.rects) && m.rects.length) {
+            matched = m;
+            matchedPage = pNum;
+            break;
+          }
+        }
+      }
+
+      const pageIndex = Math.max(0, matchedPage - 1);
+      const comment = copilotMod.buildAutoAnnotateComment({
+        categoryLabel: highlight.categoryLabel,
+        comment: highlight.comment,
+      });
+
+      // Deduplicate against already existing AI annotations on the same page
+      const firstRect = matched && matched.rects && matched.rects[0] ? matched.rects[0] : null;
+      const normQuotePrefix = String(highlight.quote || "").replace(/\s+/g, "").toLowerCase().slice(0, 32);
+      for (const ann of existingAnns) {
+        if (!ann || !ann.isAnnotation || !ann.isAnnotation() || ann.annotationIsExternal) continue;
+        const cmt = String(ann.annotationComment || "");
+        if (!cmt.startsWith(copilotMod.AI_ANNOTATE_COMMENT_PREFIX)) continue;
+        let annPos = null;
+        try { annPos = JSON.parse(ann.annotationPosition || "null"); } catch {}
+        if (!annPos || annPos.pageIndex !== pageIndex) continue;
+        const annTxtNorm = String(ann.annotationText || "").replace(/\s+/g, "").toLowerCase().slice(0, 32);
+        const sameText = normQuotePrefix && annTxtNorm && (annTxtNorm === normQuotePrefix || cmt.includes(String(highlight.comment || "").slice(0, 24)));
+        const r0 = Array.isArray(annPos.rects) ? annPos.rects[0] : null;
+        const sameRect = Boolean(
+          firstRect && r0 && r0.length >= 4
+          && Math.abs(r0[0] - firstRect[0]) < 4
+          && Math.abs(r0[1] - firstRect[1]) < 4
+        );
+        if (sameText || sameRect) {
+          return {
+            written: true,
+            reused: true,
+            page: matchedPage,
+            key: ann.key,
+            itemID: ann.id,
+            attachmentID: attachment.id,
+            matchMode: matched ? matched.matchMode : "reused",
+          };
+        }
+      }
+
+      const key =
+        (Zotero.DataObjectUtilities && typeof Zotero.DataObjectUtilities.generateKey === "function"
+          ? Zotero.DataObjectUtilities.generateKey()
+          : (Zotero.Utilities && typeof Zotero.Utilities.randomString === "function"
+              ? Zotero.Utilities.randomString(8, "23456789ABCDEFGHIJKLMNPQRSTUVWXZ")
+              : `${Date.now().toString(36).toUpperCase().slice(-8)}`));
+
+      let annJson;
+      let finalMatchMode;
+      if (matched && matched.rects.length) {
+        annJson = {
+          key,
+          type: "highlight",
+          color: highlight.color || "#2ea8e5",
+          text: highlight.quote || matched.matchedText || "",
+          comment,
+          pageLabel: String(matchedPage),
+          sortIndex: matched.sortIndex || `${String(pageIndex).padStart(5, "0")}|000000|00000`,
+          position: { pageIndex, rects: matched.rects },
+        };
+        finalMatchMode = matched.matchMode || "exact";
+      } else {
+        // Fallback: native Zotero page-margin colored note pin so zero insights are ever lost (e.g. pure scanned PDF)
+        const slot = pageSlotCounts.get(pageIndex) || 0;
+        pageSlotCounts.set(pageIndex, slot + 1);
+        const topY = Math.max(80, 740 - slot * 28);
+        annJson = {
+          key,
+          type: "note",
+          color: highlight.color || "#2ea8e5",
+          text: "",
+          comment: highlight.quote ? `${comment}\n\n原文摘录：${highlight.quote}` : comment,
+          pageLabel: String(matchedPage),
+          sortIndex: `${String(pageIndex).padStart(5, "0")}|${String(999000 + slot).padStart(6, "0")}|00000`,
+          position: { pageIndex, rects: [[42, topY - 20, 62, topY]] },
+        };
+        finalMatchMode = "page_pin";
+      }
+
+      let saved = null;
+      if (Zotero.Annotations && typeof Zotero.Annotations.saveFromJSON === "function") {
+        saved = await Zotero.Annotations.saveFromJSON(attachment, annJson);
+      } else {
+        const item = new Zotero.Item("annotation");
+        item.libraryID = attachment.libraryID;
+        item.key = key;
+        item.parentID = attachment.id;
+        item.annotationType = annJson.type;
+        item.annotationText = annJson.text;
+        item.annotationComment = annJson.comment;
+        item.annotationColor = annJson.color;
+        item.annotationPageLabel = annJson.pageLabel;
+        item.annotationSortIndex = annJson.sortIndex;
+        item.annotationPosition = JSON.stringify(annJson.position);
+        await item.saveTx({ skipSelect: true });
+        saved = item;
+      }
+      if (saved) existingAnns.push(saved);
+
+      return {
+        written: true,
+        reused: false,
+        page: matchedPage,
+        key: (saved && saved.key) || key,
+        itemID: (saved && saved.id) || null,
+        attachmentID: attachment.id,
+        matchMode: finalMatchMode,
+      };
+    }
+
+    async generateAutoAnnotationsForPaper(
+      item,
+      {
+        hostWin = null,
+        reader = null,
+        categories = null,
+        maxHighlights = 8,
+        saveSummaryNote = false,
+        signal = null,
+      } = {}
+    ) {
+      const target = this._resolveCanonicalTarget(item);
+      if (!target) return null;
+      const { canonicalItem, canonicalKey } = target;
+      const session = this._getCopilotSession(canonicalKey);
+      const copilotMod = this._copilotModule;
+      if (!copilotMod) return null;
+      if (session.autoAnnotateStreaming) return session.autoAnnotations || null;
+
+      const cfg = this.getConfig();
+      if (!cfg.apiToken) {
+        this.openPreferences(hostWin || getHostWindow());
+        return null;
+      }
+
+      const win = hostWin || (reader && reader._window) || getHostWindow();
+      const ACCtor = getWinGlobal("AbortController", win);
+      const abortController = ACCtor ? new ACCtor() : null;
+      let onExtAbort = null;
+      if (signal && abortController && typeof signal.addEventListener === "function") {
+        if (signal.aborted) abortController.abort();
+        else {
+          onExtAbort = () => { try { abortController.abort(); } catch {} };
+          signal.addEventListener("abort", onExtAbort, { once: true });
+        }
+      }
+
+      session.autoAnnotateError = "";
+      session.autoAnnotateStreaming = true;
+      session.autoAnnotateReasoning = "";
+      session.autoAnnotateReasoningStartedAt = 0;
+      session.autoAnnotateReasoningDurationMs = 0;
+      session.autoAnnotateReasoningOpen = true;
+      session.autoAnnotateReasoningUserToggled = false;
+      session.autoAnnotateProgress = "正在分析全文并筛选关键原句…";
+      session.autoAnnotateAbortController = abortController;
+
+      let pdfCleanup = null;
+      try {
+        try { this._notifyPanesForCanonicalKey(canonicalKey); } catch {}
+        if (!session.contextInfo) {
+          session.contextInfo = await this._resolveCopilotContext(canonicalItem);
+        }
+        const ctxInfo = session.contextInfo;
+
+        const activeReader = reader || this._findReaderForCanonicalTarget(canonicalItem, win);
+        let attachment = activeReader && activeReader.itemID ? Zotero.Items.get(activeReader.itemID) : null;
+        if (!attachment || !attachment.isAttachment || !attachment.isAttachment()) {
+          const resolvedPdf = await resolveSourcePdfForItem(canonicalItem);
+          attachment = resolvedPdf ? resolvedPdf.attachment : null;
+        }
+        if (!attachment || attachment.attachmentContentType !== "application/pdf") {
+          throw new Error("未找到可标注的 PDF 附件");
+        }
+        if (typeof attachment.isEditable === "function" && !attachment.isEditable()) {
+          throw new Error("当前文库或 PDF 附件为只读，无法写入标注");
+        }
+
+        const loadedPdf = await this._loadPdfDocumentForAttachment(attachment, { reader: activeReader, hostWin: win });
+        const pdfDoc = loadedPdf.pdfDoc;
+        pdfCleanup = loadedPdf.cleanup;
+
+        const targetPdfLang = await this._detectTargetPdfLanguage(attachment, pdfDoc);
+        const totalPages = (pdfDoc && Number(pdfDoc.numPages)) || (ctxInfo && ctxInfo.totalPages) || 0;
+
+        // If target PDF is open and local pages text is available, prefer matching language text directly when jobId is absent
+        let effectiveContextText = (ctxInfo && ctxInfo.contextText) || "";
+        let effectiveMeta = (ctxInfo && ctxInfo.metadata) || "";
+        if (!(ctxInfo && ctxInfo.jobId) && effectiveContextText && effectiveContextText.includes("--- [第 ")) {
+          effectiveMeta = `${effectiveMeta ? `${effectiveMeta}\n` : ""}分页提示：下文已标有 [第N页] 页码标记，请务必核准每条 highlight 的 page 页码与原文 quote。`;
+        }
+
+        const prompt = copilotMod.buildAutoAnnotatePrompt({
+          title: (ctxInfo && ctxInfo.title) || "",
+          totalPages,
+          categories,
+          maxHighlights,
+          targetPdfLang,
+        });
+
+        let lastRenderAt = 0;
+        const client = this.createClient(cfg, win);
+        const result = await client.streamDualChannelCopilotChat({
+          jobId: (ctxInfo && ctxInfo.jobId) || "",
+          question: prompt,
+          title: (ctxInfo && ctxInfo.title) || "",
+          metadata: effectiveMeta,
+          contextText: effectiveContextText,
+          history: [],
+          signal: abortController ? abortController.signal : undefined,
+          onFallbackToText: () => {
+            if (ctxInfo && ctxInfo.jobId) {
+              this.removeCompletedJobMapping(ctxInfo.jobId);
+              ctxInfo.jobId = "";
+              ctxInfo.mode = ctxInfo.hasFulltext ? "text" : "meta";
+              ctxInfo.modeLabel = ctxInfo.hasFulltext ? "本地全文" : "题录摘要";
+            }
+          },
+          onReasoning: (_piece, fullReasoning) => {
+            const now = Date.now();
+            if (!session.autoAnnotateReasoningStartedAt) session.autoAnnotateReasoningStartedAt = now;
+            session.autoAnnotateReasoning = fullReasoning;
+            session.autoAnnotateReasoningDurationMs = Math.max(100, now - session.autoAnnotateReasoningStartedAt);
+            if (now - lastRenderAt >= 90) {
+              lastRenderAt = now;
+              try { this._notifyPanesForCanonicalKey(canonicalKey, { outlineReasoningOnly: true }); } catch {}
+            }
+          },
+          onDelta: () => {
+            const now = Date.now();
+            if (session.autoAnnotateReasoningStartedAt && !session.autoAnnotateReasoningUserToggled && session.autoAnnotateReasoningOpen) {
+              session.autoAnnotateReasoningDurationMs = Math.max(100, now - session.autoAnnotateReasoningStartedAt);
+              session.autoAnnotateReasoningOpen = false;
+              session.autoAnnotateProgress = "已生成标注清单，正在匹配 PDF 坐标…";
+              try { this._notifyPanesForCanonicalKey(canonicalKey); } catch {}
+            }
+          },
+        });
+
+        const parsed = copilotMod.parseAutoAnnotateResponse(result.text || "", { totalPages });
+        if (!parsed) {
+          throw new Error("未能解析出有效的 AI 标注结果，请点重试。");
+        }
+
+        session.autoAnnotateProgress = `正在将 ${parsed.highlights.length} 条高亮与批注写入 PDF…`;
+        try { this._notifyPanesForCanonicalKey(canonicalKey); } catch {}
+
+        const pageItemsCache = new Map();
+        const pageSlotCounts = new Map();
+        const existingAnns = typeof attachment.getAnnotations === "function" ? [...attachment.getAnnotations()] : [];
+        let highlightHits = 0;
+        let pinHits = 0;
+
+        for (let i = 0; i < parsed.highlights.length; i += 1) {
+          if (abortController && abortController.signal.aborted) {
+            const ae = new Error("Aborted");
+            ae.name = "AbortError";
+            throw ae;
+          }
+          const h = parsed.highlights[i];
+          try {
+            const wrote = await this._writeSingleAutoAnnotationToPdf(attachment, h, {
+              pageItemsCache,
+              pdfDoc,
+              pageSlotCounts,
+              existingAnns,
+            });
+            if (wrote && wrote.written) {
+              h.page = wrote.page || h.page;
+              h.annotationKey = wrote.key || "";
+              h.annotationItemID = wrote.itemID || null;
+              h.attachmentID = wrote.attachmentID || attachment.id;
+              h.matched = wrote.matchMode !== "page_pin";
+              h.matchMode = wrote.matchMode || "";
+              if (h.matched) highlightHits += 1;
+              else pinHits += 1;
+            }
+          } catch (wErr) {
+            log(`Write single auto-annotation #${i + 1} skipped: ${wErr}`);
+          }
+        }
+
+        parsed.model = (result.doneEvent && result.doneEvent.model) || "deepseek-flash";
+        parsed.modeLabel = (ctxInfo && ctxInfo.modeLabel) || "本地全文";
+        parsed.highlightHits = highlightHits;
+        parsed.pinHits = pinHits;
+        parsed.attachmentID = attachment.id;
+        parsed.generatedAt = Date.now();
+        session.autoAnnotations = parsed;
+        this._persistPaperHistory(canonicalKey, session);
+
+        if (saveSummaryNote) {
+          try {
+            await this.saveAutoAnnotateSummaryAsNote(canonicalItem, {
+              title: (ctxInfo && ctxInfo.title) || "",
+              modeLabel: parsed.modeLabel,
+              autoAnnotations: parsed,
+            });
+          } catch (noteErr) {
+            log(`saveAutoAnnotateSummaryAsNote skipped: ${noteErr}`);
+          }
+        }
+        return parsed;
+      } catch (err) {
+        const aborted = Boolean(!(err && err.isTimeout) && ((err && err.name === "AbortError") || (abortController && abortController.signal.aborted)));
+        if (!aborted) {
+          session.autoAnnotateError = (err && err.message) || String(err);
+        }
+        return null;
+      } finally {
+        if (onExtAbort && signal && typeof signal.removeEventListener === "function") {
+          try { signal.removeEventListener("abort", onExtAbort); } catch {}
+        }
+        if (typeof pdfCleanup === "function") {
+          try { pdfCleanup(); } catch {}
+        }
+        session.autoAnnotateStreaming = false;
+        session.autoAnnotateProgress = "";
+        if (session.autoAnnotateAbortController === abortController) session.autoAnnotateAbortController = null;
+        try { this._notifyPanesForCanonicalKey(canonicalKey); } catch (nErr) { log(`autoAnnotate finally notify failed: ${nErr}`); }
+      }
+    }
+
+    async clearAiAutoAnnotationsForPaper(item, { reader = null } = {}) {
+      const target = this._resolveCanonicalTarget(item);
+      if (!target) return 0;
+      const { canonicalItem, canonicalKey } = target;
+      const session = this._getCopilotSession(canonicalKey);
+      const copilotMod = this._copilotModule;
+      const prefix = (copilotMod && copilotMod.AI_ANNOTATE_COMMENT_PREFIX) || "【明识 AI ·";
+
+      const candidateAtts = [];
+      const seenIds = new Set();
+      const pushAtt = (att) => {
+        if (!att || !att.isAttachment || !att.isAttachment()) return;
+        if (att.attachmentContentType !== "application/pdf") return;
+        if (seenIds.has(att.id)) return;
+        seenIds.add(att.id);
+        candidateAtts.push(att);
+      };
+      if (reader && reader.itemID) pushAtt(Zotero.Items.get(reader.itemID));
+      if (typeof canonicalItem.getAttachments === "function") {
+        for (const aid of canonicalItem.getAttachments()) {
+          pushAtt(Zotero.Items.get(aid));
+        }
+      } else {
+        pushAtt(canonicalItem);
+      }
+
+      const toDeleteIds = [];
+      for (const att of candidateAtts) {
+        const anns = typeof att.getAnnotations === "function" ? att.getAnnotations() : [];
+        for (const ann of anns) {
+          if (!ann || !ann.isAnnotation || !ann.isAnnotation() || ann.annotationIsExternal) continue;
+          const cmt = String(ann.annotationComment || "");
+          if (cmt.startsWith(prefix)) {
+            toDeleteIds.push(ann.id);
+          }
+        }
+      }
+
+      if (toDeleteIds.length) {
+        if (Zotero.Items && typeof Zotero.Items.erase === "function") {
+          await Zotero.Items.erase(toDeleteIds);
+        } else {
+          for (const id of toDeleteIds) {
+            const it = Zotero.Items.get(id);
+            if (it && typeof it.eraseTx === "function") await it.eraseTx();
+          }
+        }
+      }
+      session.autoAnnotations = null;
+      session.autoAnnotateError = "";
+      this._persistPaperHistory(canonicalKey, session);
+      try { this._notifyPanesForCanonicalKey(canonicalKey); } catch {}
+      return toDeleteIds.length;
+    }
+
+    async saveAutoAnnotateSummaryAsNote(canonicalItem, { title = "", modeLabel = "", autoAnnotations = null } = {}) {
+      if (!canonicalItem || !autoAnnotations || !this._copilotModule) {
+        throw new Error("暂无可保存的 AI 标注与评价结果");
+      }
+      const html = this._copilotModule.buildAutoAnnotateSummaryNoteHtml({
+        title: title || (typeof canonicalItem.getField === "function" ? canonicalItem.getField("title") : "") || "",
+        modeLabel,
+        evaluation: autoAnnotations.evaluation || null,
+        highlights: autoAnnotations.highlights || [],
+      });
+      const note = new Zotero.Item("note");
+      note.libraryID = canonicalItem.libraryID;
+      if (canonicalItem.isRegularItem && canonicalItem.isRegularItem()) {
+        note.parentID = canonicalItem.id;
+      } else if (canonicalItem.parentItemID) {
+        note.parentID = canonicalItem.parentItemID;
+      }
+      note.setNote(html);
+      note.addTag("明识 AI 标注评价");
+      await note.saveTx();
+      return note;
+    }
+
+    async openLeftAutoAnnotateForItem(item, { hostWin = null, autoGenerate = false, openReaderIfClosed = true } = {}) {
+      const target = this._resolveCanonicalTarget(item);
+      if (!target) return false;
+      const win = hostWin || getHostWindow();
+      let reader = this._findReaderForCanonicalTarget(target.canonicalItem, win);
+      if (!reader && openReaderIfClosed) {
+        try {
+          const resolved = await resolveSourcePdfForItem(target.canonicalItem);
+          if (resolved && resolved.attachment && Zotero.Reader && typeof Zotero.Reader.open === "function") {
+            await Zotero.Reader.open(resolved.attachment.id, {}, { window: win });
+            const setTo = getWinGlobal("setTimeout", win);
+            for (let i = 0; i < 12; i += 1) {
+              reader = this._findReaderForCanonicalTarget(target.canonicalItem, win);
+              const rDoc = reader && reader._iframeWindow && reader._iframeWindow.document;
+              if (reader && rDoc && rDoc.getElementById("outlineView")) break;
+              if (setTo) await new Promise((r) => (win ? setTo.bind(win) : setTo)(r, 150));
+            }
+          }
+        } catch (err) {
+          log(`openLeftAutoAnnotateForItem open PDF failed: ${err}`);
+        }
+      }
+      if (!reader) {
+        if (autoGenerate) {
+          void this.generateAutoAnnotationsForPaper(target.canonicalItem, { hostWin: win, saveSummaryNote: false });
+        }
+        return false;
+      }
+
+      try {
+        if (reader.tabID && win && win.Zotero_Tabs && typeof win.Zotero_Tabs.select === "function") {
+          win.Zotero_Tabs.select(reader.tabID);
+        }
+        const ir = reader._internalReader;
+        if (ir) {
+          if (typeof ir.toggleSidebar === "function") ir.toggleSidebar(true);
+          if (typeof ir.setSidebarView === "function") ir.setSidebarView("outline");
+        }
+      } catch (err) {
+        log(`openLeftAutoAnnotateForItem switch sidebar failed: ${err}`);
+      }
+
+      const rDoc = reader._iframeWindow && reader._iframeWindow.document;
+      if (!rDoc) return false;
+      this._setupReaderLeftOutline(reader, rDoc);
+
+      for (const lo of [...this._leftOutlineBindings]) {
+        if (lo && lo.reader === reader && lo.pane && lo.pane.isConnected) {
+          lo.setMode("annotate");
+          if (autoGenerate) {
+            const sess = this._getCopilotSession(target.canonicalKey);
+            if (!sess.autoAnnotations && !sess.autoAnnotateStreaming) {
+              void this.generateAutoAnnotationsForPaper(target.canonicalItem, { hostWin: win, reader });
+            }
+          }
+          return true;
+        }
+      }
+      return false;
+    }
+
     _setupReaderLeftOutline(reader, rDoc) {
       if (!reader || !rDoc) return;
       try {
@@ -8765,10 +10274,11 @@
       const session = this._getCopilotSession(canonicalKey);
       const copilotMod = this._copilotModule;
       const state = {
-        mode: "native", // "native" | "ai"
+        mode: "native", // "native" | "ai" | "annotate"
         settingsOpen: false,
         filterQuery: "",
         activeSectionId: "",
+        annotateCategoryFilter: "all",
         pageScope: "all", // "all" | "range"
         pageStart: "",
         pageEnd: "",
@@ -8783,8 +10293,11 @@
       nativeTab.type = "button";
       const aiTab = createHtmlEl(rDoc, "button", "ms-lo-seg-btn", "AI 大纲");
       aiTab.type = "button";
+      const annTab = createHtmlEl(rDoc, "button", "ms-lo-seg-btn", "AI 标注");
+      annTab.type = "button";
       seg.appendChild(nativeTab);
       seg.appendChild(aiTab);
+      seg.appendChild(annTab);
       switcher.appendChild(seg);
 
       const pane = createHtmlEl(rDoc, "div");
@@ -8803,7 +10316,7 @@
             inp.dataset.msLoBound = "1";
             inp.addEventListener("input", () => {
               state.filterQuery = String(inp.value || "");
-              if (state.mode === "ai") render();
+              if (state.mode === "ai" || state.mode === "annotate") render();
             });
           }
         } catch {}
@@ -8811,15 +10324,17 @@
       bindNativeSearchInput();
 
       const setMode = (nextMode) => {
-        state.mode = nextMode === "ai" ? "ai" : "native";
+        state.mode = (nextMode === "ai" || nextMode === "annotate") ? nextMode : "native";
         wrapper.setAttribute("data-ms-outline-mode", state.mode);
         nativeTab.className = state.mode === "native" ? "ms-lo-seg-btn is-active" : "ms-lo-seg-btn";
         aiTab.className = state.mode === "ai" ? "ms-lo-seg-btn is-active" : "ms-lo-seg-btn";
+        annTab.className = state.mode === "annotate" ? "ms-lo-seg-btn is-active" : "ms-lo-seg-btn";
         bindNativeSearchInput();
-        if (state.mode === "ai") render();
+        if (state.mode === "ai" || state.mode === "annotate") render();
       };
       nativeTab.addEventListener("click", () => setMode("native"));
       aiTab.addEventListener("click", () => setMode("ai"));
+      annTab.addEventListener("click", () => setMode("annotate"));
       wrapper.setAttribute("data-ms-outline-mode", "native");
 
       const jumpToPage = (pageNum, secId = "") => {
@@ -9028,11 +10543,248 @@
         return box;
       };
 
+      const renderAutoAnnotatePane = () => {
+        const aa = session.autoAnnotations;
+        const hasAa = Boolean(aa && ((Array.isArray(aa.highlights) && aa.highlights.length) || (aa.evaluation && aa.evaluation.oneLiner)));
+
+        const barWrap = createHtmlEl(rDoc, "div", "ms-lo-toolbar-wrap");
+        const bar = createHtmlEl(rDoc, "div", "ms-lo-toolbar");
+
+        const runBtn = createHtmlEl(rDoc, "button", "ms-lo-tool-btn");
+        runBtn.type = "button";
+        runBtn.title = hasAa ? "重新生成 AI 自动标注与文献评价" : "一键 AI 自动标注 PDF 原文并生成评价";
+        runBtn.disabled = Boolean(session.autoAnnotateStreaming);
+        runBtn.appendChild(createSvgIcon(rDoc, [
+          { d: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" },
+        ], 14, { strokeWidth: 1.8 }));
+        runBtn.addEventListener("click", () => {
+          void this.generateAutoAnnotationsForPaper(canonicalItem, { hostWin, reader });
+        });
+
+        const noteBtn = createHtmlEl(rDoc, "button", "ms-lo-tool-btn");
+        noteBtn.type = "button";
+        noteBtn.title = "将文献评价与重点标注存为 Zotero 子笔记";
+        noteBtn.disabled = !hasAa || Boolean(session.autoAnnotateStreaming);
+        noteBtn.appendChild(createSvgIcon(rDoc, [
+          { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" },
+          { d: "M14 2v6h6M8 13h8M8 17h5" },
+        ], 13));
+        noteBtn.addEventListener("click", async () => {
+          if (!hasAa) return;
+          noteBtn.disabled = true;
+          try {
+            await this.saveAutoAnnotateSummaryAsNote(canonicalItem, {
+              title: (session.contextInfo && session.contextInfo.title) || "",
+              modeLabel: aa.modeLabel || "本地全文",
+              autoAnnotations: aa,
+            });
+            noteBtn.title = "已保存为 Zotero 子笔记 ✓";
+          } catch (err) {
+            session.autoAnnotateError = (err && err.message) || "保存评价笔记失败";
+            render();
+          } finally {
+            noteBtn.disabled = false;
+          }
+        });
+
+        const clearBtn = createHtmlEl(rDoc, "button", "ms-lo-tool-btn");
+        clearBtn.type = "button";
+        clearBtn.title = "清空本篇 PDF 上所有明识 AI 自动生成的标注";
+        clearBtn.disabled = Boolean(session.autoAnnotateStreaming);
+        clearBtn.appendChild(createSvgIcon(rDoc, [
+          { d: "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" },
+        ], 13));
+        clearBtn.addEventListener("click", async () => {
+          clearBtn.disabled = true;
+          try {
+            await this.clearAiAutoAnnotationsForPaper(canonicalItem, { reader });
+          } catch (err) {
+            session.autoAnnotateError = (err && err.message) || "清空 AI 标注失败";
+            render();
+          } finally {
+            clearBtn.disabled = false;
+          }
+        });
+
+        bar.appendChild(runBtn);
+        bar.appendChild(noteBtn);
+        bar.appendChild(clearBtn);
+        barWrap.appendChild(bar);
+        pane.appendChild(barWrap);
+
+        if (session.autoAnnotateError) {
+          const errBox = createHtmlEl(rDoc, "div", "ms-lo-err");
+          errBox.appendChild(createHtmlEl(rDoc, "span", "ms-lo-err-text", session.autoAnnotateError));
+          if (!session.autoAnnotateStreaming) {
+            const retryBtn = createHtmlEl(rDoc, "button", "ms-lo-err-retry", "重试");
+            retryBtn.type = "button";
+            retryBtn.addEventListener("click", () => {
+              void this.generateAutoAnnotationsForPaper(canonicalItem, { hostWin, reader });
+            });
+            errBox.appendChild(retryBtn);
+          }
+          pane.appendChild(errBox);
+        }
+
+        if (session.autoAnnotateStreaming) {
+          if (session.autoAnnotateReasoning) {
+            const isOpen = Boolean(session.autoAnnotateReasoningOpen);
+            const tBox = createHtmlEl(rDoc, "div", isOpen ? "ms-lo-think is-open" : "ms-lo-think");
+            tBox.dataset.msLiveLoThink = "1";
+            const tHead = createHtmlEl(rDoc, "button", "ms-lo-think-head");
+            tHead.type = "button";
+            tHead.appendChild(createHtmlEl(rDoc, "span", "ms-lo-think-dot"));
+            const secVal = session.autoAnnotateReasoningDurationMs > 0 ? (session.autoAnnotateReasoningDurationMs / 1000).toFixed(1) : "";
+            tHead.appendChild(createHtmlEl(rDoc, "span", "ms-lo-think-lbl", secVal ? `深度思考中… ${secVal}s` : "深度思考中…"));
+            const tBody = createHtmlEl(rDoc, "div", "ms-lo-think-body", session.autoAnnotateReasoning);
+            bindThinkBodySmartScroll(tBody);
+            tHead.addEventListener("click", () => {
+              session.autoAnnotateReasoningOpen = !session.autoAnnotateReasoningOpen;
+              session.autoAnnotateReasoningUserToggled = true;
+              tBox.className = session.autoAnnotateReasoningOpen ? "ms-lo-think is-open" : "ms-lo-think";
+              syncThinkBodyScroll(tBody, session.autoAnnotateReasoningOpen);
+            });
+            tBox.appendChild(tHead);
+            tBox.appendChild(tBody);
+            pane.appendChild(tBox);
+            syncThinkBodyScroll(tBody, isOpen);
+          }
+          const ld = createHtmlEl(rDoc, "div", "ms-lo-empty");
+          ld.appendChild(createMingSeekLogoSvg(rDoc, 30));
+          ld.appendChild(createHtmlEl(rDoc, "p", "ms-lo-empty-sub", session.autoAnnotateProgress || "正在分析全文并写入 PDF 高亮标注…"));
+          const stopBtn = createHtmlEl(rDoc, "button", "ms-lo-btn", "停止标注");
+          stopBtn.type = "button";
+          stopBtn.addEventListener("click", () => {
+            if (session.autoAnnotateAbortController) {
+              try { session.autoAnnotateAbortController.abort(); } catch {}
+            }
+          });
+          ld.appendChild(stopBtn);
+          pane.appendChild(ld);
+          return;
+        }
+
+        if (!hasAa) {
+          const empty = createHtmlEl(rDoc, "div", "ms-lo-empty");
+          empty.appendChild(createMingSeekLogoSvg(rDoc, 32));
+          empty.appendChild(createHtmlEl(rDoc, "h4", "ms-lo-empty-title", "AI 自动标注与评价"));
+          empty.appendChild(createHtmlEl(rDoc, "p", "ms-lo-empty-sub", "AI 自动通读全文，按研究问题 / 核心方法 / 关键结论 / 局限反思 / 定义公式 5 色高亮原文并附中文解读与综合评价。"));
+          const genBtn = createHtmlEl(rDoc, "button", "ms-lo-btn ms-lo-btn-primary", "一键 AI 自动标注");
+          genBtn.type = "button";
+          genBtn.dataset.msAct = "run-auto-annotate";
+          genBtn.addEventListener("click", () => {
+            void this.generateAutoAnnotationsForPaper(canonicalItem, { hostWin, reader });
+          });
+          empty.appendChild(genBtn);
+          pane.appendChild(empty);
+          return;
+        }
+
+        // Evaluation summary card
+        const ev = aa.evaluation;
+        if (ev && (ev.oneLiner || ev.score > 0 || (ev.strengths && ev.strengths.length))) {
+          const card = createHtmlEl(rDoc, "div", "ms-aa-eval");
+          const eh = createHtmlEl(rDoc, "div", "ms-aa-eval-hdr");
+          eh.appendChild(createHtmlEl(rDoc, "span", "ms-aa-eval-title", "文献综合评价"));
+          if (ev.score > 0) {
+            eh.appendChild(createHtmlEl(rDoc, "span", "ms-aa-score", `${ev.score} / 10`));
+          }
+          card.appendChild(eh);
+          if (ev.oneLiner) {
+            card.appendChild(createHtmlEl(rDoc, "p", "ms-aa-oneliner", ev.oneLiner));
+          }
+          if (Array.isArray(ev.strengths) && ev.strengths.length) {
+            card.appendChild(createHtmlEl(rDoc, "div", "ms-aa-eval-sub", "亮点"));
+            const ul = createHtmlEl(rDoc, "ul", "ms-aa-eval-list");
+            for (const s of ev.strengths) ul.appendChild(createHtmlEl(rDoc, "li", "", s));
+            card.appendChild(ul);
+          }
+          if (Array.isArray(ev.weaknesses) && ev.weaknesses.length) {
+            card.appendChild(createHtmlEl(rDoc, "div", "ms-aa-eval-sub", "局限"));
+            const ul = createHtmlEl(rDoc, "ul", "ms-aa-eval-list");
+            for (const w of ev.weaknesses) ul.appendChild(createHtmlEl(rDoc, "li", "", w));
+            card.appendChild(ul);
+          }
+          if (ev.readingAdvice) {
+            card.appendChild(createHtmlEl(rDoc, "div", "ms-aa-eval-sub", `精读建议：${ev.readingAdvice}`));
+          }
+          pane.appendChild(card);
+        }
+
+        // Category filter pills
+        const allHighlights = Array.isArray(aa.highlights) ? aa.highlights : [];
+        const cats = (copilotMod && copilotMod.AUTO_ANNOTATE_CATEGORIES) || [];
+        const catRow = createHtmlEl(rDoc, "div", "ms-aa-cats");
+        const allPill = createHtmlEl(rDoc, "button", state.annotateCategoryFilter === "all" ? "ms-aa-cat-pill is-active" : "ms-aa-cat-pill", `全部 (${allHighlights.length})`);
+        allPill.type = "button";
+        allPill.addEventListener("click", () => { state.annotateCategoryFilter = "all"; render(); });
+        catRow.appendChild(allPill);
+        for (const c of cats) {
+          const cnt = allHighlights.filter((h) => h.category === c.id).length;
+          if (!cnt) continue;
+          const pill = createHtmlEl(rDoc, "button", state.annotateCategoryFilter === c.id ? "ms-aa-cat-pill is-active" : "ms-aa-cat-pill");
+          pill.type = "button";
+          const dot = createHtmlEl(rDoc, "span", "ms-aa-dot");
+          dot.style.background = c.color;
+          pill.appendChild(dot);
+          pill.appendChild(rDoc.createTextNode(`${c.label} (${cnt})`));
+          pill.addEventListener("click", () => { state.annotateCategoryFilter = c.id; render(); });
+          catRow.appendChild(pill);
+        }
+        pane.appendChild(catRow);
+
+        const kw = String(state.filterQuery || "").trim().toLowerCase();
+        const filtered = allHighlights.filter((h) => {
+          if (state.annotateCategoryFilter !== "all" && h.category !== state.annotateCategoryFilter) return false;
+          if (!kw) return true;
+          return String(h.quote || "").toLowerCase().includes(kw)
+            || String(h.comment || "").toLowerCase().includes(kw)
+            || String(h.categoryLabel || "").toLowerCase().includes(kw);
+        });
+
+        const listEl = createHtmlEl(rDoc, "div", "ms-aa-list");
+        for (const h of filtered) {
+          const cEl = createHtmlEl(rDoc, "div", "ms-aa-card");
+          cEl.style.borderLeftColor = h.color || "#2ea8e5";
+          cEl.title = `点击跳转到第 ${h.page} 页该条 PDF 标注`;
+          const ch = createHtmlEl(rDoc, "div", "ms-aa-card-head");
+          ch.appendChild(createHtmlEl(rDoc, "span", "ms-aa-card-cat", h.categoryLabel || "重点"));
+          ch.appendChild(createHtmlEl(rDoc, "span", "ms-aa-card-pg", `P${h.page}${h.matched ? " · 高亮" : " · 批注"}`));
+          cEl.appendChild(ch);
+          if (h.quote) {
+            cEl.appendChild(createHtmlEl(rDoc, "p", "ms-aa-card-quote", `“${h.quote}”`));
+          }
+          if (h.comment) {
+            const cmtP = createHtmlEl(rDoc, "p", "ms-aa-card-cmt");
+            const normCmt = copilotMod && typeof copilotMod.normalizeBareMathInText === "function" ? copilotMod.normalizeBareMathInText(h.comment) : h.comment;
+            appendInlineMarkdownNodes(rDoc, cmtP, normCmt, copilotMod, (pNum) => jumpToPage(pNum));
+            cEl.appendChild(cmtP);
+          }
+          cEl.addEventListener("click", () => {
+            void this.navigateToPaperPage(canonicalItem, h.page || 1, hostWin, {
+              annotationKey: h.annotationKey || "",
+              attachmentID: h.attachmentID || (reader && reader.itemID) || null,
+            });
+          });
+          listEl.appendChild(cEl);
+        }
+        pane.appendChild(listEl);
+
+        const foot = createHtmlEl(rDoc, "div", "ms-lo-foot");
+        foot.appendChild(createHtmlEl(rDoc, "span", "", `已标 ${allHighlights.length} 处（原文高亮 ${allHighlights.filter((x) => x.matched).length}）`));
+        foot.appendChild(createHtmlEl(rDoc, "span", "", aa.model || "AI 标注"));
+        pane.appendChild(foot);
+      };
+
       const render = () => {
         if (!pane.isConnected) return;
         const settings = this.loadOutlineSettings();
         pane.style.setProperty("--ms-lo-fs", `${settings.fontSize || 13}px`);
         while (pane.firstChild) pane.removeChild(pane.firstChild);
+        if (state.mode === "annotate") {
+          renderAutoAnnotatePane();
+          return;
+        }
 
         const outline = session.outline;
         const hasOutline = Boolean(outline && Array.isArray(outline.sections) && outline.sections.length);
@@ -9367,16 +11119,22 @@
         setMode,
         render,
         patchLiveReasoning: () => {
-          if (!pane.isConnected || !session.outlineStreaming || !session.outlineReasoning) return false;
+          if (!pane.isConnected) return false;
+          const isAa = state.mode === "annotate" && session.autoAnnotateStreaming && session.autoAnnotateReasoning;
+          const isOl = state.mode === "ai" && session.outlineStreaming && session.outlineReasoning;
+          if (!isAa && !isOl) return false;
           const tBox = pane.querySelector('[data-ms-live-lo-think="1"]');
           if (!tBox) return false;
           const lblSpan = tBox.querySelector(".ms-lo-think-lbl");
           const tBody = tBox.querySelector(".ms-lo-think-body");
           if (!lblSpan || !tBody) return false;
-          const secVal = session.outlineReasoningDurationMs > 0 ? (session.outlineReasoningDurationMs / 1000).toFixed(1) : "";
+          const durMs = isAa ? session.autoAnnotateReasoningDurationMs : session.outlineReasoningDurationMs;
+          const textVal = isAa ? session.autoAnnotateReasoning : session.outlineReasoning;
+          const isOpen = Boolean(isAa ? session.autoAnnotateReasoningOpen : session.outlineReasoningOpen);
+          const secVal = durMs > 0 ? (durMs / 1000).toFixed(1) : "";
           lblSpan.textContent = secVal ? `深度思考中… ${secVal}s` : "深度思考中…";
-          updateLiveThinkText(tBody, session.outlineReasoning);
-          syncThinkBodyScroll(tBody, Boolean(session.outlineReasoningOpen));
+          updateLiveThinkText(tBody, textVal);
+          syncThinkBodyScroll(tBody, isOpen);
           return true;
         },
       };
@@ -9851,6 +11609,586 @@
       };
     }
 
+
+    async generateTemplateNoteForPaper(item, { templateId = "", hostWin = null, signal = null } = {}) {
+      const target = this._resolveCanonicalTarget(item);
+      if (!target || !this._copilotModule) throw new Error("无效文献条目");
+      const { canonicalItem, canonicalKey } = target;
+      const copilotMod = this._copilotModule;
+      const cfg = this.getConfig();
+      if (!cfg.apiToken) {
+        this.openPreferences(hostWin || getHostWindow());
+        throw new Error("请先配置明识 API 密钥");
+      }
+      const templates = this.loadNoteTemplates();
+      const tpl = templates.find((t) => t.id === templateId) || templates[0];
+      if (!tpl) throw new Error("未找到可用的精读笔记模板");
+
+      const sess = this._getCopilotSession(canonicalKey);
+      if (!sess.contextInfo) {
+        sess.contextInfo = await this._resolveCopilotContext(canonicalItem);
+      }
+      const ctxInfo = sess.contextInfo;
+      const prompt = copilotMod.buildTemplateFillPrompt(tpl, {
+        title: (ctxInfo && ctxInfo.title) || "",
+      });
+      const win = hostWin || getHostWindow();
+      const client = this.createClient(cfg, win);
+      const result = await client.streamDualChannelCopilotChat({
+        jobId: (ctxInfo && ctxInfo.jobId) || "",
+        question: prompt,
+        title: (ctxInfo && ctxInfo.title) || "",
+        metadata: (ctxInfo && ctxInfo.metadata) || "",
+        contextText: (ctxInfo && ctxInfo.contextText) || "",
+        history: [],
+        signal: signal || undefined,
+      });
+      const md = String((result && result.text) || "").trim();
+      if (!md) throw new Error("模型未返回精读笔记内容");
+      await this.saveTemplateMarkdownAsNote(canonicalItem, {
+        title: (ctxInfo && ctxInfo.title) || "",
+        templateName: tpl.name,
+        modeLabel: (ctxInfo && ctxInfo.modeLabel) || "本地全文",
+        markdown: md,
+      });
+      return { templateName: tpl.name, chars: md.length };
+    }
+
+    _hasExistingPaperResult(canonicalItem, canonicalKey, taskType, { templateName = "" } = {}) {
+      const sess = this._getCopilotSession(canonicalKey);
+      if (taskType === "outline") {
+        return Boolean(sess && sess.outline && Array.isArray(sess.outline.sections) && sess.outline.sections.length);
+      }
+      if (taskType === "annotate") {
+        if (sess && sess.autoAnnotations && Array.isArray(sess.autoAnnotations.highlights) && sess.autoAnnotations.highlights.length) {
+          return true;
+        }
+        try {
+          const prefix = (this._copilotModule && this._copilotModule.AI_ANNOTATE_COMMENT_PREFIX) || "【明识 AI ·";
+          const attIDs = typeof canonicalItem.getAttachments === "function" ? canonicalItem.getAttachments() : [canonicalItem.id];
+          for (const aid of attIDs || []) {
+            const att = Zotero.Items && Zotero.Items.get(aid);
+            if (!att || !att.isAttachment || !att.isAttachment() || att.attachmentContentType !== "application/pdf") continue;
+            const anns = typeof att.getAnnotations === "function" ? att.getAnnotations() : [];
+            if (anns.some((a) => a && String(a.annotationComment || "").startsWith(prefix))) return true;
+          }
+        } catch {}
+        return false;
+      }
+      if (taskType === "template" && templateName) {
+        try {
+          const noteIDs = typeof canonicalItem.getNotes === "function" ? canonicalItem.getNotes() : [];
+          for (const nid of noteIDs || []) {
+            const note = Zotero.Items && Zotero.Items.get(nid);
+            if (!note || note.deleted) continue;
+            const title = typeof note.getNoteTitle === "function" ? String(note.getNoteTitle() || "") : "";
+            if (title.includes(templateName)) return true;
+          }
+        } catch {}
+      }
+      return false;
+    }
+
+    _collectSelectedRegularItems(win) {
+      const hostWin = getHostWindow(win);
+      const zp = (hostWin && hostWin.ZoteroPane) || (Zotero.getActiveZoteroPane && Zotero.getActiveZoteroPane());
+      const raw = zp && typeof zp.getSelectedItems === "function" ? (zp.getSelectedItems() || []) : [];
+      const out = [];
+      const seen = new Set();
+      for (const it of raw) {
+        if (!it || (typeof it.isNote === "function" && it.isNote())) continue;
+        const t = this._resolveCanonicalTarget(it);
+        if (!t || !t.canonicalItem) continue;
+        if (typeof t.canonicalItem.isNote === "function" && t.canonicalItem.isNote()) continue;
+        if (typeof t.canonicalItem.isRegularItem === "function" && !t.canonicalItem.isRegularItem() && t.canonicalItem.attachmentContentType !== "application/pdf") continue;
+        if (!seen.has(t.canonicalKey)) {
+          seen.add(t.canonicalKey);
+          out.push(t);
+        }
+      }
+      return out;
+    }
+
+    async runAutoAnnotateForSelectedItems(win = null) {
+      const hostWin = getHostWindow(win);
+      const targets = this._collectSelectedRegularItems(hostWin);
+      if (!targets.length) {
+        const toast = createProgressToast("明识 AI 自动标注", this.iconUrl);
+        toast.addDescription("请先在文献列表中选中至少一篇含 PDF 的论文。");
+        toast.startCloseTimer(3500);
+        return;
+      }
+      if (targets.length === 1) {
+        await this.openLeftAutoAnnotateForItem(targets[0].canonicalItem, {
+          hostWin,
+          autoGenerate: true,
+          openReaderIfClosed: true,
+        });
+        return;
+      }
+      await this.openBatchTaskPanelForItems(targets.map((t) => t.canonicalItem), hostWin, {
+        defaultTaskTypes: ["annotate"],
+      });
+    }
+
+    async openBatchTaskPanelForSelectedItems(win = null) {
+      const hostWin = getHostWindow(win);
+      const targets = this._collectSelectedRegularItems(hostWin);
+      if (!targets.length) {
+        const toast = createProgressToast("明识 AI 批量任务", this.iconUrl);
+        toast.addDescription("请先在主文献列表中选中 1 篇或多篇论文。");
+        toast.startCloseTimer(3500);
+        return;
+      }
+      await this.openBatchTaskPanelForItems(targets.map((t) => t.canonicalItem), hostWin);
+    }
+
+    async openBatchTaskPanelForSelectedCollection(win = null) {
+      const hostWin = getHostWindow(win);
+      const loaded = await this._loadLibraryCandidatesForPicker({ hostWin, scope: "collection" });
+      const items = (loaded && Array.isArray(loaded.items) ? loaded.items : [])
+        .map((r) => r.canonicalItem || (r.itemID && Zotero.Items ? Zotero.Items.get(r.itemID) : null))
+        .filter(Boolean);
+      if (!items.length) {
+        const toast = createProgressToast("明识 AI 批量任务", this.iconUrl);
+        toast.addDescription("当前分类下没有可处理的常规文献条目。");
+        toast.startCloseTimer(3500);
+        return;
+      }
+      await this.openBatchTaskPanelForItems(items, hostWin, {
+        scopeLabel: loaded.collectionName ? `分类「${loaded.collectionName}」` : "当前分类",
+      });
+    }
+
+    async openBatchTaskPanelForItems(items, win = null, { defaultTaskTypes = ["annotate"], scopeLabel = "" } = {}) {
+      const hostWin = getHostWindow(win);
+      const doc = hostWin && hostWin.document;
+      const copilotMod = this._copilotModule;
+      if (!doc || !copilotMod) return;
+      ensureBatchPanelStyles(doc);
+      await this._ensurePersistedHistoryLoaded();
+
+      const targets = [];
+      const seen = new Set();
+      for (const it of Array.isArray(items) ? items : []) {
+        if (!it || (typeof it.isNote === "function" && it.isNote())) continue;
+        const t = this._resolveCanonicalTarget(it);
+        if (!t || !t.canonicalItem || seen.has(t.canonicalKey)) continue;
+        seen.add(t.canonicalKey);
+        const title = String((t.canonicalItem.getField && t.canonicalItem.getField("title")) || "未命名文献").trim();
+        let shortLabel = title.slice(0, 32);
+        try {
+          const creators = typeof t.canonicalItem.getCreators === "function" ? t.canonicalItem.getCreators() : [];
+          const authors = creators.map((c) => c.lastName || c.name || "").filter(Boolean);
+          const date = (t.canonicalItem.getField && t.canonicalItem.getField("date")) || "";
+          shortLabel = copilotMod.buildShortPaperPill({ title, authors, date });
+        } catch {}
+        targets.push({
+          canonicalKey: t.canonicalKey,
+          canonicalItem: t.canonicalItem,
+          itemID: t.canonicalItem.id,
+          title,
+          shortLabel,
+        });
+        if (targets.length >= (copilotMod.BATCH_MAX_ITEMS || 30)) break;
+      }
+      if (!targets.length) return;
+
+      const templates = this.loadNoteTemplates();
+      const firstTpl = templates[0] || { id: "bmrc", name: "BMRC 论文精读卡" };
+
+      if (!this._batchState || !this._batchState.running) {
+        this._batchState = {
+          phase: "config", // "config" | "running" | "done"
+          minimized: false,
+          scopeLabel: String(scopeLabel || ""),
+          targets,
+          selectedTasks: new Set(Array.isArray(defaultTaskTypes) && defaultTaskTypes.length ? defaultTaskTypes : ["annotate"]),
+          templateId: firstTpl.id,
+          skipExisting: true,
+          saveNotes: true,
+          queue: null,
+          running: false,
+          abortController: null,
+        };
+      } else {
+        this._batchState.minimized = false;
+      }
+
+      const bState = this._batchState;
+      let panel = doc.getElementById(BATCH_PANEL_ID);
+      if (!panel) {
+        panel = createHtmlEl(doc, "div");
+        panel.id = BATCH_PANEL_ID;
+        (doc.documentElement || doc.body).appendChild(panel);
+      }
+
+      const runSingleBatchEntry = async (entry, queue, signal) => {
+        if (!entry || !entry.canonicalItem) {
+          entry.status = "error";
+          entry.error = "找不到文献条目";
+          return;
+        }
+        entry.status = "running";
+        entry.error = "";
+        entry.startedAt = Date.now();
+        const doneDetails = [];
+        let executedAny = false;
+        let skippedAll = true;
+        const tplObj = this.loadNoteTemplates().find((t) => t.id === queue.templateId) || templates[0];
+        const tplName = tplObj ? tplObj.name : "";
+
+        try {
+          for (const taskId of queue.taskTypes) {
+            if (signal && signal.aborted) {
+              entry.status = "cancelled";
+              entry.detail = "已停止";
+              return;
+            }
+            if (queue.skipExisting && this._hasExistingPaperResult(entry.canonicalItem, entry.canonicalKey, taskId, { templateName: tplName })) {
+              doneDetails.push(taskId === "annotate" ? "标注已跳过" : (taskId === "outline" ? "大纲已跳过" : "笔记已跳过"));
+              continue;
+            }
+            skippedAll = false;
+            executedAny = true;
+
+            if (taskId === "annotate") {
+              entry.stepLabel = "正在 AI 自动标注…";
+              renderBatch();
+              const res = await this.generateAutoAnnotationsForPaper(entry.canonicalItem, {
+                hostWin,
+                saveSummaryNote: Boolean(queue.saveEvalNote),
+                signal,
+              });
+              if (signal && signal.aborted) {
+                entry.status = "cancelled";
+                entry.detail = "已停止";
+                return;
+              }
+              if (!res) {
+                const sess = this._getCopilotSession(entry.canonicalKey);
+                throw new Error((sess && sess.autoAnnotateError) || "AI 自动标注失败");
+              }
+              const cnt = Array.isArray(res.highlights) ? res.highlights.length : 0;
+              doneDetails.push(`标注 ${cnt} 处`);
+            } else if (taskId === "outline") {
+              entry.stepLabel = "正在生成 AI 大纲…";
+              renderBatch();
+              const res = await this.generateAiOutlineForPaper(entry.canonicalItem, {
+                hostWin,
+                signal,
+                saveNoteOverride: Boolean(queue.saveOutlineNote),
+              });
+              if (signal && signal.aborted) {
+                entry.status = "cancelled";
+                entry.detail = "已停止";
+                return;
+              }
+              if (!res) {
+                const sess = this._getCopilotSession(entry.canonicalKey);
+                throw new Error((sess && sess.outlineError) || "AI 大纲生成失败");
+              }
+              doneDetails.push(`大纲 ${(res.sections && res.sections.length) || 0} 节`);
+            } else if (taskId === "template") {
+              entry.stepLabel = `正在生成「${tplName}」…`;
+              renderBatch();
+              const res = await this.generateTemplateNoteForPaper(entry.canonicalItem, {
+                templateId: queue.templateId,
+                hostWin,
+                signal,
+              });
+              doneDetails.push(`已存「${res.templateName}」`);
+            }
+          }
+
+          entry.status = (!executedAny && skippedAll) ? "skipped" : "done";
+          entry.detail = doneDetails.join(" · ") || "已完成";
+          entry.stepLabel = "";
+        } catch (err) {
+          const aborted = Boolean(!(err && err.isTimeout) && ((err && err.name === "AbortError") || (signal && signal.aborted)));
+          if (aborted) {
+            entry.status = "cancelled";
+            entry.detail = "已停止";
+          } else {
+            entry.status = "error";
+            entry.error = (err && err.message) || String(err);
+            entry.detail = entry.error;
+          }
+          entry.stepLabel = "";
+        } finally {
+          entry.finishedAt = Date.now();
+          renderBatch();
+        }
+      };
+
+      const startBatchQueue = async ({ retryOnlyFailed = false } = {}) => {
+        if (bState.running) return;
+        const cfg = this.getConfig();
+        if (!cfg.apiToken) {
+          this.openPreferences(hostWin);
+          return;
+        }
+        const taskList = [...bState.selectedTasks];
+        if (!taskList.length) return;
+
+        if (!retryOnlyFailed || !bState.queue) {
+          const tplObj = this.loadNoteTemplates().find((t) => t.id === bState.templateId) || templates[0];
+          bState.queue = copilotMod.createBatchJobQueue(bState.targets, {
+            taskTypes: taskList,
+            templateId: bState.templateId,
+            templateName: tplObj ? tplObj.name : "",
+            skipExisting: bState.skipExisting,
+            saveOutlineNote: bState.saveNotes,
+            saveEvalNote: bState.saveNotes,
+          });
+        } else {
+          for (const it of bState.queue.items) {
+            if (it.status === "error" || it.status === "cancelled") {
+              it.status = "pending";
+              it.error = "";
+              it.detail = "";
+              it.stepLabel = "";
+            }
+          }
+          bState.queue.cancelled = false;
+        }
+
+        const queue = bState.queue;
+        const ACCtor = getWinGlobal("AbortController", hostWin);
+        const ac = ACCtor ? new ACCtor() : null;
+        bState.abortController = ac;
+        bState.running = true;
+        bState.phase = "running";
+        queue.running = true;
+        queue.startedAt = Date.now();
+        renderBatch();
+
+        try {
+          for (const entry of queue.items) {
+            if (entry.status !== "pending") continue;
+            if (queue.cancelled || (ac && ac.signal.aborted)) {
+              entry.status = "cancelled";
+              entry.detail = "已停止";
+              continue;
+            }
+            await runSingleBatchEntry(entry, queue, ac ? ac.signal : null);
+          }
+        } finally {
+          bState.running = false;
+          queue.running = false;
+          queue.finishedAt = Date.now();
+          bState.phase = "done";
+          if (bState.abortController === ac) bState.abortController = null;
+          renderBatch();
+        }
+      };
+
+      const renderBatch = () => {
+        if (!panel || !panel.isConnected) return;
+        while (panel.firstChild) panel.removeChild(panel.firstChild);
+        panel.className = bState.minimized ? "is-minimized" : "";
+
+        const prog = bState.queue ? copilotMod.summarizeBatchProgress(bState.queue) : null;
+        const hdr = createHtmlEl(doc, "div", "ms-bp-hdr");
+        const hdrL = createHtmlEl(doc, "div", "ms-bp-hdr-l");
+        hdrL.appendChild(createMingSeekLogoSvg(doc, 17));
+        if (bState.minimized) {
+          const miniTxt = prog
+            ? (bState.running ? `明识批量任务 · ${prog.completed}/${prog.total} 处理中…` : `明识批量任务 · 完成 ${prog.done}/${prog.total}`)
+            : `明识批量任务（${bState.targets.length} 篇）`;
+          hdrL.appendChild(createHtmlEl(doc, "span", "", miniTxt));
+          hdr.addEventListener("click", () => { bState.minimized = false; renderBatch(); });
+        } else {
+          hdrL.appendChild(createHtmlEl(doc, "span", "", `明识 AI 批量任务${bState.scopeLabel ? ` · ${bState.scopeLabel}` : ""}`));
+        }
+        hdr.appendChild(hdrL);
+
+        const hdrR = createHtmlEl(doc, "div", "ms-bp-hdr-r");
+        const minBtn = createHtmlEl(doc, "button", "ms-bp-ico", bState.minimized ? "▢" : "—");
+        minBtn.type = "button";
+        minBtn.title = bState.minimized ? "展开批量面板" : "收起为悬浮胶囊";
+        minBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          bState.minimized = !bState.minimized;
+          renderBatch();
+        });
+        hdrR.appendChild(minBtn);
+
+        if (!bState.minimized) {
+          const closeBtn = createHtmlEl(doc, "button", "ms-bp-ico", "✕");
+          closeBtn.type = "button";
+          closeBtn.title = bState.running ? "收起面板（后台继续运行）" : "关闭面板";
+          closeBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            if (bState.running) {
+              bState.minimized = true;
+              renderBatch();
+            } else if (panel.parentNode) {
+              panel.parentNode.removeChild(panel);
+            }
+          });
+          hdrR.appendChild(closeBtn);
+        }
+        hdr.appendChild(hdrR);
+        panel.appendChild(hdr);
+
+        if (bState.minimized) return;
+
+        const body = createHtmlEl(doc, "div", "ms-bp-body");
+        if (bState.phase === "config") {
+          body.appendChild(createHtmlEl(doc, "p", "ms-bp-sub", `已选 ${bState.targets.length} 篇文献（最多支持 ${copilotMod.BATCH_MAX_ITEMS || 30} 篇），可勾选一项或多项后台顺序执行：`));
+
+          for (const taskDef of copilotMod.BATCH_TASK_TYPES || []) {
+            const checked = bState.selectedTasks.has(taskDef.id);
+            const card = createHtmlEl(doc, "div", checked ? "ms-bp-task-card is-checked" : "ms-bp-task-card");
+            card.dataset.msBatchTask = taskDef.id;
+            const cb = createHtmlEl(doc, "input");
+            cb.type = "checkbox";
+            cb.checked = checked;
+            const copy = createHtmlEl(doc, "div", "ms-bp-task-copy");
+            copy.appendChild(createHtmlEl(doc, "strong", "", taskDef.label));
+            copy.appendChild(createHtmlEl(doc, "span", "", taskDef.desc));
+            if (taskDef.id === "template") {
+              const sel = createHtmlEl(doc, "select", "ms-bp-tpl-select");
+              for (const t of this.loadNoteTemplates()) {
+                const opt = createHtmlEl(doc, "option", "", t.name);
+                opt.value = t.id;
+                if (t.id === bState.templateId) opt.selected = true;
+                sel.appendChild(opt);
+              }
+              sel.addEventListener("click", (ev) => ev.stopPropagation());
+              sel.addEventListener("change", () => {
+                bState.templateId = sel.value;
+                bState.selectedTasks.add("template");
+                renderBatch();
+              });
+              copy.appendChild(sel);
+            }
+            const toggleTask = () => {
+              if (bState.selectedTasks.has(taskDef.id)) bState.selectedTasks.delete(taskDef.id);
+              else bState.selectedTasks.add(taskDef.id);
+              renderBatch();
+            };
+            cb.addEventListener("click", (ev) => { ev.stopPropagation(); toggleTask(); });
+            card.addEventListener("click", toggleTask);
+            card.appendChild(cb);
+            card.appendChild(copy);
+            body.appendChild(card);
+          }
+
+          const optsRow = createHtmlEl(doc, "div", "ms-bp-opts");
+          const mkOpt = (labelTxt, val, onChange) => {
+            const lbl = createHtmlEl(doc, "label");
+            const c = createHtmlEl(doc, "input");
+            c.type = "checkbox";
+            c.checked = Boolean(val);
+            c.addEventListener("change", () => onChange(c.checked));
+            lbl.appendChild(c);
+            lbl.appendChild(doc.createTextNode(labelTxt));
+            return lbl;
+          };
+          optsRow.appendChild(mkOpt("跳过已有结果（省额度）", bState.skipExisting, (v) => { bState.skipExisting = v; }));
+          optsRow.appendChild(mkOpt("同时保存评价/大纲子笔记", bState.saveNotes, (v) => { bState.saveNotes = v; }));
+          body.appendChild(optsRow);
+        } else if (bState.queue && prog) {
+          const pWrap = createHtmlEl(doc, "div", "ms-bp-prog-wrap");
+          const pBar = createHtmlEl(doc, "div", "ms-bp-prog-bar");
+          const pFill = createHtmlEl(doc, "div", "ms-bp-prog-fill");
+          pFill.style.width = `${prog.percent}%`;
+          pBar.appendChild(pFill);
+          pWrap.appendChild(pBar);
+          const meta = createHtmlEl(doc, "div", "ms-bp-prog-meta");
+          meta.appendChild(createHtmlEl(doc, "span", "", `进度 ${prog.completed} / ${prog.total}（成功 ${prog.done} · 跳过 ${prog.skipped} · 失败 ${prog.error}）`));
+          meta.appendChild(createHtmlEl(doc, "span", "", `${prog.percent}%`));
+          pWrap.appendChild(meta);
+          body.appendChild(pWrap);
+
+          const list = createHtmlEl(doc, "div", "ms-bp-list");
+          const badgeLabels = {
+            pending: "等待中",
+            running: "处理中",
+            done: "已完成 ✓",
+            skipped: "已跳过",
+            error: "失败",
+            cancelled: "已停止",
+          };
+          for (const entry of bState.queue.items) {
+            const row = createHtmlEl(doc, "div", "ms-bp-row");
+            const main = createHtmlEl(doc, "div", "ms-bp-row-main");
+            main.title = `${entry.title}（点击定位到该论文）`;
+            main.appendChild(createHtmlEl(doc, "div", "ms-bp-row-title", entry.title));
+            const detTxt = entry.stepLabel || entry.detail || entry.shortLabel;
+            if (detTxt) {
+              main.appendChild(createHtmlEl(doc, "div", entry.status === "error" ? "ms-bp-row-detail is-err" : "ms-bp-row-detail", detTxt));
+            }
+            main.addEventListener("click", () => {
+              if (entry.canonicalItem) void this.navigateToPaperPage(entry.canonicalItem, 1, hostWin);
+            });
+            row.appendChild(main);
+
+            if (entry.status === "error" && !bState.running) {
+              const rBtn = createHtmlEl(doc, "button", "ms-bp-row-retry", "重试");
+              rBtn.type = "button";
+              rBtn.addEventListener("click", () => {
+                void (async () => {
+                  bState.running = true;
+                  bState.phase = "running";
+                  renderBatch();
+                  try { await runSingleBatchEntry(entry, bState.queue, null); }
+                  finally { bState.running = false; bState.phase = "done"; renderBatch(); }
+                })();
+              });
+              row.appendChild(rBtn);
+            } else {
+              row.appendChild(createHtmlEl(doc, "span", `ms-bp-badge is-${entry.status}`, badgeLabels[entry.status] || entry.status));
+            }
+            list.appendChild(row);
+          }
+          body.appendChild(list);
+        }
+        panel.appendChild(body);
+
+        const foot = createHtmlEl(doc, "div", "ms-bp-foot");
+        if (bState.phase === "config") {
+          const cancelBtn = createHtmlEl(doc, "button", "ms-bp-btn", "取消");
+          cancelBtn.type = "button";
+          cancelBtn.addEventListener("click", () => { if (panel.parentNode) panel.parentNode.removeChild(panel); });
+          const startBtn = createHtmlEl(doc, "button", "ms-bp-btn ms-bp-btn-primary", `开始批量处理（${bState.targets.length} 篇）`);
+          startBtn.type = "button";
+          startBtn.dataset.msAct = "batch-start";
+          startBtn.disabled = bState.selectedTasks.size === 0;
+          startBtn.addEventListener("click", () => { void startBatchQueue({ retryOnlyFailed: false }); });
+          foot.appendChild(cancelBtn);
+          foot.appendChild(startBtn);
+        } else if (bState.running) {
+          const stopBtn = createHtmlEl(doc, "button", "ms-bp-btn ms-bp-btn-danger", "停止剩余任务");
+          stopBtn.type = "button";
+          stopBtn.dataset.msAct = "batch-stop";
+          stopBtn.addEventListener("click", () => {
+            if (bState.queue) bState.queue.cancelled = true;
+            if (bState.abortController) { try { bState.abortController.abort(); } catch {} }
+            renderBatch();
+          });
+          foot.appendChild(stopBtn);
+        } else {
+          if (prog && (prog.error > 0 || prog.cancelled > 0)) {
+            const retryAll = createHtmlEl(doc, "button", "ms-bp-btn ms-bp-btn-primary", `重试未完成 (${prog.error + prog.cancelled})`);
+            retryAll.type = "button";
+            retryAll.dataset.msAct = "batch-retry-failed";
+            retryAll.addEventListener("click", () => { void startBatchQueue({ retryOnlyFailed: true }); });
+            foot.appendChild(retryAll);
+          }
+          const closeDone = createHtmlEl(doc, "button", "ms-bp-btn", "完成关闭");
+          closeDone.type = "button";
+          closeDone.addEventListener("click", () => { if (panel.parentNode) panel.parentNode.removeChild(panel); });
+          foot.appendChild(closeDone);
+        }
+        panel.appendChild(foot);
+      };
+
+      renderBatch();
+    }
+
     async openMultiPaperStudioForItems(items, win = null, { customTitle = "", appendToExisting = false, contextMode = "", radarScope = "collection", preferViewMode = "", preferContextPane = null, targetSidebarBody = null } = {}) {
       const hostWin = getHostWindow(win);
       const doc = hostWin && hostWin.document;
@@ -9945,8 +12283,9 @@
           radarPacked: null,
           radarTurns: [],
           radarLoading: false,
-          // General mode
+          // General mode & Note AI Writing link (v0.8.0)
           generalTurns: prevGeneralTurns,
+          noteLinkEnabled: true,
           // Context capsules (Step 2)
           includeAnnotations: false,
           includeNotes: false,
@@ -9992,6 +12331,7 @@
         if (typeof st.singleErrorKey !== "string") st.singleErrorKey = "";
         if (!st.modeDrafts) st.modeDrafts = { single: "", multi: "", radar: "", general: "" };
         if (!st.modeSkills) st.modeSkills = { single: null, multi: null, radar: null, general: null };
+        if (typeof st.noteLinkEnabled !== "boolean") st.noteLinkEnabled = true;
         st.visible = true;
         st.contextMode = desiredMode;
         if (["dock", "float", "tab"].includes(preferViewMode)) st.viewMode = preferViewMode;
@@ -11111,8 +13451,25 @@
             reqMeta = packed.metadata;
             reqContext = packed.contextText;
             targetTurns = state.radarTurns;
-          } else if (extrasText) {
-            reqContext = extrasText;
+          } else {
+            const activeNoteCtx = state.noteLinkEnabled ? this._getActiveNoteContext(hostWin) : null;
+            if (activeNoteCtx && copilotMod && typeof copilotMod.buildNoteWritingContext === "function") {
+              const builtNote = copilotMod.buildNoteWritingContext({
+                noteTitle: activeNoteCtx.noteTitle,
+                noteText: activeNoteCtx.noteText,
+                selectedText: activeNoteCtx.selectedText,
+                parentPaperTitle: activeNoteCtx.parentPaperTitle,
+                parentPaperMeta: activeNoteCtx.parentPaperMeta,
+              });
+              reqTitle = builtNote.title;
+              reqMeta = builtNote.metadata;
+              reqContext = [builtNote.contextText, extrasText].filter(Boolean).join("\n\n");
+              if (builtNote.selectedText) {
+                extrasText = [builtNote.selectedText, extrasText].filter(Boolean).join("\n\n").slice(0, 3950);
+              }
+            } else if (extrasText) {
+              reqContext = extrasText;
+            }
           }
 
           const historyBefore = targetTurns
@@ -11136,7 +13493,7 @@
             title: reqTitle,
             metadata: reqMeta,
             contextText: reqContext,
-            selectedText: mode === "general" ? "" : extrasText,
+            selectedText: extrasText,
             imageDataUrl,
             history: historyBefore,
             signal: abortController ? abortController.signal : undefined,
@@ -11793,6 +14150,15 @@
               void this.openLeftOutlineForItem(state.singleItem, { hostWin, autoGenerate: false, openReaderIfClosed: true });
             });
             right.appendChild(olBtn);
+
+            const aaBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "标注");
+            aaBtn.type = "button";
+            aaBtn.dataset.msAct = "open-auto-annotate";
+            aaBtn.title = "在 PDF 左侧栏一键 AI 自动标注重点与生成文献评价";
+            aaBtn.addEventListener("click", () => {
+              void this.openLeftAutoAnnotateForItem(state.singleItem, { hostWin, autoGenerate: false, openReaderIfClosed: true });
+            });
+            right.appendChild(aaBtn);
           }
           if (selTargets.length === 1 && selTargets[0].canonicalKey !== state.singleCanonicalKey) {
             const syncBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn is-accent", "↻ 切到选中");
@@ -11945,7 +14311,45 @@
           pBar.appendChild(sumRow);
           root.appendChild(pBar);
         }
-        // General mode intentionally renders no context strip (pure clean chat canvas!)
+        // General mode: sleek 1-line Note AI Writing Context Bar ONLY when a Zotero Note Editor is open
+        const liveNoteCtx = this._getActiveNoteContext(hostWin);
+        if (activeMode === "general" && liveNoteCtx) {
+          const pBar = createHtmlEl(doc, "div", "ms-mp-papers-bar");
+          const sumRow = createHtmlEl(doc, "div", "ms-mp-ctx-summary");
+          const left = createHtmlEl(doc, "div", "ms-mp-ctx-left");
+          left.appendChild(createSvgIcon(doc, [
+            { d: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" },
+          ], 14));
+          left.appendChild(createHtmlEl(doc, "span", "ms-mp-ctx-text", `笔记写作：${liveNoteCtx.noteTitle}`));
+          const selBadgeTxt = liveNoteCtx.selectedText
+            ? `已选 ${liveNoteCtx.selectedText.length} 字`
+            : "光标就绪";
+          left.appendChild(createHtmlEl(doc, "span", liveNoteCtx.selectedText ? "ms-mp-scope-pill" : "ms-mp-ctx-sub", selBadgeTxt));
+
+          const right = createHtmlEl(doc, "div", "ms-mp-ctx-right");
+          const refNoteBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "↻ 选区");
+          refNoteBtn.type = "button";
+          refNoteBtn.title = "刷新当前 Zotero 笔记的选中内容与光标位置";
+          refNoteBtn.addEventListener("click", () => {
+            this._getActiveNoteContext(hostWin);
+            render();
+          });
+          right.appendChild(refNoteBtn);
+
+          const linkBtn = createHtmlEl(doc, "button", state.noteLinkEnabled ? "ms-mp-mini-btn is-active" : "ms-mp-mini-btn", state.noteLinkEnabled ? "已关联笔记" : "自由对话");
+          linkBtn.type = "button";
+          linkBtn.dataset.msAct = "toggle-note-link";
+          linkBtn.title = state.noteLinkEnabled ? "点击暂时断开笔记上下文，切回纯自由对话" : "点击关联当前打开的 Zotero 笔记作为上下文";
+          linkBtn.addEventListener("click", () => {
+            state.noteLinkEnabled = !state.noteLinkEnabled;
+            render();
+          });
+          right.appendChild(linkBtn);
+          sumRow.appendChild(left);
+          sumRow.appendChild(right);
+          pBar.appendChild(sumRow);
+          root.appendChild(pBar);
+        }
 
         // 2b. Built-in In-Modal Library Paper Picker view
         if (state.pickerOpen) {
@@ -12447,7 +14851,12 @@
         }
 
         const presetsByMode = () => {
-          if (activeMode === "general") return (copilotMod && copilotMod.GENERAL_CHAT_PRESETS) || [];
+          if (activeMode === "general") {
+            if (liveNoteCtx && state.noteLinkEnabled && copilotMod && Array.isArray(copilotMod.NOTE_WRITING_PRESETS)) {
+              return copilotMod.NOTE_WRITING_PRESETS;
+            }
+            return (copilotMod && copilotMod.GENERAL_CHAT_PRESETS) || [];
+          }
           if (activeMode === "radar") return (copilotMod && copilotMod.RADAR_PRESETS) || [];
           if (activeMode === "single") {
             const custom = this.loadCustomPrompts();
@@ -12741,6 +15150,64 @@
                 }
               });
               acts.appendChild(saveBtn);
+
+              // Feature 2: Direct Zotero Note Editor Insert / Replace actions whenever a note editor is open!
+              if (liveNoteCtx) {
+                const insBtn = createHtmlEl(doc, "button", "ms-mp-msg-btn");
+                insBtn.type = "button";
+                insBtn.dataset.msAct = "note-insert";
+                insBtn.disabled = streamingNow;
+                insBtn.title = `在笔记「${liveNoteCtx.noteTitle}」光标后插入本条 AI 回答（支持 Ctrl+Z 撤销）`;
+                insBtn.appendChild(createSvgIcon(doc, [
+                  { d: "M12 5v14M5 12h14" },
+                ], 13));
+                const insLbl = createHtmlEl(doc, "span", "", "插入光标处");
+                insBtn.appendChild(insLbl);
+                insBtn.addEventListener("click", async () => {
+                  insBtn.disabled = true;
+                  try {
+                    await this.applyMarkdownToActiveNote({ mode: "insert", markdown: turn.content, hostWin });
+                    insLbl.textContent = "已插入 ✓";
+                    insBtn.classList.add("is-done");
+                  } catch (nErr) {
+                    setModeError(activeMode, (nErr && nErr.message) || "插入笔记失败");
+                    render();
+                  } finally {
+                    insBtn.disabled = false;
+                  }
+                });
+                acts.appendChild(insBtn);
+
+                if (liveNoteCtx.selectedText) {
+                  const repBtn = createHtmlEl(doc, "button", "ms-mp-msg-btn");
+                  repBtn.type = "button";
+                  repBtn.dataset.msAct = "note-replace";
+                  repBtn.disabled = streamingNow;
+                  repBtn.title = `用本条 AI 回答直接替换笔记「${liveNoteCtx.noteTitle}」中选中的文字（支持 Ctrl+Z 撤销）`;
+                  repBtn.appendChild(createSvgIcon(doc, [
+                    { d: "M17 1l4 4-4 4" },
+                    { d: "M3 11V9a4 4 0 0 1 4-4h14" },
+                    { d: "M7 23l-4-4 4-4" },
+                    { d: "M21 13v2a4 4 0 0 1-4 4H3" },
+                  ], 12));
+                  const repLbl = createHtmlEl(doc, "span", "", "替换选区");
+                  repBtn.appendChild(repLbl);
+                  repBtn.addEventListener("click", async () => {
+                    repBtn.disabled = true;
+                    try {
+                      await this.applyMarkdownToActiveNote({ mode: "replace", markdown: turn.content, hostWin });
+                      repLbl.textContent = "已替换 ✓";
+                      repBtn.classList.add("is-done");
+                    } catch (nErr) {
+                      setModeError(activeMode, (nErr && nErr.message) || "替换选区失败");
+                      render();
+                    } finally {
+                      repBtn.disabled = false;
+                    }
+                  });
+                  acts.appendChild(repBtn);
+                }
+              }
 
               // PDF write-back annotation button for selection-anchored answers in Single mode!
               if (
@@ -13344,7 +15811,8 @@
 
         const syncSend = () => {
           const hasUserPayload = Boolean(ta.value.trim() || state.attachedImage || state.clipboardText || singleSnippets.length > 0);
-          const canRunSkillAlone = Boolean(activeSkill && activeMode !== "general");
+          const hasLinkedNoteInput = Boolean(activeMode === "general" && liveNoteCtx && state.noteLinkEnabled && (liveNoteCtx.selectedText || liveNoteCtx.noteText));
+          const canRunSkillAlone = Boolean(activeSkill && (activeMode !== "general" || hasLinkedNoteInput));
           const canSendPayload = hasUserPayload || canRunSkillAlone;
           const ready = (activeMode === "general")
             || (activeMode === "single" && Boolean(state.singleItem) && !state.singleLoading)
@@ -13372,7 +15840,8 @@
           let overrideScopeMode = null;
 
           if (skill) {
-            if (activeMode === "general" && !rawUserText && !state.attachedImage && !state.clipboardText) {
+            const noteHasInput = Boolean(activeMode === "general" && liveNoteCtx && state.noteLinkEnabled && (liveNoteCtx.selectedText || liveNoteCtx.noteText));
+            if (activeMode === "general" && !rawUserText && !state.attachedImage && !state.clipboardText && !noteHasInput) {
               focusStudioTextarea();
               return;
             }
@@ -13809,6 +16278,15 @@
           try { Zotero.MenuManager.unregisterMenu(regID); } catch {}
         }
         this._registeredMenuIDs = [];
+      }
+      try {
+        for (const ref of this._findAllNoteEditors()) {
+          const btn = ref && ref.iframeDoc && ref.iframeDoc.getElementById("mingseek-note-ai-trigger");
+          if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
+        }
+      } catch {}
+      if (this._batchState && this._batchState.abortController) {
+        try { this._batchState.abortController.abort(); } catch {}
       }
       for (const win of [...this._injectedWindows]) {
         this.detachFromWindow(win);
