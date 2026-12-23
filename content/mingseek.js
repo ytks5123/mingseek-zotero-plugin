@@ -5261,6 +5261,135 @@
     return undefined;
   }
 
+  function waiveXray(obj) {
+    if (!obj || (typeof obj !== "object" && typeof obj !== "function")) return obj;
+    try {
+      if (typeof Components !== "undefined" && Components.utils && typeof Components.utils.waiveXrays === "function") {
+        return Components.utils.waiveXrays(obj);
+      }
+    } catch {}
+    try {
+      if (typeof Cu !== "undefined" && typeof Cu.waiveXrays === "function") {
+        return Cu.waiveXrays(obj);
+      }
+    } catch {}
+    try {
+      if (obj.wrappedJSObject) return obj.wrappedJSObject;
+    } catch {}
+    return obj;
+  }
+
+  function cloneIntoContent(obj, targetWin) {
+    if (!obj || typeof obj !== "object" || !targetWin) return obj;
+    try {
+      const cu = (typeof Cu !== "undefined" && Cu) || (typeof Components !== "undefined" && Components.utils);
+      if (cu && typeof cu.cloneInto === "function") {
+        return cu.cloneInto(obj, targetWin);
+      }
+    } catch {}
+    return obj;
+  }
+
+  function clonePlainRect4(rawRect) {
+    const r = waiveXray(rawRect);
+    if (!r || typeof r.length !== "number" || r.length < 4) return null;
+    const x1 = Number(r[0]);
+    const y1 = Number(r[1]);
+    const x2 = Number(r[2]);
+    const y2 = Number(r[3]);
+    if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return null;
+    return [x1, y1, x2, y2];
+  }
+
+  function clonePlainZoteroChars(rawChars) {
+    const arr = waiveXray(rawChars);
+    if (!arr || typeof arr.length !== "number" || arr.length <= 0) return [];
+    const out = [];
+    for (let i = 0; i < arr.length; i += 1) {
+      const ch = waiveXray(arr[i]);
+      if (!ch) continue;
+      out.push({
+        c: typeof ch.c === "string" ? ch.c : "",
+        rect: clonePlainRect4(ch.rect),
+        inlineRect: clonePlainRect4(ch.inlineRect),
+        spaceAfter: Boolean(ch.spaceAfter),
+        lineBreakAfter: Boolean(ch.lineBreakAfter),
+        paragraphBreakAfter: Boolean(ch.paragraphBreakAfter),
+        ignorable: Boolean(ch.ignorable),
+        rotation: Number(ch.rotation || 0) || 0,
+      });
+    }
+    return out;
+  }
+
+  function clonePlainPdfTextItems(rawItems) {
+    const arr = waiveXray(rawItems);
+    if (!arr || typeof arr.length !== "number" || arr.length <= 0) return [];
+    const out = [];
+    for (let i = 0; i < arr.length; i += 1) {
+      const it = waiveXray(arr[i]);
+      if (!it || typeof it.str !== "string") continue;
+      const rt = waiveXray(it.transform);
+      let transform = null;
+      if (rt && typeof rt.length === "number" && rt.length >= 6) {
+        transform = [
+          Number(rt[0]) || 0,
+          Number(rt[1]) || 0,
+          Number(rt[2]) || 0,
+          Number(rt[3]) || 0,
+          Number(rt[4]) || 0,
+          Number(rt[5]) || 0,
+        ];
+      }
+      out.push({
+        str: String(it.str),
+        width: Number(it.width || 0) || 0,
+        height: Number(it.height || 0) || 0,
+        hasEOL: Boolean(it.hasEOL),
+        transform,
+      });
+    }
+    return out;
+  }
+
+  function zoteroCharsToPlainText(chars) {
+    if (!Array.isArray(chars) || !chars.length) return "";
+    const parts = [];
+    for (let i = 0; i < chars.length; i += 1) {
+      const ch = chars[i];
+      if (!ch || ch.ignorable) continue;
+      if (ch.c) parts.push(ch.c);
+      if (ch.lineBreakAfter) {
+        parts.push("\n");
+      } else if (ch.spaceAfter) {
+        parts.push(" ");
+      }
+      if (ch.paragraphBreakAfter) {
+        parts.push("\n");
+      }
+    }
+    let text = parts.join("");
+    if (typeof text.normalize === "function") {
+      try { text = text.normalize("NFKC"); } catch {}
+    }
+    return text.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  function pdfTextItemsToPlainText(items) {
+    if (!Array.isArray(items) || !items.length) return "";
+    let out = "";
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i];
+      if (!it || typeof it.str !== "string") continue;
+      out += it.str;
+      out += it.hasEOL ? "\n" : " ";
+    }
+    if (typeof out.normalize === "function") {
+      try { out = out.normalize("NFKC"); } catch {}
+    }
+    return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+
   function isGeneratedAttachment(att) {
     try {
       const title = String(att.getField("title") || "");
@@ -7007,16 +7136,25 @@
       }
     }
 
-    _getReaderPdfDocument(reader) {
+    _getReaderPdfContext(reader) {
       try {
-        const viewWin = reader && reader._internalReader && reader._internalReader._primaryView && reader._internalReader._primaryView._iframeWindow;
-        const rawWin = (viewWin && viewWin.wrappedJSObject) || viewWin;
-        const app = rawWin && rawWin.PDFViewerApplication;
-        if (!app) return null;
-        return app.pdfDocument || (app.pdfViewer && app.pdfViewer.pdfDocument) || null;
+        const ir = waiveXray(reader && reader._internalReader);
+        const primaryView = waiveXray(ir && ir._primaryView);
+        const viewWin = primaryView && primaryView._iframeWindow;
+        const rawWin = waiveXray(viewWin);
+        const app = waiveXray(rawWin && rawWin.PDFViewerApplication);
+        const pdfViewer = waiveXray(app && app.pdfViewer);
+        const pdfDoc = waiveXray((app && app.pdfDocument) || (pdfViewer && pdfViewer.pdfDocument) || null);
+        if (!primaryView && !pdfDoc) return null;
+        return { reader, internalReader: ir, primaryView, viewWin, rawWin, app, pdfViewer, pdfDoc };
       } catch {
         return null;
       }
+    }
+
+    _getReaderPdfDocument(reader) {
+      const ctx = this._getReaderPdfContext(reader);
+      return (ctx && ctx.pdfDoc) || null;
     }
 
     _getReaderPdfViewWindows(reader) {
@@ -7340,25 +7478,100 @@
       }
     }
 
-    async _extractSinglePageTextFromReader(reader, pageNumber) {
-      const pdfDoc = this._getReaderPdfDocument(reader);
-      if (!pdfDoc || typeof pdfDoc.getPage !== "function") return "";
-      const total = Number(pdfDoc.numPages || 0);
+    async _extractPageDataFromReaderContext(ctx, pageNumber) {
+      if (!ctx) return { chars: [], items: [], viewBox: null, source: "" };
+      const pdfDoc = waiveXray(ctx.pdfDoc);
+      const primaryView = waiveXray(ctx.primaryView);
+      const total = Number((pdfDoc && pdfDoc.numPages) || 0);
       const p = Math.max(1, total ? Math.min(total, Math.floor(Number(pageNumber) || 1)) : Math.floor(Number(pageNumber) || 1));
-      try {
-        const page = await pdfDoc.getPage(p);
-        const tc = await page.getTextContent();
-        const items = (tc && tc.items) || [];
-        let out = "";
-        for (let i = 0; i < items.length; i += 1) {
-          const it = items[i];
-          if (!it || typeof it.str !== "string") continue;
-          out += it.str;
-          out += it.hasEOL ? "\n" : " ";
+      const pageIndex = p - 1;
+
+      // Tier 1: Zotero Reader native pageData.chars (exact same inlineRect coords Zotero uses for mouse highlights!)
+      let chars = [];
+      let viewBox = null;
+      let source = "";
+      if (primaryView) {
+        try {
+          let rawPageData = null;
+          const pdfPages = waiveXray(primaryView._pdfPages);
+          if (pdfPages && pdfPages[pageIndex]) {
+            const cachedPd = waiveXray(pdfPages[pageIndex]);
+            const cachedChars = waiveXray(cachedPd && cachedPd.chars);
+            if (cachedChars && typeof cachedChars.length === "number" && cachedChars.length > 0) {
+              rawPageData = cachedPd;
+              source = "zotero_cached_chars";
+            }
+          }
+          if (!rawPageData) {
+            const docData = waiveXray(primaryView._documentData);
+            if (docData && typeof docData.ensurePage === "function") {
+              rawPageData = waiveXray(await docData.ensurePage(pageIndex));
+              if (rawPageData) source = "zotero_document_data";
+            } else if (typeof primaryView._ensureBasicPageData === "function") {
+              rawPageData = waiveXray(await primaryView._ensureBasicPageData(pageIndex));
+              if (rawPageData) source = "zotero_basic_page_data";
+            } else if (typeof primaryView._ensurePageData === "function") {
+              rawPageData = waiveXray(await primaryView._ensurePageData(pageIndex));
+              if (rawPageData) source = "zotero_ensure_page_data";
+            }
+          }
+          if (rawPageData) {
+            chars = clonePlainZoteroChars(rawPageData.chars);
+            viewBox = clonePlainRect4(rawPageData.viewBox);
+          }
+        } catch (err) {
+          log(`Zotero reader ensurePage(${pageIndex}) skipped: ${err}`);
         }
-        return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+      }
+
+      if (!chars.length && pdfDoc && typeof pdfDoc.getPageData === "function") {
+        try {
+          const arg = cloneIntoContent({ pageIndex }, ctx.rawWin || ctx.viewWin);
+          const rawPd = waiveXray(await pdfDoc.getPageData(arg));
+          if (rawPd) {
+            chars = clonePlainZoteroChars(rawPd.chars);
+            if (!viewBox) viewBox = clonePlainRect4(rawPd.viewBox);
+            if (chars.length) source = "zotero_pdfdoc_pagedata";
+          }
+        } catch (err) {
+          log(`pdfDoc.getPageData(${pageIndex}) skipped: ${err}`);
+        }
+      }
+
+      if (chars.length) {
+        return { chars, items: [], viewBox, source };
+      }
+
+      // Tier 2: Unwrapped PDF.js page.getTextContent()
+      if (pdfDoc && typeof pdfDoc.getPage === "function") {
+        try {
+          const rawPage = waiveXray(await pdfDoc.getPage(p));
+          if (!viewBox) viewBox = clonePlainRect4(rawPage && rawPage.view);
+          if (rawPage && typeof rawPage.getTextContent === "function") {
+            const rawTc = waiveXray(await rawPage.getTextContent());
+            const items = clonePlainPdfTextItems(rawTc && rawTc.items);
+            if (items.length) {
+              return { chars: [], items, viewBox, source: "pdfjs_text_content" };
+            }
+          }
+        } catch (err) {
+          log(`PDF.js getPage(${p}).getTextContent skipped: ${err}`);
+        }
+      }
+
+      return { chars: [], items: [], viewBox, source: "" };
+    }
+
+    async _extractSinglePageTextFromReader(reader, pageNumber) {
+      const ctx = this._getReaderPdfContext(reader);
+      if (!ctx) return "";
+      try {
+        const pd = await this._extractPageDataFromReaderContext(ctx, pageNumber);
+        if (pd.chars && pd.chars.length) return zoteroCharsToPlainText(pd.chars);
+        if (pd.items && pd.items.length) return pdfTextItemsToPlainText(pd.items);
+        return "";
       } catch (err) {
-        log(`PDF.js getPage(${p}) text extraction skipped: ${err}`);
+        log(`PDF.js page(${pageNumber}) text extraction skipped: ${err}`);
         return "";
       }
     }
@@ -7367,21 +7580,24 @@
       const pdfDoc = this._getReaderPdfDocument(reader);
       if (!pdfDoc || typeof pdfDoc.getOutline !== "function") return [];
       try {
-        const rawOutline = await pdfDoc.getOutline();
-        if (!Array.isArray(rawOutline) || !rawOutline.length) return [];
+        const rawOutline = waiveXray(await pdfDoc.getOutline());
+        if (!rawOutline || typeof rawOutline.length !== "number" || !rawOutline.length) return [];
         const flat = [];
-        const walk = async (items, level) => {
-          for (const node of items) {
+        const walk = async (rawItems, level) => {
+          const items = waiveXray(rawItems);
+          if (!items || typeof items.length !== "number") return;
+          for (let i = 0; i < items.length; i += 1) {
             if (flat.length >= 40) return;
+            const node = waiveXray(items[i]);
             if (!node) continue;
             const title = String(node.title || "").replace(/\s+/g, " ").trim();
             let page = 0;
             try {
-              let dest = node.dest;
+              let dest = waiveXray(node.dest);
               if (typeof dest === "string" && typeof pdfDoc.getDestination === "function") {
-                dest = await pdfDoc.getDestination(dest);
+                dest = waiveXray(await pdfDoc.getDestination(dest));
               }
-              if (Array.isArray(dest) && dest[0] && typeof pdfDoc.getPageIndex === "function") {
+              if (dest && typeof dest.length === "number" && dest[0] && typeof pdfDoc.getPageIndex === "function") {
                 const idx = await pdfDoc.getPageIndex(dest[0]);
                 if (Number.isInteger(idx) && idx >= 0) page = idx + 1;
               }
@@ -7391,8 +7607,9 @@
             if (title) {
               flat.push({ level: Math.min(3, level), title: title.slice(0, 140), page });
             }
-            if (Array.isArray(node.items) && node.items.length && level < 3) {
-              await walk(node.items, level + 1);
+            const children = waiveXray(node.items);
+            if (children && typeof children.length === "number" && children.length && level < 3) {
+              await walk(children, level + 1);
             }
           }
         };
@@ -7482,7 +7699,7 @@
         const pdfDoc = this._getReaderPdfDocument(reader);
         if (pdfDoc && typeof pdfDoc.getPage === "function") {
           try {
-            const page = await pdfDoc.getPage(pageNumber);
+            const page = waiveXray(await pdfDoc.getPage(pageNumber));
             const makeWinObj = (props) => {
               const o = rawWin && typeof rawWin.Object === "function" ? new rawWin.Object() : {};
               for (const [k, v] of Object.entries(props)) o[k] = v;
@@ -9496,7 +9713,7 @@
         }
         const activePreset = settings.presets.find((p) => p.id === settings.activePresetId) || settings.presets[0];
         parsed.model = (result.doneEvent && result.doneEvent.model) || "deepseek-flash";
-        parsed.modeLabel = (ctxInfo && ctxInfo.modeLabel) || "本地全文";
+        parsed.modeLabel = usedOpenPdfText ? "当前 PDF 原文" : ((ctxInfo && ctxInfo.modeLabel) || "本地全文");
         parsed.presetName = activePreset ? activePreset.name : "默认";
         parsed.pageRangeLabel = cleanRange ? `P${cleanRange.start}-P${cleanRange.end}` : "全文";
         parsed.generatedAt = Date.now();
@@ -9620,144 +9837,261 @@
 
 
     async _loadPdfDocumentForAttachment(attachment, { reader = null, hostWin = null } = {}) {
+      let readerCtx = null;
       if (reader) {
-        const directDoc = this._getReaderPdfDocument(reader);
-        if (directDoc && typeof directDoc.getPage === "function") {
-          return { pdfDoc: directDoc, cleanup: null };
+        const ctx = this._getReaderPdfContext(reader);
+        if (ctx && (ctx.primaryView || (ctx.pdfDoc && typeof ctx.pdfDoc.getPage === "function"))) {
+          readerCtx = ctx;
         }
       }
-      try {
-        const readers = (Zotero.Reader && Array.isArray(Zotero.Reader._readers)) ? Zotero.Reader._readers : [];
-        for (const r of readers) {
-          if (r && attachment && r.itemID === attachment.id) {
-            const d = this._getReaderPdfDocument(r);
-            if (d && typeof d.getPage === "function") return { pdfDoc: d, cleanup: null };
-          }
-        }
-      } catch {}
-
-      if (!attachment || typeof attachment.getFilePathAsync !== "function") {
-        return { pdfDoc: null, cleanup: null };
-      }
-      const filePath = await attachment.getFilePathAsync();
-      if (!filePath) return { pdfDoc: null, cleanup: null };
-
-      // Try obtaining pdfjsLib from any open reader iframe or Zotero bundled resource without opening a tab
-      let pdfjsLib = null;
-      try {
-        const win = hostWin || getHostWindow();
-        if (win && win.pdfjsLib && typeof win.pdfjsLib.getDocument === "function") {
-          pdfjsLib = win.pdfjsLib;
-        }
-      } catch {}
-      if (!pdfjsLib) {
+      if (!readerCtx) {
         try {
           const readers = (Zotero.Reader && Array.isArray(Zotero.Reader._readers)) ? Zotero.Reader._readers : [];
           for (const r of readers) {
-            const pWins = this._getReaderPdfViewWindows(r);
-            for (const pw of pWins) {
-              if (pw && pw.pdfjsLib && typeof pw.pdfjsLib.getDocument === "function") {
-                pdfjsLib = pw.pdfjsLib;
+            if (r && attachment && r.itemID === attachment.id) {
+              const ctx = this._getReaderPdfContext(r);
+              if (ctx && (ctx.primaryView || (ctx.pdfDoc && typeof ctx.pdfDoc.getPage === "function"))) {
+                readerCtx = ctx;
                 break;
               }
             }
-            if (pdfjsLib) break;
           }
         } catch {}
       }
-      if (!pdfjsLib && typeof ChromeUtils !== "undefined" && typeof ChromeUtils.importESModule === "function") {
-        for (const modUri of [
-          "resource://zotero/reader/pdf/build/pdf.mjs",
-          "resource://zotero/reader/pdf/pdf.mjs",
-        ]) {
+
+      let pdfDoc = (readerCtx && readerCtx.pdfDoc) || null;
+      let cleanup = null;
+
+      if (!readerCtx && !pdfDoc && attachment && typeof attachment.getFilePathAsync === "function") {
+        const filePath = await attachment.getFilePathAsync();
+        if (filePath) {
+          let pdfjsLib = null;
           try {
-            const mod = ChromeUtils.importESModule(modUri);
-            if (mod && typeof mod.getDocument === "function") {
-              pdfjsLib = mod;
-              break;
+            const win = hostWin || getHostWindow();
+            const rawWin = waiveXray(win);
+            if (rawWin && rawWin.pdfjsLib && typeof rawWin.pdfjsLib.getDocument === "function") {
+              pdfjsLib = waiveXray(rawWin.pdfjsLib);
             }
           } catch {}
-        }
-      }
-
-      if (pdfjsLib && typeof pdfjsLib.getDocument === "function") {
-        try {
-          const IOUtilsRef = getWinGlobal("IOUtils", hostWin);
-          if (IOUtilsRef && typeof IOUtilsRef.read === "function") {
-            const bytes = await IOUtilsRef.read(filePath);
-            if (bytes && bytes.byteLength > 0) {
-              const loadingTask = pdfjsLib.getDocument({ data: bytes, disableWorker: true, isEvalSupported: false });
-              const pdfDoc = await loadingTask.promise;
-              return {
-                pdfDoc,
-                cleanup: () => {
-                  try { if (pdfDoc && typeof pdfDoc.destroy === "function") void pdfDoc.destroy(); } catch {}
-                  try { if (loadingTask && typeof loadingTask.destroy === "function") void loadingTask.destroy(); } catch {}
-                },
-              };
+          if (!pdfjsLib) {
+            try {
+              const readers = (Zotero.Reader && Array.isArray(Zotero.Reader._readers)) ? Zotero.Reader._readers : [];
+              for (const r of readers) {
+                const pWins = this._getReaderPdfViewWindows(r);
+                for (const pw of pWins) {
+                  const rawPw = waiveXray(pw);
+                  if (rawPw && rawPw.pdfjsLib && typeof rawPw.pdfjsLib.getDocument === "function") {
+                    pdfjsLib = waiveXray(rawPw.pdfjsLib);
+                    break;
+                  }
+                }
+                if (pdfjsLib) break;
+              }
+            } catch {}
+          }
+          if (!pdfjsLib && typeof ChromeUtils !== "undefined" && typeof ChromeUtils.importESModule === "function") {
+            for (const modUri of [
+              "resource://zotero/reader/pdf/build/pdf.mjs",
+              "resource://zotero/reader/pdf/pdf.mjs",
+            ]) {
+              try {
+                const mod = waiveXray(ChromeUtils.importESModule(modUri));
+                if (mod && typeof mod.getDocument === "function") {
+                  pdfjsLib = mod;
+                  break;
+                }
+              } catch {}
             }
           }
-        } catch (err) {
-          log(`_loadPdfDocumentForAttachment pdfjsLib fallback skipped: ${err}`);
-        }
-      }
-      return { pdfDoc: null, cleanup: null };
-    }
 
-    async _detectTargetPdfLanguage(attachment, pdfDoc = null) {
-      if (attachment && isGeneratedAttachment(attachment)) return "zh";
-      try {
-        if (pdfDoc && typeof pdfDoc.getPage === "function") {
-          const page = await pdfDoc.getPage(1);
-          const tc = await page.getTextContent();
-          const sample = ((tc && tc.items) || []).map((i) => (i && i.str) || "").join("").slice(0, 1200);
-          if (sample.length >= 20) {
-            const cjk = (sample.match(/[\u4e00-\u9fff]/g) || []).length;
-            return (cjk / sample.length) >= 0.22 ? "zh" : "en";
+          if (pdfjsLib && typeof pdfjsLib.getDocument === "function") {
+            try {
+              const IOUtilsRef = getWinGlobal("IOUtils", hostWin);
+              if (IOUtilsRef && typeof IOUtilsRef.read === "function") {
+                const bytes = await IOUtilsRef.read(filePath);
+                if (bytes && bytes.byteLength > 0) {
+                  const loadingTask = waiveXray(pdfjsLib.getDocument({ data: bytes, disableWorker: true, isEvalSupported: false }));
+                  pdfDoc = waiveXray(await loadingTask.promise);
+                  cleanup = () => {
+                    try { if (pdfDoc && typeof pdfDoc.destroy === "function") void pdfDoc.destroy(); } catch {}
+                    try { if (loadingTask && typeof loadingTask.destroy === "function") void loadingTask.destroy(); } catch {}
+                  };
+                }
+              }
+            } catch (err) {
+              log(`_loadPdfDocumentForAttachment pdfjsLib fallback skipped: ${err}`);
+            }
           }
         }
-      } catch {}
+      }
+
+      const totalPages = Number((pdfDoc && pdfDoc.numPages) || 0)
+        || Number((readerCtx && readerCtx.pdfViewer && readerCtx.pdfViewer.pagesCount) || 0)
+        || 0;
+      const pageDataCache = new Map();
+      const pageItemsOnlyCache = new Map();
+      const self = this;
+
+      const getPageData = async (pNum) => {
+        const p = Math.max(1, Math.floor(Number(pNum) || 1));
+        if (totalPages > 0 && p > totalPages) return { chars: [], items: [], viewBox: null, source: "" };
+        if (pageDataCache.has(p)) return pageDataCache.get(p);
+        let pd = { chars: [], items: [], viewBox: null, source: "" };
+        if (readerCtx) {
+          pd = await self._extractPageDataFromReaderContext(readerCtx, p);
+        } else if (pdfDoc && typeof pdfDoc.getPage === "function") {
+          try {
+            const rawPage = waiveXray(await pdfDoc.getPage(p));
+            const viewBox = clonePlainRect4(rawPage && rawPage.view);
+            if (rawPage && typeof rawPage.getTextContent === "function") {
+              const rawTc = waiveXray(await rawPage.getTextContent());
+              const items = clonePlainPdfTextItems(rawTc && rawTc.items);
+              pd = { chars: [], items, viewBox, source: "pdfjs_standalone" };
+            }
+          } catch (err) {
+            log(`Standalone PDF.js getPage(${p}) failed: ${err}`);
+          }
+        }
+        pageDataCache.set(p, pd);
+        return pd;
+      };
+
+      const getPageTextItems = async (pNum) => {
+        const p = Math.max(1, Math.floor(Number(pNum) || 1));
+        if (totalPages > 0 && p > totalPages) return { items: [], viewBox: null };
+        if (pageItemsOnlyCache.has(p)) return pageItemsOnlyCache.get(p);
+        const doc = waiveXray(pdfDoc);
+        let res = { items: [], viewBox: null };
+        if (doc && typeof doc.getPage === "function") {
+          try {
+            const rawPage = waiveXray(await doc.getPage(p));
+            const viewBox = clonePlainRect4(rawPage && rawPage.view);
+            if (rawPage && typeof rawPage.getTextContent === "function") {
+              const rawTc = waiveXray(await rawPage.getTextContent());
+              res = { items: clonePlainPdfTextItems(rawTc && rawTc.items), viewBox };
+            }
+          } catch (err) {
+            log(`Backup getTextContent(${p}) skipped: ${err}`);
+          }
+        }
+        pageItemsOnlyCache.set(p, res);
+        return res;
+      };
+
+      return { pdfDoc, readerCtx, totalPages, getPageData, getPageTextItems, cleanup };
+    }
+
+    async _detectTargetPdfLanguage(attachment, loadedPdf = null) {
+      try {
+        if (loadedPdf && typeof loadedPdf.getPageData === "function") {
+          const sampleParts = [];
+          const maxSamplePages = Math.min(2, Math.max(1, Number(loadedPdf.totalPages) || 1));
+          for (let p = 1; p <= maxSamplePages; p += 1) {
+            const pd = await loadedPdf.getPageData(p);
+            const txt = (pd.chars && pd.chars.length)
+              ? zoteroCharsToPlainText(pd.chars)
+              : pdfTextItemsToPlainText(pd.items);
+            if (txt) sampleParts.push(txt);
+          }
+          const sample = sampleParts.join("\n").slice(0, 4000);
+          const nonSpace = sample.replace(/\s+/g, "");
+          if (nonSpace.length >= 40) {
+            const cjk = (nonSpace.match(/[\u3400-\u9fff]/g) || []).length;
+            const latin = (nonSpace.match(/[A-Za-z]/g) || []).length;
+            if (cjk >= 40 && latin >= 140) return "bilingual";
+            if ((cjk / nonSpace.length) >= 0.22) return "zh";
+            if ((latin / nonSpace.length) >= 0.35) return "en";
+          }
+        }
+      } catch (err) {
+        log(`_detectTargetPdfLanguage fallback: ${err}`);
+      }
+      if (attachment && isGeneratedAttachment(attachment)) {
+        try {
+          const title = String(attachment.getField("title") || "");
+          if (title.startsWith(COMPARISON_TITLE_PREFIX)) return "bilingual";
+        } catch {}
+        return "zh";
+      }
       return "auto";
     }
 
-    async _writeSingleAutoAnnotationToPdf(attachment, highlight, { pageItemsCache, pdfDoc, pageSlotCounts, existingAnns = [] } = {}) {
+    async _extractPaginatedTextForAutoAnnotate(loadedPdf, { targetPdfLang = "auto", maxPages = 45, maxChars = 28000 } = {}) {
+      if (!loadedPdf || typeof loadedPdf.getPageData !== "function") return "";
+      const total = Math.max(0, Number(loadedPdf.totalPages) || 0);
+      if (!total) return "";
+      const limit = Math.min(total, maxPages);
+      const pages = [];
+      for (let p = 1; p <= limit; p += 1) {
+        try {
+          const pd = await loadedPdf.getPageData(p);
+          let txt = (pd.chars && pd.chars.length)
+            ? zoteroCharsToPlainText(pd.chars)
+            : pdfTextItemsToPlainText(pd.items);
+          // For bilingual side-by-side PDFs, prefer Chinese paragraphs if a page is very dense so neither Chinese body nor tail pages get truncated out
+          if (targetPdfLang === "bilingual" && txt.length > 2200) {
+            const zhLines = txt.split("\n").filter((ln) => /[\u3400-\u9fff]/.test(ln));
+            const zhJoined = zhLines.join("\n").trim();
+            if (zhJoined.length >= 200) {
+              txt = zhJoined;
+            }
+          }
+          pages.push(txt || "");
+        } catch {
+          pages.push("");
+        }
+      }
+      if (!pages.some((s) => s.length > 0)) return "";
+      const copilotMod = this._copilotModule;
+      if (copilotMod && typeof copilotMod.slicePagesText === "function") {
+        return copilotMod.slicePagesText(pages, { scopeMode: "full", maxChars }).text || "";
+      }
+      return pages.map((s, idx) => (s ? `--- [第 ${idx + 1} 页] ---\n${s}` : "")).filter(Boolean).join("\n\n").slice(0, maxChars);
+    }
+
+    async _writeSingleAutoAnnotationToPdf(attachment, highlight, { loadedPdf, pageSlotCounts, existingAnns = [] } = {}) {
       const copilotMod = this._copilotModule;
       if (!attachment || !highlight || !copilotMod) return { written: false, matchMode: "" };
 
-      const totalPages = (pdfDoc && Number(pdfDoc.numPages)) || 0;
+      const totalPages = (loadedPdf && Number(loadedPdf.totalPages)) || 0;
       const targetPage = Math.max(1, Math.floor(Number(highlight.page) || 1));
-      const candidatePages = [targetPage];
-      if (targetPage > 1) candidatePages.push(targetPage - 1);
-      if (!totalPages || targetPage < totalPages) candidatePages.push(targetPage + 1);
-
-      const getPageItems = async (pNum) => {
-        if (!pdfDoc || typeof pdfDoc.getPage !== "function") return null;
-        if (totalPages > 0 && (pNum < 1 || pNum > totalPages)) return null;
-        if (pageItemsCache.has(pNum)) return pageItemsCache.get(pNum);
-        try {
-          const page = await pdfDoc.getPage(pNum);
-          const tc = await page.getTextContent();
-          const items = (tc && Array.isArray(tc.items)) ? tc.items : [];
-          pageItemsCache.set(pNum, items);
-          return items;
-        } catch {
-          pageItemsCache.set(pNum, []);
-          return [];
-        }
-      };
+      const candidatePages = [];
+      for (const delta of [0, -1, 1, -2, 2]) {
+        const p = targetPage + delta;
+        if (p < 1) continue;
+        if (totalPages > 0 && p > totalPages) continue;
+        if (!candidatePages.includes(p)) candidatePages.push(p);
+      }
+      if (!candidatePages.length) candidatePages.push(targetPage);
 
       let matched = null;
       let matchedPage = targetPage;
-      if (pdfDoc && highlight.quote) {
+      let targetViewBox = null;
+      if (loadedPdf && typeof loadedPdf.getPageData === "function" && highlight.quote) {
         for (const pNum of candidatePages) {
-          const items = await getPageItems(pNum);
-          if (!items || !items.length) continue;
-          const m = copilotMod.matchQuoteToPdfTextItems(highlight.quote, items, { pageIndex: pNum - 1 });
+          const pd = await loadedPdf.getPageData(pNum);
+          if (pNum === targetPage && pd && pd.viewBox) targetViewBox = pd.viewBox;
+          let m = null;
+          if (pd && Array.isArray(pd.chars) && pd.chars.length && typeof copilotMod.matchQuoteToZoteroChars === "function") {
+            m = copilotMod.matchQuoteToZoteroChars(highlight.quote, pd.chars, { pageIndex: pNum - 1 });
+          }
+          if ((!m || !m.rects || !m.rects.length) && pd && Array.isArray(pd.items) && pd.items.length) {
+            m = copilotMod.matchQuoteToPdfTextItems(highlight.quote, pd.items, { pageIndex: pNum - 1, viewBox: pd.viewBox });
+          }
+          if ((!m || !m.rects || !m.rects.length) && (!pd || !pd.items || !pd.items.length) && typeof loadedPdf.getPageTextItems === "function") {
+            const backup = await loadedPdf.getPageTextItems(pNum);
+            if (backup && Array.isArray(backup.items) && backup.items.length) {
+              m = copilotMod.matchQuoteToPdfTextItems(highlight.quote, backup.items, { pageIndex: pNum - 1, viewBox: backup.viewBox || (pd && pd.viewBox) });
+            }
+          }
           if (m && Array.isArray(m.rects) && m.rects.length) {
             matched = m;
             matchedPage = pNum;
             break;
           }
+        }
+        if (!matched) {
+          log(`Auto-annotate quote unmatched on P${targetPage} (tried ${candidatePages.join(",")}): "${String(highlight.quote).slice(0, 60)}"`);
         }
       }
 
@@ -9823,7 +10157,11 @@
         // Fallback: native Zotero page-margin colored note pin so zero insights are ever lost (e.g. pure scanned PDF)
         const slot = pageSlotCounts.get(pageIndex) || 0;
         pageSlotCounts.set(pageIndex, slot + 1);
-        const topY = Math.max(80, 740 - slot * 28);
+        const vb = targetViewBox;
+        const pageTop = vb ? Math.max(120, vb[3] - 48) : 740;
+        const pageBottom = vb ? vb[1] + 60 : 80;
+        const pinLeft = vb ? vb[0] + 36 : 42;
+        const topY = Math.max(pageBottom, pageTop - slot * 28);
         annJson = {
           key,
           type: "note",
@@ -9832,7 +10170,7 @@
           comment: highlight.quote ? `${comment}\n\n原文摘录：${highlight.quote}` : comment,
           pageLabel: String(matchedPage),
           sortIndex: `${String(pageIndex).padStart(5, "0")}|${String(999000 + slot).padStart(6, "0")}|00000`,
-          position: { pageIndex, rects: [[42, topY - 20, 62, topY]] },
+          position: { pageIndex, rects: [[pinLeft, topY - 20, pinLeft + 20, topY]] },
         };
         finalMatchMode = "page_pin";
       }
@@ -9937,17 +10275,33 @@
         }
 
         const loadedPdf = await this._loadPdfDocumentForAttachment(attachment, { reader: activeReader, hostWin: win });
-        const pdfDoc = loadedPdf.pdfDoc;
         pdfCleanup = loadedPdf.cleanup;
 
-        const targetPdfLang = await this._detectTargetPdfLanguage(attachment, pdfDoc);
-        const totalPages = (pdfDoc && Number(pdfDoc.numPages)) || (ctxInfo && ctxInfo.totalPages) || 0;
+        const targetPdfLang = await this._detectTargetPdfLanguage(attachment, loadedPdf);
+        const totalPages = (loadedPdf && Number(loadedPdf.totalPages)) || (ctxInfo && ctxInfo.totalPages) || 0;
 
-        // If target PDF is open and local pages text is available, prefer matching language text directly when jobId is absent
+        // Align text sent to AI with the ACTUAL target PDF attachment so quotes match verbatim:
+        // - For non-MingSeek attachments (original English PDF or external bilingual PDF), extract paginated text directly from this PDF when selectable text exists.
+        // - For MingSeek-generated translated/comparison PDFs (or scanned PDFs without local text), keep jobId bilingual channel when available.
+        let effectiveJobId = (ctxInfo && ctxInfo.jobId) || "";
         let effectiveContextText = (ctxInfo && ctxInfo.contextText) || "";
         let effectiveMeta = (ctxInfo && ctxInfo.metadata) || "";
-        if (!(ctxInfo && ctxInfo.jobId) && effectiveContextText && effectiveContextText.includes("--- [第 ")) {
-          effectiveMeta = `${effectiveMeta ? `${effectiveMeta}\n` : ""}分页提示：下文已标有 [第N页] 页码标记，请务必核准每条 highlight 的 page 页码与原文 quote。`;
+        let usedOpenPdfText = false;
+        const shouldPreferActualPdfText = !isGeneratedAttachment(attachment) || !effectiveJobId;
+        if (shouldPreferActualPdfText && loadedPdf && loadedPdf.totalPages > 0) {
+          const directPdfText = await this._extractPaginatedTextForAutoAnnotate(loadedPdf, {
+            targetPdfLang,
+            maxPages: 45,
+            maxChars: copilotMod.DEFAULT_CONTEXT_MAX_CHARS || 28000,
+          });
+          if (directPdfText && directPdfText.length >= 300) {
+            effectiveJobId = "";
+            effectiveContextText = directPdfText;
+            usedOpenPdfText = true;
+          }
+        }
+        if (!effectiveJobId && effectiveContextText && effectiveContextText.includes("--- [第 ")) {
+          effectiveMeta = `${effectiveMeta ? `${effectiveMeta}\n` : ""}分页提示：下文已按当前打开的 PDF 真实分页标注 [第N页]，请务必逐字照抄对应页中的自然语言原句作为 quote 并核准 page 页码。`;
         }
 
         const prompt = copilotMod.buildAutoAnnotatePrompt({
@@ -9961,7 +10315,7 @@
         let lastRenderAt = 0;
         const client = this.createClient(cfg, win);
         const result = await client.streamDualChannelCopilotChat({
-          jobId: (ctxInfo && ctxInfo.jobId) || "",
+          jobId: effectiveJobId,
           question: prompt,
           title: (ctxInfo && ctxInfo.title) || "",
           metadata: effectiveMeta,
@@ -10005,7 +10359,6 @@
         session.autoAnnotateProgress = `正在将 ${parsed.highlights.length} 条高亮与批注写入 PDF…`;
         try { this._notifyPanesForCanonicalKey(canonicalKey); } catch {}
 
-        const pageItemsCache = new Map();
         const pageSlotCounts = new Map();
         const existingAnns = typeof attachment.getAnnotations === "function" ? [...attachment.getAnnotations()] : [];
         let highlightHits = 0;
@@ -10020,8 +10373,7 @@
           const h = parsed.highlights[i];
           try {
             const wrote = await this._writeSingleAutoAnnotationToPdf(attachment, h, {
-              pageItemsCache,
-              pdfDoc,
+              loadedPdf,
               pageSlotCounts,
               existingAnns,
             });
@@ -10752,7 +11104,11 @@
           ch.appendChild(createHtmlEl(rDoc, "span", "ms-aa-card-pg", `P${h.page}${h.matched ? " · 高亮" : " · 批注"}`));
           cEl.appendChild(ch);
           if (h.quote) {
-            cEl.appendChild(createHtmlEl(rDoc, "p", "ms-aa-card-quote", `“${h.quote}”`));
+            const qP = createHtmlEl(rDoc, "p", "ms-aa-card-quote");
+            const rawQ = `“${h.quote}”`;
+            const normQ = copilotMod && typeof copilotMod.normalizeBareMathInText === "function" ? copilotMod.normalizeBareMathInText(rawQ) : rawQ;
+            appendInlineMarkdownNodes(rDoc, qP, normQ, copilotMod, (pNum) => jumpToPage(pNum));
+            cEl.appendChild(qP);
           }
           if (h.comment) {
             const cmtP = createHtmlEl(rDoc, "p", "ms-aa-card-cmt");

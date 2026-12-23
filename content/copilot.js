@@ -3682,11 +3682,13 @@ ${parts.join("\n")}
       .join("\n");
     const cap = Math.max(3, Math.min(AUTO_ANNOTATE_MAX_HIGHLIGHTS, Number(maxHighlights) || 8));
     const pageHint = totalPages > 0 ? `全文共 ${totalPages} 页。` : "";
-    let langRule = "quote 必须逐字照抄目标 PDF 对应页上真实存在的连续原文句子片段（18~160字符），严禁改写、省略中间词或翻译 quote。";
+    let langRule = "quote 必须逐字照抄目标 PDF 对应页上真实存在的连续自然语言原句片段（18~160字符），严禁改写、省略中间词或翻译 quote。";
     if (targetPdfLang === "zh") {
-      langRule = "目标 PDF 为中文版本：quote 必须逐字照抄中文 PDF 对应页上的连续原句片段（12~120字），严禁改写或写成英文！";
+      langRule = "目标 PDF 为中文版本：quote 必须逐字照抄中文 PDF 对应页上的连续中文自然语言原句片段（12~120字），严禁改写、补充括注缩写或写成英文！";
     } else if (targetPdfLang === "en") {
-      langRule = "目标 PDF 为英文原版：quote 必须逐字照抄英文 PDF 对应页上的连续英文原句片段（25~170字符），严禁翻译或改写 quote！";
+      langRule = "目标 PDF 为英文原版：quote 必须逐字照抄英文 PDF 对应页上的连续英文自然语言原句片段（25~170字符），严禁翻译或改写 quote！";
+    } else if (targetPdfLang === "bilingual") {
+      langRule = "目标 PDF 为中英对照版（含英文与中文正文）：quote 优先逐字照抄对应页上真实存在的中文自然语言原句（若该页该段仅英文则逐字照抄英文原句），严禁改写、自行重译或增删括号缩写！";
     }
 
     return [
@@ -3699,8 +3701,9 @@ ${parts.join("\n")}
       "1. 仅输出合法 JSON（不要 Markdown 解释文字，不要注释），结构如下：",
       '{"evaluation":{"score":8.5,"one_liner":"一句话总评核心贡献与价值","strengths":["优点1","优点2"],"weaknesses":["不足或局限1"],"reading_advice":"建议重点精读的章节与页码"},"highlights":[{"category":"problem","page":1,"quote":"逐字原文片段","comment":"简洁准确的中文解读（30~120字），点明为何关键及在全文中的作用"}]}',
       `2. ${langRule}`,
-      `3. category 仅限：${catIds.join(" / ")}；highlights 数量控制在 ${Math.max(4, cap - 2)}~${cap} 条，均匀覆盖全文关键页。`,
-      "4. page 必须是 1 开始的正整数页码；comment 必须使用通俗、精准的简体中文，公式可用简洁文本或标准 LaTeX。",
+      "3. quote 必须是正文中可用鼠标直接划选的自然语言文字句子，严禁把数学公式转写为 LaTeX 源码（如 X^{\\prime}_{i}=...）放进 quote；如需标注核心公式或定义，请引用紧邻该公式的正文说明原句，把公式解释写在 comment 中。",
+      `4. category 仅限：${catIds.join(" / ")}；highlights 数量控制在 ${Math.max(4, cap - 2)}~${cap} 条，均匀覆盖全文关键页。`,
+      "5. page 必须是 1 开始的正整数页码；comment 必须使用通俗、精准的简体中文，公式可用简洁文本或标准 LaTeX。",
     ].join("\n");
   }
 
@@ -3851,8 +3854,12 @@ ${parts.join("\n")}
     return `${AI_ANNOTATE_COMMENT_PREFIX} ${cleanCat}】\n${cleanComment}`.trim();
   }
 
-  function _normalizePdfMatchText(str) {
-    return String(str || "")
+  function _normalizePdfMatchCharStr(str) {
+    let s = String(str || "");
+    if (typeof s.normalize === "function") {
+      try { s = s.normalize("NFKC"); } catch {}
+    }
+    return s
       .replace(/ﬁ/g, "fi")
       .replace(/ﬂ/g, "fl")
       .replace(/ﬀ/g, "ff")
@@ -3861,14 +3868,31 @@ ${parts.join("\n")}
       .replace(/[“”„‟]/g, '"')
       .replace(/[‘’‚‛]/g, "'")
       .replace(/[–—−‐‑]/g, "-")
-      .replace(/\s+/g, " ")
-      .trim()
       .toLowerCase();
+  }
+
+  function _normalizePdfMatchText(str) {
+    return _normalizePdfMatchCharStr(str)
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function _stripLatexForMatch(str) {
+    return _normalizePdfMatchCharStr(str)
+      .replace(/\$\$/g, " ")
+      .replace(/\$/g, " ")
+      .replace(/\\(?:prime|left|right|mathrm|mathbf|mathit|text|textbf|textit|operatorname|cdot|times|le|ge|leq|geq|neq|approx|sum|prod|frac|sqrt|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|sigma|omega)\b/g, " ")
+      .replace(/\\[a-z]+/g, " ")
+      .replace(/[\^_{}]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
   }
 
   function _isCjkChar(ch) {
     const code = ch ? ch.charCodeAt(0) : 0;
-    return (code >= 0x4e00 && code <= 0x9fff) || (code >= 0x3400 && code <= 0x4dbf);
+    return (code >= 0x4e00 && code <= 0x9fff)
+      || (code >= 0x3400 && code <= 0x4dbf)
+      || (code >= 0xf900 && code <= 0xfaff);
   }
 
   function _extractMatchTokens(normStr) {
@@ -3888,60 +3912,19 @@ ${parts.join("\n")}
     return [...new Set(tokens)];
   }
 
-  function matchQuoteToPdfTextItems(quote, textItems, { pageIndex = 0 } = {}) {
-    const rawQuote = String(quote || "").trim();
-    if (!rawQuote || !Array.isArray(textItems) || !textItems.length) return null;
-
-    // Build normalized stream with char -> { itemIdx, charOffset, itemLen } provenance
-    const chars = [];
-    const map = [];
-    const pushChar = (ch, itemIdx, charOffset, itemLen) => {
-      if (ch === " ") {
-        if (!chars.length || chars[chars.length - 1] === " ") return;
-        // Skip spaces between CJK characters (PDF.js splits Chinese runs with spaces)
-        if (_isCjkChar(chars[chars.length - 1])) return;
-      } else if (_isCjkChar(ch) && chars.length && chars[chars.length - 1] === " " && chars.length >= 2 && _isCjkChar(chars[chars.length - 2])) {
-        chars.pop();
-        map.pop();
-      }
-      chars.push(ch);
-      map.push({ itemIdx, charOffset, itemLen });
-    };
-
-    for (let idx = 0; idx < textItems.length; idx += 1) {
-      const it = textItems[idx];
-      if (!it || typeof it.str !== "string" || !it.str.length) continue;
-      const raw = it.str
-        .replace(/ﬁ/g, "fi")
-        .replace(/ﬂ/g, "fl")
-        .replace(/ﬀ/g, "ff")
-        .replace(/[“”„‟]/g, '"')
-        .replace(/[‘’‚‛]/g, "'")
-        .replace(/[–—−‐‑]/g, "-")
-        .toLowerCase();
-      const len = raw.length;
-      // Handle line-end hyphenation ("schedul-" + hasEOL + "ing")
-      const stripTrailingHyphen = Boolean(it.hasEOL && len >= 2 && raw[len - 1] === "-" && /[a-z]/.test(raw[len - 2]));
-      const effectiveLen = stripTrailingHyphen ? len - 1 : len;
-      for (let c = 0; c < effectiveLen; c += 1) {
-        const ch = /\s/.test(raw[c]) ? " " : raw[c];
-        pushChar(ch, idx, c, Math.max(1, len));
-      }
-      if (!stripTrailingHyphen) {
-        pushChar(" ", idx, Math.max(0, len - 1), Math.max(1, len));
-      }
-    }
-
-    const pageNorm = chars.join("").trimEnd();
-    if (!pageNorm) return null;
-
+  function _prepareNormalizedQuote(rawQuote) {
     let normQuote = _normalizePdfMatchText(rawQuote)
       .replace(/([a-z])-\s+([a-z])/g, "$1$2")
       .replace(/([\u4e00-\u9fff])\s+([\u4e00-\u9fff])/g, "$1$2");
-    // Repeat CJK space collapse for 3+ consecutive spaced chars
     while (/([\u4e00-\u9fff])\s+([\u4e00-\u9fff])/.test(normQuote)) {
       normQuote = normQuote.replace(/([\u4e00-\u9fff])\s+([\u4e00-\u9fff])/g, "$1$2");
     }
+    return normQuote;
+  }
+
+  function _findBestPdfMatchSpan(pageNorm, rawQuote) {
+    if (!pageNorm || !rawQuote) return null;
+    const normQuote = _prepareNormalizedQuote(rawQuote);
     if (!normQuote) return null;
 
     let matchStart = -1;
@@ -3958,46 +3941,130 @@ ${parts.join("\n")}
       matchMode = "exact";
     }
 
-    // Tier 1b: Punctuation-stripped exact match (alphanumeric + CJK only)
-    if (matchStart < 0) {
+    // Build punctuation-stripped compact stream once for Tier 1b / 2 / 2b
+    let compactPage = "";
+    let compactToNorm = null;
+    const ensureCompact = () => {
+      if (compactToNorm) return;
       const compactChars = [];
-      const compactToNorm = [];
+      compactToNorm = [];
       for (let i = 0; i < pageNorm.length; i += 1) {
         if (/[a-z0-9\u4e00-\u9fff]/.test(pageNorm[i])) {
           compactChars.push(pageNorm[i]);
           compactToNorm.push(i);
         }
       }
-      const compactPage = compactChars.join("");
-      const compactQuote = normQuote.replace(/[^a-z0-9\u4e00-\u9fff]/g, "");
-      if (compactQuote.length >= 10) {
-        const ci = compactPage.indexOf(compactQuote);
-        if (ci >= 0) {
-          matchStart = compactToNorm[ci];
-          matchEnd = compactToNorm[ci + compactQuote.length - 1];
-          matchScore = 0.96;
-          matchMode = "compact";
-        } else if (compactQuote.length >= 24) {
-          // Tier 2: Head + Tail anchor match on compact stream
-          const anchorLen = Math.min(20, Math.max(10, Math.floor(compactQuote.length * 0.28)));
-          const headAnchor = compactQuote.slice(0, anchorLen);
-          const tailAnchor = compactQuote.slice(-anchorLen);
-          let searchPos = 0;
-          while (searchPos < compactPage.length) {
-            const hi = compactPage.indexOf(headAnchor, searchPos);
-            if (hi < 0) break;
-            const winMax = Math.min(compactPage.length, hi + Math.ceil(compactQuote.length * 1.45) + 24);
-            const ti = compactPage.indexOf(tailAnchor, hi + Math.floor(anchorLen * 0.6));
-            if (ti >= 0 && ti + anchorLen <= winMax) {
-              matchStart = compactToNorm[hi];
-              matchEnd = compactToNorm[ti + anchorLen - 1];
-              matchScore = 0.88;
-              matchMode = "anchor";
-              break;
-            }
-            searchPos = hi + 1;
+      compactPage = compactChars.join("");
+    };
+
+    // Tier 1b & 2: Punctuation-stripped exact + head/tail anchor match (also tries LaTeX-cleaned quote)
+    if (matchStart < 0) {
+      ensureCompact();
+      const rawCompact = normQuote.replace(/[^a-z0-9\u4e00-\u9fff]/g, "");
+      const latexCleanCompact = _stripLatexForMatch(rawQuote).replace(/[^a-z0-9\u4e00-\u9fff]/g, "");
+      const compactCandidates = [rawCompact];
+      if (latexCleanCompact && latexCleanCompact !== rawCompact && latexCleanCompact.length >= 6) {
+        compactCandidates.push(latexCleanCompact);
+      }
+      for (const compactQuote of compactCandidates) {
+        if (compactQuote.length >= 8) {
+          const ci = compactPage.indexOf(compactQuote);
+          if (ci >= 0) {
+            matchStart = compactToNorm[ci];
+            matchEnd = compactToNorm[ci + compactQuote.length - 1];
+            matchScore = 0.96;
+            matchMode = "compact";
+            break;
           }
         }
+        if (compactQuote.length >= 20) {
+          // Tier 2: Head + Tail anchor match on compact stream (try tighter then shorter anchors)
+          for (const ratio of [0.28, 0.2]) {
+            const anchorLen = Math.min(20, Math.max(8, Math.floor(compactQuote.length * ratio)));
+            const headAnchor = compactQuote.slice(0, anchorLen);
+            const tailAnchor = compactQuote.slice(-anchorLen);
+            let searchPos = 0;
+            while (searchPos < compactPage.length) {
+              const hi = compactPage.indexOf(headAnchor, searchPos);
+              if (hi < 0) break;
+              const winMax = Math.min(compactPage.length, hi + Math.ceil(compactQuote.length * 1.55) + 28);
+              const ti = compactPage.indexOf(tailAnchor, hi + Math.floor(anchorLen * 0.5));
+              if (ti >= 0 && ti + anchorLen <= winMax) {
+                matchStart = compactToNorm[hi];
+                matchEnd = compactToNorm[ti + anchorLen - 1];
+                matchScore = 0.88;
+                matchMode = "anchor";
+                break;
+              }
+              searchPos = hi + 1;
+            }
+            if (matchStart >= 0) break;
+          }
+          if (matchStart >= 0) break;
+        }
+      }
+    }
+
+    // Tier 2b: Longest verbatim sub-clause match (handles minor AI parenthetical additions like "(MCP)" or clipped formula heads)
+    if (matchStart < 0) {
+      ensureCompact();
+      const rawCompact2b = normQuote.replace(/[^a-z0-9\u4e00-\u9fff]/g, "");
+      const latexCompact2b = _stripLatexForMatch(rawQuote).replace(/[^a-z0-9\u4e00-\u9fff]/g, "");
+      const candList2b = [rawCompact2b];
+      if (latexCompact2b && latexCompact2b !== rawCompact2b && latexCompact2b.length >= 12) {
+        candList2b.push(latexCompact2b);
+      }
+      let bestSpan = null;
+      for (const compactQuote of candList2b) {
+        if (compactQuote.length < 14 || compactPage.length < 10) continue;
+        const probeLen = Math.min(18, Math.max(8, Math.floor(compactQuote.length * 0.36)));
+        const offsets = [0, Math.floor((compactQuote.length - probeLen) / 2), compactQuote.length - probeLen];
+        const isLatexCand = compactQuote === latexCompact2b && latexCompact2b !== rawCompact2b;
+        const refNorm = isLatexCand ? _stripLatexForMatch(rawQuote) : normQuote;
+        for (const off of offsets) {
+          if (off < 0 || off + probeLen > compactQuote.length) continue;
+          const probe = compactQuote.slice(off, off + probeLen);
+          const idx = compactPage.indexOf(probe);
+          if (idx < 0) continue;
+          const estStart = Math.max(0, idx - Math.min(off, 24));
+          const estEnd = Math.min(compactPage.length - 1, idx + probeLen - 1 + Math.min(compactQuote.length - off - probeLen, 24));
+          const winStart = compactToNorm[estStart];
+          const winEnd = compactToNorm[estEnd];
+          const sliceNorm = pageNorm.slice(winStart, winEnd + 1);
+          const sliceCompact = compactPage.slice(estStart, estEnd + 1);
+          const qToks = _extractMatchTokens(refNorm);
+          const sToks = new Set(_extractMatchTokens(sliceNorm));
+          let hits = 0;
+          for (const tk of qToks) {
+            if (sToks.has(tk)) hits += 1;
+          }
+          const tokScore = qToks.length ? hits / qToks.length : 0;
+          const overlapRatio = compactQuote.length ? Math.min(1, sliceCompact.length / compactQuote.length) : 0;
+          const score = isLatexCand ? Math.max(tokScore, overlapRatio * 0.85) : tokScore;
+          if (score >= 0.5 && (!bestSpan || score > bestSpan.score)) {
+            let spanStart = compactToNorm[idx];
+            let spanEnd = compactToNorm[idx + probeLen - 1];
+            let firstHit = -1;
+            let lastHitEnd = -1;
+            for (const tk of qToks) {
+              const i1 = sliceNorm.indexOf(tk);
+              if (i1 >= 0 && (firstHit < 0 || i1 < firstHit)) firstHit = i1;
+              const i2 = sliceNorm.lastIndexOf(tk);
+              if (i2 >= 0 && i2 + tk.length > lastHitEnd) lastHitEnd = i2 + tk.length;
+            }
+            if (firstHit >= 0 && lastHitEnd > firstHit) {
+              spanStart = Math.min(spanStart, winStart + firstHit);
+              spanEnd = Math.max(spanEnd, winStart + lastHitEnd - 1);
+            }
+            bestSpan = { start: spanStart, end: spanEnd, score };
+          }
+        }
+      }
+      if (bestSpan) {
+        matchStart = bestSpan.start;
+        matchEnd = bestSpan.end;
+        matchScore = Math.round(Math.min(0.86, bestSpan.score) * 100) / 100;
+        matchMode = "clause";
       }
     }
 
@@ -4006,7 +4073,7 @@ ${parts.join("\n")}
       const qTokens = _extractMatchTokens(normQuote);
       if (qTokens.length >= 3) {
         const qSet = new Set(qTokens);
-        const winLen = Math.max(24, Math.min(pageNorm.length, Math.round(normQuote.length * 1.15)));
+        const winLen = Math.max(24, Math.min(pageNorm.length, Math.round(normQuote.length * 1.2)));
         const step = Math.max(6, Math.floor(winLen * 0.12));
         let bestScore = 0;
         let bestStart = -1;
@@ -4028,8 +4095,7 @@ ${parts.join("\n")}
           }
           if (e >= pageNorm.length) break;
         }
-        if (bestScore >= 0.56 && bestStart >= 0) {
-          // Trim window edges to first & last matching token
+        if (bestScore >= 0.54 && bestStart >= 0) {
           const seg = pageNorm.slice(bestStart, bestEnd + 1);
           let firstHit = -1;
           let lastHitEnd = -1;
@@ -4052,9 +4118,179 @@ ${parts.join("\n")}
       }
     }
 
-    if (matchStart < 0 || matchEnd < matchStart || !map[matchStart] || !map[matchEnd]) {
+    if (matchStart < 0 || matchEnd < matchStart) return null;
+    return { matchStart, matchEnd, matchScore, matchMode };
+  }
+
+  function _isValidRect4(r) {
+    return r
+      && typeof r.length === "number"
+      && r.length >= 4
+      && Number.isFinite(Number(r[0]))
+      && Number.isFinite(Number(r[1]))
+      && Number.isFinite(Number(r[2]))
+      && Number.isFinite(Number(r[3]))
+      && Number(r[2]) > Number(r[0]) + 0.2
+      && Number(r[3]) > Number(r[1]) + 0.2;
+  }
+
+  function matchQuoteToZoteroChars(quote, zoteroChars, { pageIndex = 0 } = {}) {
+    const rawQuote = String(quote || "").trim();
+    if (!rawQuote || !zoteroChars || typeof zoteroChars.length !== "number" || !zoteroChars.length) {
       return null;
     }
+
+    const normChars = [];
+    const map = [];
+    const pushChar = (ch, charIdx) => {
+      if (ch === " ") {
+        if (!normChars.length || normChars[normChars.length - 1] === " ") return;
+        if (_isCjkChar(normChars[normChars.length - 1])) return;
+      } else if (
+        _isCjkChar(ch)
+        && normChars.length >= 2
+        && normChars[normChars.length - 1] === " "
+        && _isCjkChar(normChars[normChars.length - 2])
+      ) {
+        normChars.pop();
+        map.pop();
+      }
+      normChars.push(ch);
+      map.push(charIdx);
+    };
+
+    for (let i = 0; i < zoteroChars.length; i += 1) {
+      const chObj = zoteroChars[i];
+      if (!chObj || chObj.ignorable) continue;
+      const rawC = typeof chObj.c === "string" ? chObj.c : "";
+      if (!rawC) continue;
+      // Handle line-end hyphenation ("schedul-" + lineBreakAfter + "ing")
+      if (
+        rawC === "-"
+        && chObj.lineBreakAfter
+        && normChars.length > 0
+        && /[a-z]/.test(normChars[normChars.length - 1])
+      ) {
+        continue;
+      }
+      const normalized = _normalizePdfMatchCharStr(rawC);
+      for (let k = 0; k < normalized.length; k += 1) {
+        const ch = /\s/.test(normalized[k]) ? " " : normalized[k];
+        pushChar(ch, i);
+      }
+      if (chObj.spaceAfter || chObj.lineBreakAfter || chObj.paragraphBreakAfter) {
+        pushChar(" ", i);
+      }
+    }
+
+    const pageNorm = normChars.join("").trimEnd();
+    if (!pageNorm) return null;
+
+    const span = _findBestPdfMatchSpan(pageNorm, rawQuote);
+    if (!span || map[span.matchStart] == null || map[span.matchEnd] == null) return null;
+
+    const startCharIdx = map[span.matchStart];
+    const endCharIdx = map[span.matchEnd];
+    if (startCharIdx < 0 || endCharIdx < startCharIdx) return null;
+
+    // Build native Zotero highlight line rects from char.inlineRect / char.rect (exact same model as Zotero selection.js)
+    const lineRects = [];
+    let currentLine = null;
+    for (let i = startCharIdx; i <= endCharIdx && i < zoteroChars.length; i += 1) {
+      const chObj = zoteroChars[i];
+      if (!chObj) continue;
+      const srcRect = _isValidRect4(chObj.inlineRect) ? chObj.inlineRect : (_isValidRect4(chObj.rect) ? chObj.rect : null);
+      if (srcRect) {
+        const r = [Number(srcRect[0]), Number(srcRect[1]), Number(srcRect[2]), Number(srcRect[3])];
+        if (!currentLine) {
+          currentLine = r;
+        } else {
+          const prevH = Math.max(4, currentLine[3] - currentLine[1]);
+          const curH = Math.max(4, r[3] - r[1]);
+          const minH = Math.min(prevH, curH);
+          const sameVisualLine = Math.abs(currentLine[1] - r[1]) <= Math.max(5, minH * 0.7)
+            && Math.abs(currentLine[3] - r[3]) <= Math.max(5, minH * 0.7)
+            && r[0] <= currentLine[2] + Math.max(26, minH * 3.5)
+            && r[2] >= currentLine[0] - Math.max(12, minH * 1.5);
+          if (sameVisualLine) {
+            currentLine[0] = Math.min(currentLine[0], r[0]);
+            currentLine[1] = Math.min(currentLine[1], r[1]);
+            currentLine[2] = Math.max(currentLine[2], r[2]);
+            currentLine[3] = Math.max(currentLine[3], r[3]);
+          } else {
+            lineRects.push(currentLine);
+            currentLine = r;
+          }
+        }
+      }
+      if (chObj.lineBreakAfter && currentLine) {
+        lineRects.push(currentLine);
+        currentLine = null;
+      }
+    }
+    if (currentLine) {
+      lineRects.push(currentLine);
+    }
+
+    if (!lineRects.length) return null;
+    const rounded = lineRects.map((r) => r.map((v) => Math.round(v * 1000) / 1000));
+    const safePageIdx = Math.max(0, Math.floor(Number(pageIndex) || 0));
+    const sortIndex = `${String(safePageIdx).padStart(5, "0")}|${String(Math.max(0, startCharIdx)).padStart(6, "0")}|00000`;
+
+    return {
+      rects: rounded,
+      matchedText: pageNorm.slice(span.matchStart, span.matchEnd + 1).trim(),
+      score: span.matchScore,
+      matchMode: `zotero_${span.matchMode}`,
+      sortIndex,
+    };
+  }
+
+  function matchQuoteToPdfTextItems(quote, textItems, { pageIndex = 0, viewBox = null } = {}) {
+    const rawQuote = String(quote || "").trim();
+    if (!rawQuote || !textItems || typeof textItems.length !== "number" || !textItems.length) return null;
+
+    // Build normalized stream with char -> { itemIdx, charOffset, itemLen } provenance
+    const chars = [];
+    const map = [];
+    const pushChar = (ch, itemIdx, charOffset, itemLen) => {
+      if (ch === " ") {
+        if (!chars.length || chars[chars.length - 1] === " ") return;
+        // Skip spaces between CJK characters (PDF.js splits Chinese runs with spaces)
+        if (_isCjkChar(chars[chars.length - 1])) return;
+      } else if (_isCjkChar(ch) && chars.length >= 2 && chars[chars.length - 1] === " " && _isCjkChar(chars[chars.length - 2])) {
+        chars.pop();
+        map.pop();
+      }
+      chars.push(ch);
+      map.push({ itemIdx, charOffset, itemLen });
+    };
+
+    for (let idx = 0; idx < textItems.length; idx += 1) {
+      const it = textItems[idx];
+      if (!it || typeof it.str !== "string" || !it.str.length) continue;
+      const raw = _normalizePdfMatchCharStr(it.str);
+      const len = raw.length;
+      if (!len) continue;
+      // Handle line-end hyphenation ("schedul-" + hasEOL + "ing")
+      const stripTrailingHyphen = Boolean(it.hasEOL && len >= 2 && raw[len - 1] === "-" && /[a-z]/.test(raw[len - 2]));
+      const effectiveLen = stripTrailingHyphen ? len - 1 : len;
+      for (let c = 0; c < effectiveLen; c += 1) {
+        const ch = /\s/.test(raw[c]) ? " " : raw[c];
+        pushChar(ch, idx, c, Math.max(1, len));
+      }
+      if (!stripTrailingHyphen) {
+        pushChar(" ", idx, Math.max(0, len - 1), Math.max(1, len));
+      }
+    }
+
+    const pageNorm = chars.join("").trimEnd();
+    if (!pageNorm) return null;
+
+    const span = _findBestPdfMatchSpan(pageNorm, rawQuote);
+    if (!span || !map[span.matchStart] || !map[span.matchEnd]) return null;
+
+    const { matchStart, matchEnd, matchScore, matchMode } = span;
 
     // Collect per-item char spans and compute exact PDF bottom-left rects
     const itemSpans = new Map();
@@ -4074,25 +4310,41 @@ ${parts.join("\n")}
       }
     }
 
+    const vb = _isValidRect4(viewBox) ? viewBox.map(Number) : null;
     const rawRects = [];
     let firstItemIdx = Infinity;
-    for (const [itemIdx, span] of itemSpans.entries()) {
+    for (const [itemIdx, itSpan] of itemSpans.entries()) {
       if (itemIdx < firstItemIdx) firstItemIdx = itemIdx;
       const it = textItems[itemIdx];
-      if (!it || !Array.isArray(it.transform) || it.transform.length < 6) continue;
-      const t = it.transform;
+      const t = it && it.transform;
+      if (!t || typeof t.length !== "number" || t.length < 6) continue;
       const baseX = Number(t[4]);
       const baseY = Number(t[5]);
-      const itemW = Math.abs(Number(it.width || 0));
-      const itemH = Math.abs(Number(it.height || 0)) || Math.hypot(Number(t[2] || 0), Number(t[3] || 0)) || 10;
+      const itemH = Math.abs(Number(it.height || 0))
+        || Math.hypot(Number(t[2] || 0), Number(t[3] || 0))
+        || Math.hypot(Number(t[0] || 0), Number(t[1] || 0))
+        || 10;
+      let itemW = Math.abs(Number(it.width || 0));
+      if (!(itemW > 0)) {
+        const rawStr = String(it.str || "");
+        const cjkCnt = (rawStr.match(/[\u3400-\u9fff\uf900-\ufaff]/g) || []).length;
+        const otherCnt = Math.max(0, rawStr.length - cjkCnt);
+        itemW = Math.max(itemH * 0.5, (cjkCnt * 0.96 + otherCnt * 0.52) * itemH);
+      }
       if (!Number.isFinite(baseX) || !Number.isFinite(baseY) || !(itemW > 0)) continue;
-      const len = Math.max(1, span.itemLen);
-      const fracStart = Math.max(0, Math.min(1, span.minChar / len));
-      const fracEnd = Math.max(fracStart + (1 / len), Math.min(1, (span.maxChar + 1) / len));
-      const x1 = baseX + itemW * fracStart;
-      const x2 = baseX + itemW * fracEnd;
-      const y1 = baseY - itemH * 0.16;
-      const y2 = baseY + itemH * 0.94;
+      const len = Math.max(1, itSpan.itemLen);
+      const fracStart = Math.max(0, Math.min(1, itSpan.minChar / len));
+      const fracEnd = Math.max(fracStart + (1 / len), Math.min(1, (itSpan.maxChar + 1) / len));
+      let x1 = baseX + itemW * fracStart;
+      let x2 = baseX + itemW * fracEnd;
+      let y1 = baseY - itemH * 0.16;
+      let y2 = baseY + itemH * 0.94;
+      if (vb) {
+        x1 = Math.max(vb[0], Math.min(vb[2], x1));
+        x2 = Math.max(vb[0], Math.min(vb[2], x2));
+        y1 = Math.max(vb[1], Math.min(vb[3], y1));
+        y2 = Math.max(vb[1], Math.min(vb[3], y2));
+      }
       if (x2 > x1 + 0.5 && y2 > y1 + 0.5) {
         rawRects.push([x1, y1, x2, y2]);
       }
@@ -4113,7 +4365,8 @@ ${parts.join("\n")}
         const minH = Math.min(prev[3] - prev[1], r[3] - r[1]);
         const sameLine = Math.abs(prev[1] - r[1]) <= Math.max(4, minH * 0.65)
           && Math.abs(prev[3] - r[3]) <= Math.max(4, minH * 0.65)
-          && r[0] <= prev[2] + Math.max(24, minH * 3.5);
+          && r[0] <= prev[2] + Math.max(22, minH * 3.0)
+          && r[0] >= prev[0] - 4;
         if (sameLine) {
           prev[0] = Math.min(prev[0], r[0]);
           prev[1] = Math.min(prev[1], r[1]);
@@ -4453,6 +4706,7 @@ ${parts.join("\n")}
     parseAutoAnnotateResponse,
     sanitizeAutoAnnotationsForStorage,
     buildAutoAnnotateComment,
+    matchQuoteToZoteroChars,
     matchQuoteToPdfTextItems,
     buildAutoAnnotateSummaryNoteHtml,
     NOTE_WRITING_PRESETS,

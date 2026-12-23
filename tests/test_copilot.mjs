@@ -1361,3 +1361,119 @@ test("v0.8.0 Note AI Writing presets/context/HTML and Batch Job Queue helpers", 
   assert.equal(prog.error, 1);
   assert.equal(prog.percent, 100);
 });
+
+
+test("v0.8.1 matchQuoteToZoteroChars handles CJK compatibility ideographs (NFKC) and multi-line native inlineRects", () => {
+  // Real Source Han Serif CN compatibility ideographs from MingSeek translated PDFs (U+FA08 行, U+F967 不, U+F9BA 了)
+  const line1 = "然而，现有文献中没有关于多条关键路径的进一步讨论，";
+  const line2 = "并且需要对其进\uFA08深入调查。此外\uF967常见也给出\uF9BA说明。";
+  const chars = [];
+  const pushLine = (str, y1, y2) => {
+    let x = 630;
+    for (let i = 0; i < str.length; i += 1) {
+      chars.push({
+        c: str[i],
+        rect: [x, y1, x + 8, y2],
+        inlineRect: [x, y1, x + 8, y2],
+        spaceAfter: false,
+        lineBreakAfter: i === str.length - 1,
+        paragraphBreakAfter: false,
+        ignorable: false,
+        rotation: 0,
+      });
+      x += 8;
+    }
+  };
+  pushLine(line1, 520, 531);
+  pushLine(line2, 506, 517);
+
+  const m = copilot.matchQuoteToZoteroChars(
+    "然而，现有文献中没有关于多条关键路径的进一步讨论，并且需要对其进行深入调查。",
+    chars,
+    { pageIndex: 1 }
+  );
+  assert.ok(m, "NFKC compatibility ideograph quote should match Zotero native chars");
+  assert.ok(m.matchMode === "zotero_exact" || m.matchMode === "zotero_compact", `unexpected matchMode: ${m.matchMode}`);
+  assert.equal(m.rects.length, 2, "should produce 2 exact visual line rects");
+  assert.equal(m.rects[0][1], 520);
+  assert.equal(m.rects[1][1], 506);
+  assert.ok(m.sortIndex.startsWith("00001|"));
+});
+
+test("v0.8.1 matchQuoteToZoteroChars supports clause/anchor fallback for slight AI parenthetical additions", () => {
+  const line1 = "此外，虽然不常见，但多条关键路径情况也会出现在一些困难的作业车间调度问题实例中，并阻碍进一步优化。";
+  const chars = [...line1].map((c, idx) => ({
+    c,
+    rect: [900 + idx * 7, 360, 907 + idx * 7, 370],
+    inlineRect: [900 + idx * 7, 360, 907 + idx * 7, 370],
+    spaceAfter: false,
+    lineBreakAfter: idx === line1.length - 1,
+    ignorable: false,
+  }));
+  const m = copilot.matchQuoteToZoteroChars(
+    "虽然不常见，但多条关键路径（MCP）情况也可能出现在某些困难的作业车间调度问题（JSP）实例中，并阻碍进一步优化。",
+    chars,
+    { pageIndex: 12 }
+  );
+  assert.ok(m, "quote with extra (MCP)/(JSP) parentheticals should match via anchor/clause/fuzzy");
+  assert.ok(m.rects.length >= 1);
+  assert.ok(m.rects[0][0] >= 900);
+});
+
+test("v0.8.1 matchQuoteToPdfTextItems handles NFKC compat chars, zero-width CJK runs, and LaTeX-stripped formula quotes", () => {
+  const items = [
+    {
+      str: "需要对其进\uFA08深入调查，\uF967同方案给出\uF9BA对比。",
+      width: 0, // some PDF.js CJK font runs report width === 0
+      height: 10,
+      hasEOL: true,
+      transform: [10, 0, 0, 10, 640, 400],
+    },
+    {
+      str: "i = r1Xi + r2Xbest + r3Xworst + r4Xrandom",
+      width: 210,
+      height: 10,
+      hasEOL: true,
+      transform: [10, 0, 0, 10, 306, 270],
+    },
+  ];
+  const m1 = copilot.matchQuoteToPdfTextItems("需要对其进行深入调查，不同方案给出了对比。", items, { pageIndex: 1, viewBox: [0, 0, 1190, 794] });
+  assert.ok(m1, "NFKC + width===0 CJK item should still match and estimate rect width");
+  assert.equal(m1.rects.length, 1);
+  assert.ok(m1.rects[0][2] > m1.rects[0][0] + 50);
+
+  const m2 = copilot.matchQuoteToPdfTextItems(
+    "X^{\\prime}_{i}=r_{1}X_{i}+r_{2}X_{best}+r_{3}X_{worst}+r_{4}X_{random}",
+    items,
+    { pageIndex: 3, viewBox: [0, 0, 1190, 794] }
+  );
+  assert.ok(m2, "LaTeX formula quote should still match plain PDF text layer");
+  assert.equal(m2.rects.length, 1);
+});
+
+test("v0.8.1 buildAutoAnnotatePrompt supports bilingual PDFs and forbids LaTeX formula source in quote", () => {
+  const p = copilot.buildAutoAnnotatePrompt({
+    title: "Hybrid Jaya FJSP",
+    totalPages: 14,
+    targetPdfLang: "bilingual",
+  });
+  assert.match(p, /中英对照版/);
+  assert.match(p, /严禁把数学公式转写为 LaTeX 源码/);
+});
+
+
+test("v0.8.1 mingseek.js Xray unwrapping & native Zotero chars guardrails are wired on every PDF read path", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+  assert.match(msSrc, /function waiveXray\(/);
+  assert.match(msSrc, /function clonePlainZoteroChars\(/);
+  assert.match(msSrc, /function clonePlainPdfTextItems\(/);
+  assert.match(msSrc, /docData\.ensurePage\(pageIndex\)/);
+  assert.match(msSrc, /waiveXray\(await pdfDoc\.getPage\(/);
+  assert.match(msSrc, /waiveXray\(await rawPage\.getTextContent\(\)\)/);
+  assert.match(msSrc, /copilotMod\.matchQuoteToZoteroChars\(/);
+  assert.match(msSrc, /_extractPaginatedTextForAutoAnnotate\(/);
+  // Ensure no raw unwaived `const page = await pdfDoc.getPage(` remains anywhere in mingseek.js
+  assert.equal(/const page = await pdfDoc\.getPage\(/.test(msSrc), false, "unwaived pdfDoc.getPage must not exist");
+});
