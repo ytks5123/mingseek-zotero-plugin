@@ -12,9 +12,9 @@
   const COPILOT_STYLE_ID = "mingseek-copilot-style";
   const COPILOT_CSS_VERSION = "0.6.7-v1";
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
-  const LEFT_OUTLINE_CSS_VERSION = "0.5.2-lo-v1";
+  const LEFT_OUTLINE_CSS_VERSION = "0.7.1-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.7.0-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.7.1-mp-v1";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -1307,11 +1307,91 @@
         color: var(--fill-secondary, #64748b);
         font-size: 11.5px;
       }
+      /* Override Zotero 7 XUL chrome global -moz-user-select: none so AI answers & chats are freely selectable! */
+      item-pane-custom-section[data-pane*="mingseek"],
+      #${MULTI_STUDIO_ROOT_ID},
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-messages,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-msg,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body *,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-user-msg,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-user-msg *,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-think-body,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-err {
+        -moz-user-select: text !important;
+        -webkit-user-select: text !important;
+        user-select: text !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-header,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-header *,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-papers-bar,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-papers-bar *,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-head,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-head *,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-think-head,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-think-head *,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-acts,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-acts *,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body button.ms-cp-cite,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body button.ms-mp-cite,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-dock button,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-user-meta {
+        -moz-user-select: none !important;
+        -webkit-user-select: none !important;
+        user-select: none !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body ::selection,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-user-msg ::selection,
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-think-body::selection {
+        background: rgba(37, 99, 235, 0.24);
+        color: inherit;
+      }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body {
         font-size: 13.5px;
         line-height: 1.66;
         color: var(--fill-primary, #1e293b);
         word-break: break-word;
+        cursor: text;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-user-msg {
+        cursor: text;
+      }
+      #mingseek-sel-ctxmenu {
+        position: fixed;
+        z-index: 2147483646;
+        min-width: 148px;
+        padding: 4px;
+        border-radius: 10px;
+        background: var(--material-background, #ffffff);
+        border: 1px solid rgba(15, 23, 42, 0.13);
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.08);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+      #mingseek-sel-ctxmenu button.ms-ctx-btn {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        width: 100% !important;
+        height: 30px !important;
+        max-height: 30px !important;
+        border: none !important;
+        background: transparent !important;
+        color: var(--fill-primary, #1e293b) !important;
+        border-radius: 7px !important;
+        padding: 0 10px !important;
+        font-size: 12.5px !important;
+        font-weight: 500 !important;
+        text-align: left !important;
+        cursor: pointer;
+        display: flex !important;
+        align-items: center !important;
+        gap: 7px;
+      }
+      #mingseek-sel-ctxmenu button.ms-ctx-btn:hover {
+        background: rgba(37, 99, 235, 0.09) !important;
+        color: var(--accent-blue, #1d4ed8) !important;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-ai-body h4 {
         margin: 12px 0 6px;
@@ -2277,6 +2357,13 @@
         display: flex;
         flex-direction: column;
         gap: 5px;
+      }
+      #mingseek-lo-pane .ms-lo-sec-title,
+      #mingseek-lo-pane .ms-lo-para,
+      #mingseek-lo-pane .ms-lo-para * {
+        -moz-user-select: text !important;
+        -webkit-user-select: text !important;
+        user-select: text !important;
       }
       #mingseek-lo-pane .ms-lo-para {
         padding: 3px 5px;
@@ -10061,29 +10148,132 @@
       // Bind Esc, OS-titlebar drag shield & host window resize auto-reclamp once per root
       if (!root.dataset.msEscBound) {
         root.dataset.msEscBound = "1";
-        // Prevent any mousedown/dblclick inside floating workspace from bubbling to Zotero's frameless window drag/unmaximize handler!
+        const closeSelCtxMenu = () => {
+          const stale = doc.getElementById("mingseek-sel-ctxmenu");
+          if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+        };
+        const getStudioSelectionText = () => {
+          try {
+            const sel = (hostWin && typeof hostWin.getSelection === "function" ? hostWin.getSelection() : null)
+              || (doc && typeof doc.getSelection === "function" ? doc.getSelection() : null);
+            if (!sel || sel.isCollapsed || !sel.rangeCount) return "";
+            const anchorIn = sel.anchorNode && root.contains(sel.anchorNode);
+            const focusIn = sel.focusNode && root.contains(sel.focusNode);
+            if (!anchorIn && !focusIn) return "";
+            return String(sel.toString() || "");
+          } catch {
+            return "";
+          }
+        };
+
+        // Prevent floating/fixed-dock drags from bubbling to Zotero's frameless titlebar drag/unmaximize handler
         root.addEventListener("mousedown", (ev) => {
-          if (state.viewMode === "float" || state.viewMode === "dock") ev.stopPropagation();
+          closeSelCtxMenu();
+          if (state.viewMode === "float" || (state.viewMode === "dock" && !state.mountedInSidebar)) {
+            ev.stopPropagation();
+          }
           if (state.openMenu && (!ev.target || !ev.target.closest || !ev.target.closest(".ms-mp-popover, .ms-mp-menu-trigger"))) {
             state.openMenu = "";
             if (typeof state.render === "function") state.render();
           }
         });
         doc.addEventListener("mousedown", (ev) => {
+          if (!ev.target || !ev.target.closest || !ev.target.closest("#mingseek-sel-ctxmenu")) {
+            closeSelCtxMenu();
+          }
           if (state.visible && state.openMenu && (!ev.target || !ev.target.closest || !ev.target.closest(".ms-mp-popover, .ms-mp-menu-trigger"))) {
             state.openMenu = "";
             if (typeof state.render === "function") state.render();
           }
         });
         root.addEventListener("dblclick", (ev) => {
-          if (state.viewMode === "float" || state.viewMode === "dock") ev.stopPropagation();
+          if (state.viewMode === "float" || (state.viewMode === "dock" && !state.mountedInSidebar)) {
+            ev.stopPropagation();
+          }
         });
+
+        // Right-click "复制" menu for selected text inside Zotero XUL chrome (where browser default menu doesn't appear)
+        root.addEventListener("contextmenu", (ev) => {
+          const targetTag = ev.target && ev.target.tagName ? String(ev.target.tagName).toUpperCase() : "";
+          if (targetTag === "TEXTAREA" || targetTag === "INPUT") return;
+          const aiBody = ev.target && ev.target.closest ? ev.target.closest(".ms-mp-ai-body, .ms-mp-user-msg, .ms-mp-think-body") : null;
+          const selTxt = getStudioSelectionText();
+          if (!selTxt && !aiBody) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          closeSelCtxMenu();
+
+          const menu = createHtmlEl(doc, "div");
+          menu.id = "mingseek-sel-ctxmenu";
+          if (selTxt) {
+            const cpSel = createHtmlEl(doc, "button", "ms-ctx-btn");
+            cpSel.type = "button";
+            cpSel.dataset.msCtxAct = "copy-selection";
+            cpSel.appendChild(createSvgIcon(doc, [
+              { tag: "rect", x: 9, y: 9, width: 13, height: 13, rx: 2 },
+              { d: "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" },
+            ], 13));
+            cpSel.appendChild(createHtmlEl(doc, "span", "", "复制所选文本"));
+            cpSel.addEventListener("mousedown", (me) => me.stopPropagation());
+            cpSel.addEventListener("click", () => {
+              this._copyTextToClipboard(selTxt, hostWin);
+              closeSelCtxMenu();
+            });
+            menu.appendChild(cpSel);
+          }
+          if (aiBody) {
+            const selAll = createHtmlEl(doc, "button", "ms-ctx-btn");
+            selAll.type = "button";
+            selAll.dataset.msCtxAct = "select-block";
+            selAll.appendChild(createSvgIcon(doc, [
+              { d: "M4 7V4h3M17 4h3v3M4 17v3h3M17 20h3v-3" },
+            ], 13));
+            selAll.appendChild(createHtmlEl(doc, "span", "", "全选本段内容"));
+            selAll.addEventListener("mousedown", (me) => me.stopPropagation());
+            selAll.addEventListener("click", () => {
+              try {
+                const range = doc.createRange();
+                range.selectNodeContents(aiBody);
+                const sel = (hostWin && hostWin.getSelection ? hostWin.getSelection() : doc.getSelection());
+                if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+              } catch {}
+              closeSelCtxMenu();
+            });
+            menu.appendChild(selAll);
+          }
+          (doc.documentElement || doc.body).appendChild(menu);
+          const curVw = Number(hostWin.innerWidth) || 1280;
+          const curVh = Number(hostWin.innerHeight) || 800;
+          const mr = menu.getBoundingClientRect();
+          const mx = Math.max(8, Math.min(curVw - (mr.width || 160) - 8, ev.clientX));
+          const my = Math.max(8, Math.min(curVh - (mr.height || 72) - 8, ev.clientY));
+          menu.style.left = `${Math.round(mx)}px`;
+          menu.style.top = `${Math.round(my)}px`;
+        });
+
+        // Capture-phase Ctrl+C / Cmd+C so Zotero's window-level Quick Copy shortcut never hijacks AI text selection!
+        doc.addEventListener("keydown", (ev) => {
+          if (!state.visible) return;
+          const isCopyKey = (ev.ctrlKey || ev.metaKey) && !ev.altKey && (ev.key === "c" || ev.key === "C");
+          if (!isCopyKey) return;
+          const ae = doc.activeElement;
+          const aeTag = ae && ae.tagName ? String(ae.tagName).toUpperCase() : "";
+          if (aeTag === "TEXTAREA" || aeTag === "INPUT" || (ae && ae.isContentEditable)) return;
+          const selTxt = getStudioSelectionText();
+          if (!selTxt) return;
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          this._copyTextToClipboard(selTxt, hostWin);
+        }, true);
+
         hostWin.addEventListener("resize", () => {
+          closeSelCtxMenu();
           if (state.visible) {
             applyFloatRect();
           }
         });
         doc.addEventListener("keydown", (ev) => {
+          if (ev.key === "Escape") closeSelCtxMenu();
           if (ev.key === "Escape" && state.visible && root.classList.contains("is-open")) {
             if (state.openMenu) {
               state.openMenu = "";
