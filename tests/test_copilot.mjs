@@ -1761,3 +1761,173 @@ test("v0.8.7 AI annotate card jump preserves position, always passes pageIndex f
   assert.match(msSrc, /await reader\.setAnnotations\(\[liveAnn\]\)/);
   assert.match(msSrc, /await openR\.setAnnotations\(writtenItemsForReader\)/);
 });
+
+
+test("v0.9.0 birdseye canvas prompt, parser (with LaTeX escapes), non-overlapping layout, custom drag persistence & history roundtrip", () => {
+  const {
+    BATCH_TASK_TYPES,
+    buildBirdseyeCanvasPrompt,
+    parseBirdseyeCanvasResponse,
+    computeBirdseyeCanvasLayout,
+    sanitizeBirdseyeForStorage,
+    upsertPersistedPaperHistory,
+    parsePersistedHistoryStore,
+    buildBirdseyeCardAskPrompt,
+  } = copilot;
+
+  assert.ok(BATCH_TASK_TYPES.some((t) => t.id === "birdseye"), "birdseye must be in BATCH_TASK_TYPES");
+
+  const prompt = buildBirdseyeCanvasPrompt({ title: "Hybrid Jaya FJSP", authors: "Fan et al.", year: "2021", venue: "JMS" });
+  assert.match(prompt, /文献鸟瞰/);
+  assert.match(prompt, /Hybrid Jaya FJSP/);
+  assert.match(prompt, /"groups"/);
+  assert.match(prompt, /"concepts"/);
+
+  // Raw LLM response wrapped in markdown fence + unescaped LaTeX backslashes
+  const rawLlm = "```json\n" + `{
+    "meta": {
+      "title": "Hybrid Jaya algorithm for FJSP with multiple critical paths",
+      "authors": "J. Fan et al.",
+      "year": "2021",
+      "venue": "Journal of Manufacturing Systems",
+      "tldr": "提出面向多关键路径的混合 Jaya 与禁忌搜索算法，在 51 个算例中达到 50 个已知最优解。"
+    },
+    "groups": [
+      {
+        "id": "g1",
+        "title": "1. 研究背景与动机",
+        "color": "1",
+        "cards": [
+          { "id": "c1", "title": "多关键路径瓶颈", "body": "传统局部搜索仅处理单关键路径，导致收敛停滞。", "page": 3, "quote": "usually more than one critical path" },
+          { "id": "c2", "title": "核心目标", "body": "最小化最大完工时间 $C_{\\max}$ 并兼顾稳定性。", "page": 3, "quote": "develop an effective and stable algorithm" }
+        ]
+      },
+      {
+        "id": "g2",
+        "title": "2. 核心算法设计",
+        "color": "2",
+        "cards": [
+          { "id": "c3", "title": "离散 Jaya 算子", "body": "通过 $\\alpha$-更新靠近最优解并远离最差解 $X_{worst}$。", "page": 5, "quote": "moves away from Xworst by discarding" }
+        ]
+      }
+    ],
+    "concepts": [
+      { "id": "k1", "title": "多关键路径", "body": "调度甘特图中并存多条最长工序链的结构特征。", "page": 3, "quote": "multiple critical paths", "linkTo": "c1" }
+    ],
+    "edges": [
+      { "from": "c1", "to": "c3", "label": "驱动算子" }
+    ]
+  }` + "\n```";
+
+  const parsed = parseBirdseyeCanvasResponse(rawLlm);
+  assert.ok(parsed, "must parse fenced JSON with LaTeX");
+  assert.equal(parsed.groups.length, 2);
+  assert.equal(parsed.groups[0].cards.length, 2);
+  assert.equal(parsed.concepts.length, 1);
+  assert.equal(parsed.edges.length, 2); // c1->k1 auto edge + c1->c3 explicit edge
+  assert.ok(parsed.bounds.width > 500 && parsed.bounds.height > 300);
+
+  // Cards inside g1 must not overlap vertically
+  const [c1, c2] = parsed.groups[0].cards;
+  assert.ok(c2.y >= c1.y + c1.height, "cards in same group must not overlap");
+
+  // User drags card c1 to custom coords -> sanitize & history store must preserve custom coords
+  c1.x = 123;
+  c1.y = 456;
+  const relaid = computeBirdseyeCanvasLayout(parsed, { preserveCustomCoords: true });
+  assert.equal(relaid.groups[0].cards[0].x, 123);
+  assert.equal(relaid.groups[0].cards[0].y, 456);
+
+  const store = upsertPersistedPaperHistory(null, "PAPER_KEY_1", {
+    title: "Fan 2021",
+    birdseye: relaid,
+  });
+  const restored = parsePersistedHistoryStore(JSON.stringify(store));
+  assert.ok(restored.papers.PAPER_KEY_1.birdseye);
+  assert.equal(restored.papers.PAPER_KEY_1.birdseye.groups[0].cards[0].x, 123);
+  assert.equal(restored.papers.PAPER_KEY_1.birdseye.groups[0].cards[0].y, 456);
+
+  const askPrompt = buildBirdseyeCardAskPrompt(c1, "1. 研究背景与动机");
+  assert.match(askPrompt, /多关键路径瓶颈/);
+  assert.match(askPrompt, /第 3 页/);
+});
+
+
+test("v0.9.0 birdseye exporters: Obsidian JSON Canvas 1.0, Markdown with YAML & zotero://open-pdf, Zotero Note HTML, and Obsidian URI", () => {
+  const {
+    parseBirdseyeCanvasResponse,
+    exportBirdseyeToObsidianCanvasJson,
+    buildBirdseyeMarkdown,
+    buildBirdseyeNoteHtml,
+    buildZoteroOpenPdfUrl,
+    buildObsidianOpenUri,
+    sanitizeSafeFilename,
+  } = copilot;
+
+  const be = parseBirdseyeCanvasResponse(JSON.stringify({
+    meta: { title: "Test Paper: A/B*C", authors: "Alice", year: "2025", venue: "ICML", tldr: "核心速览" },
+    groups: [
+      { id: "g1", title: "1. 背景", color: "1", cards: [{ id: "c1", title: "痛点", body: "公式 $a^2+b^2=c^2$", page: 4, quote: "key bottleneck" }] },
+    ],
+    concepts: [{ id: "k1", title: "指标", body: "准确率", page: 7, linkTo: "c1" }],
+    edges: [],
+  }));
+
+  // 1. JSON Canvas 1.0 compliance
+  const canvas = exportBirdseyeToObsidianCanvasJson(be, { attachmentKey: "ATT98765", librarySegment: "library" });
+  assert.ok(Array.isArray(canvas.nodes) && canvas.nodes.length === 4); // meta + g1 + c1 + k1
+  assert.ok(canvas.nodes.some((n) => n.type === "group" && n.id === "g1" && n.color === "1"));
+  const c1Node = canvas.nodes.find((n) => n.id === "c1");
+  assert.ok(c1Node && c1Node.type === "text");
+  assert.match(c1Node.text, /zotero:\/\/open-pdf\/library\/items\/ATT98765\?page=4/);
+  assert.equal(canvas.edges.length, 1);
+  assert.equal(canvas.edges[0].fromNode, "c1");
+  assert.equal(canvas.edges[0].toNode, "k1");
+
+  // 2. Markdown export with YAML frontmatter + zotero://open-pdf links
+  const md = buildBirdseyeMarkdown(be, { attachmentKey: "ATT98765", includeYaml: true });
+  assert.match(md, /^---\n[\s\S]*type: literature-birdseye/);
+  assert.match(md, /zotero:\/\/open-pdf\/library\/items\/ATT98765\?page=4/);
+  assert.match(md, /关键术语与概念/);
+
+  // 3. Zotero Note HTML with native math span
+  const html = buildBirdseyeNoteHtml(be);
+  assert.match(html, /<h1>明识文献鸟瞰/);
+  assert.match(html, /<span class="math">/);
+
+  // 4. URL & filename helpers (Windows + macOS paths)
+  assert.equal(buildZoteroOpenPdfUrl("ATT98765", 6, { annotationKey: "ANN1" }), "zotero://open-pdf/library/items/ATT98765?page=6&annotation=ANN1");
+  assert.equal(
+    buildObsidianOpenUri({ vaultPath: "D:\\Notes\\MyResearchVault\\", fileRelPath: "MingSeek/文献鸟瞰/test.canvas" }),
+    "obsidian://open?vault=MyResearchVault&file=MingSeek%2F%E6%96%87%E7%8C%AE%E9%B8%9F%E7%9E%B0%2Ftest.canvas"
+  );
+  assert.equal(sanitizeSafeFilename("Test Paper: A/B*C?"), "Test Paper A B C");
+});
+
+
+test("v0.9.0 wiring guardrails: prefs, Obsidian settings UI, native Bird's-Eye Zotero tab, pan/zoom/drag & batch integration", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const baseDir = nodePath.resolve(new URL("..", import.meta.url).pathname);
+
+  const prefsSrc = nodeFs.readFileSync(nodePath.join(baseDir, "prefs.js"), "utf8");
+  assert.match(prefsSrc, /extensions\.mingseek\.obsidianVaultPath/);
+  assert.match(prefsSrc, /extensions\.mingseek\.obsidianSubdir/);
+  assert.match(prefsSrc, /extensions\.mingseek\.obsidianAutoOpen/);
+
+  const prefXml = nodeFs.readFileSync(nodePath.join(baseDir, "content/preferences.xhtml"), "utf8");
+  assert.match(prefXml, /id="ms-obsidian-vault"/);
+  assert.match(prefXml, /id="ms-obsidian-browse"/);
+  assert.match(prefXml, /id="ms-obsidian-subdir"/);
+  assert.match(prefXml, /id="ms-obsidian-auto-open"/);
+
+  const msSrc = nodeFs.readFileSync(nodePath.join(baseDir, "content/mingseek.js"), "utf8");
+  assert.match(msSrc, /ensureBirdseyeCanvasStyles/);
+  assert.match(msSrc, /async generateBirdseyeCanvasForPaper\(/);
+  assert.match(msSrc, /async openBirdseyeCanvasForItem\(/);
+  assert.match(msSrc, /async exportBirdseyeToObsidian\(/);
+  assert.match(msSrc, /async runBirdseyeForSelectedItems\(/);
+  assert.match(msSrc, /mingseek-birdseye-/);
+  assert.match(msSrc, /"打开鸟瞰"/);
+  assert.match(msSrc, /dataset\.msAct = "open-birdseye"/);
+});

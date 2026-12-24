@@ -3107,6 +3107,8 @@
       /* Native Zotero 7 Tab Strip MingSeek Logo (exact TabBar.jsx data-id & CSSItemTypeIcon data-item-type!) */
       #tab-bar-container .tab[data-id="mingseek-ai-workspace-tab"] .tab-icon,
       .tabs .tab[data-id="mingseek-ai-workspace-tab"] .tab-icon,
+      #tab-bar-container .tab[data-id^="mingseek-birdseye-"] .tab-icon,
+      .tabs .tab[data-id^="mingseek-birdseye-"] .tab-icon,
       .icon-item-type[data-item-type="mingseek"] {
         background: url("chrome://mingseek/content/icons/icon-16.svg") center / 16px 16px no-repeat !important;
         background-image: url("chrome://mingseek/content/icons/icon-16.svg") !important;
@@ -3120,6 +3122,8 @@
       }
       #tab-bar-container .tab[data-id="mingseek-ai-workspace-tab"] .tab-icon::before,
       #tab-bar-container .tab[data-id="mingseek-ai-workspace-tab"] .tab-icon::after,
+      #tab-bar-container .tab[data-id^="mingseek-birdseye-"] .tab-icon::before,
+      #tab-bar-container .tab[data-id^="mingseek-birdseye-"] .tab-icon::after,
       .icon-item-type[data-item-type="mingseek"]::before,
       .icon-item-type[data-item-type="mingseek"]::after {
         content: none !important;
@@ -5741,6 +5745,514 @@
     return api;
   }
 
+  const BIRDSEYE_CSS_VERSION = "0.9.0-be-v1";
+
+  function ensureBirdseyeCanvasStyles(doc) {
+    if (!doc) return;
+    const oldStyle = doc.getElementById("mingseek-birdseye-style");
+    if (oldStyle && oldStyle.dataset && oldStyle.dataset.msVer === BIRDSEYE_CSS_VERSION) return;
+    if (oldStyle && oldStyle.parentNode) oldStyle.parentNode.removeChild(oldStyle);
+    const st = createHtmlEl(doc, "style");
+    st.id = "mingseek-birdseye-style";
+    if (st.dataset) st.dataset.msVer = BIRDSEYE_CSS_VERSION;
+    st.textContent = `
+      .ms-be-root {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        background: #f8fafc;
+        color: #0f172a;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        position: relative;
+        overflow: hidden;
+      }
+      .ms-be-topbar {
+        flex: 0 0 auto;
+        height: 46px;
+        padding: 0 14px;
+        background: rgba(255, 255, 255, 0.96);
+        border-bottom: 1px solid #e2e8f0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        z-index: 20;
+      }
+      .ms-be-top-l {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+      .ms-be-title-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        padding: 3px 6px;
+        border-radius: 6px;
+        font-size: 13.5px;
+        font-weight: 700;
+        color: #0f172a;
+        cursor: pointer;
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 460px;
+      }
+      .ms-be-title-btn:hover {
+        background: #eff6ff;
+        color: #2563eb;
+      }
+      .ms-be-stat-pill {
+        flex: 0 0 auto;
+        font-size: 11px;
+        font-weight: 600;
+        color: #475569;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        padding: 2px 8px;
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+      .ms-be-top-r {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: 0 0 auto;
+      }
+      button.ms-be-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 29px;
+        padding: 0 10px;
+        border-radius: 7px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.14s, border-color 0.14s, color 0.14s;
+      }
+      button.ms-be-btn:hover:not(:disabled) {
+        background: #f1f5f9;
+        border-color: #94a3b8;
+        color: #0f172a;
+      }
+      button.ms-be-btn:disabled {
+        opacity: 0.52;
+        cursor: default;
+      }
+      button.ms-be-btn.is-primary {
+        border-color: transparent;
+        background: #2563eb;
+        color: #ffffff;
+      }
+      button.ms-be-btn.is-primary:hover:not(:disabled) {
+        background: #1d4ed8;
+        color: #ffffff;
+      }
+      button.ms-be-btn.is-danger {
+        border-color: #fecaca;
+        background: #fef2f2;
+        color: #b91c1c;
+      }
+      button.ms-be-btn.is-ob {
+        border-color: rgba(124, 58, 237, 0.42);
+        background: rgba(124, 58, 237, 0.08);
+        color: #6d28d9;
+      }
+      button.ms-be-btn.is-ob:hover:not(:disabled) {
+        background: rgba(124, 58, 237, 0.16);
+        color: #5b21b6;
+      }
+      button.ms-be-btn.is-done {
+        border-color: #86efac;
+        background: #f0fdf4;
+        color: #15803d;
+      }
+      .ms-be-menu-wrap {
+        position: relative;
+      }
+      .ms-be-menu {
+        position: absolute;
+        right: 0;
+        top: 34px;
+        min-width: 215px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+        padding: 5px;
+        z-index: 60;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      button.ms-be-menu-item {
+        appearance: none;
+        border: none;
+        background: transparent;
+        border-radius: 7px;
+        padding: 7px 10px;
+        text-align: left;
+        font-size: 12px;
+        font-weight: 500;
+        color: #1e293b;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      button.ms-be-menu-item:hover {
+        background: #f5f3ff;
+        color: #5b21b6;
+      }
+      button.ms-be-menu-item small {
+        font-size: 10.5px;
+        color: #64748b;
+        font-weight: 400;
+      }
+      .ms-be-stage {
+        flex: 1 1 auto;
+        min-height: 0;
+        position: relative;
+        overflow: hidden;
+        background-color: #f8fafc;
+        background-image: radial-gradient(#cbd5e1 1.1px, transparent 1.1px);
+        background-size: 22px 22px;
+        cursor: grab;
+        user-select: none;
+      }
+      .ms-be-stage.is-panning {
+        cursor: grabbing;
+      }
+      .ms-be-world {
+        position: absolute;
+        left: 0;
+        top: 0;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+      .ms-be-edges {
+        position: absolute;
+        left: 0;
+        top: 0;
+        overflow: visible;
+        pointer-events: none;
+        z-index: 4;
+      }
+      .ms-be-group {
+        position: absolute;
+        border-radius: 14px;
+        border: 1.5px solid #cbd5e1;
+        background: rgba(255, 255, 255, 0.65);
+        z-index: 1;
+        box-sizing: border-box;
+      }
+      .ms-be-group-hdr {
+        position: absolute;
+        left: 12px;
+        top: -15px;
+        padding: 4px 12px;
+        border-radius: 8px;
+        font-size: 12.5px;
+        font-weight: 800;
+        color: #ffffff;
+        letter-spacing: 0.2px;
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
+        cursor: grab;
+        user-select: none;
+        white-space: nowrap;
+        max-width: 340px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .ms-be-group-hdr:active {
+        cursor: grabbing;
+      }
+      .ms-be-meta,
+      .ms-be-card,
+      .ms-be-concept {
+        position: absolute;
+        box-sizing: border-box;
+        border-radius: 11px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 3px 12px rgba(15, 23, 42, 0.06);
+        z-index: 3;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        transition: box-shadow 0.14s, border-color 0.14s;
+      }
+      .ms-be-meta:hover,
+      .ms-be-card:hover,
+      .ms-be-concept:hover {
+        box-shadow: 0 8px 22px rgba(15, 23, 42, 0.11);
+        border-color: #93c5fd;
+        z-index: 8;
+      }
+      .ms-be-meta {
+        border: 1.5px solid #c4b5fd;
+        background: linear-gradient(180deg, #faf5ff 0%, #ffffff 38%);
+      }
+      .ms-be-concept {
+        border: 1.5px solid #fcd34d;
+        background: linear-gradient(180deg, #fffbeb 0%, #ffffff 34%);
+      }
+      .ms-be-card-hdr {
+        padding: 9px 12px 6px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        cursor: grab;
+        user-select: none;
+      }
+      .ms-be-card-hdr:active {
+        cursor: grabbing;
+      }
+      .ms-be-card-title {
+        font-size: 13px;
+        font-weight: 800;
+        color: #0f172a;
+        line-height: 1.35;
+      }
+      .ms-be-card-tag {
+        flex: 0 0 auto;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: #ede9fe;
+        color: #6d28d9;
+      }
+      .ms-be-concept .ms-be-card-tag {
+        background: #fef3c7;
+        color: #b45309;
+      }
+      .ms-be-card-body {
+        padding: 0 12px 8px;
+        font-size: 12.2px;
+        line-height: 1.6;
+        color: #334155;
+        overflow-y: auto;
+        flex: 1 1 auto;
+        user-select: text;
+        cursor: text;
+      }
+      .ms-be-card-body p { margin: 0 0 5px; }
+      .ms-be-card-body p:last-child { margin-bottom: 0; }
+      .ms-be-card-body ul, .ms-be-card-body ol { margin: 3px 0 5px 16px; padding: 0; }
+      .ms-be-card-body li { margin: 2px 0; }
+      .ms-be-meta-kv {
+        font-size: 11.5px;
+        color: #475569;
+        line-height: 1.5;
+        margin-bottom: 5px;
+      }
+      .ms-be-meta-tldr {
+        font-size: 12.2px;
+        color: #1e293b;
+        background: rgba(139, 92, 246, 0.06);
+        border-left: 3px solid #8b5cf6;
+        padding: 6px 9px;
+        border-radius: 0 6px 6px 0;
+        line-height: 1.55;
+      }
+      .ms-be-card-foot {
+        flex: 0 0 auto;
+        padding: 5px 10px 7px;
+        border-top: 1px solid #f1f5f9;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        background: rgba(248, 250, 252, 0.72);
+      }
+      button.ms-be-chip-btn {
+        appearance: none;
+        border: 1px solid #dbeafe;
+        background: #eff6ff;
+        color: #1d4ed8;
+        border-radius: 999px;
+        padding: 2px 9px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        transition: background 0.12s, color 0.12s;
+      }
+      button.ms-be-chip-btn:hover {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #ffffff;
+      }
+      button.ms-be-chip-btn.is-ask {
+        border-color: #e2e8f0;
+        background: #ffffff;
+        color: #475569;
+        font-weight: 600;
+      }
+      button.ms-be-chip-btn.is-ask:hover {
+        border-color: #93c5fd;
+        background: #eff6ff;
+        color: #1d4ed8;
+      }
+      .ms-be-zoombar {
+        position: absolute;
+        right: 16px;
+        bottom: 16px;
+        z-index: 25;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 5px 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.94);
+        border: 1px solid #cbd5e1;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+        backdrop-filter: blur(8px);
+      }
+      button.ms-be-zbtn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: #334155;
+        height: 26px;
+        min-width: 26px;
+        padding: 0 7px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button.ms-be-zbtn:hover {
+        background: #eff6ff;
+        color: #2563eb;
+      }
+      .ms-be-zval {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #475569;
+        min-width: 42px;
+        text-align: center;
+      }
+      .ms-be-center-card {
+        position: absolute;
+        left: 50%;
+        top: 46%;
+        transform: translate(-50%, -50%);
+        width: min(500px, calc(100% - 40px));
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 16px;
+        padding: 24px 26px;
+        box-shadow: 0 18px 42px rgba(15, 23, 42, 0.12);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 12px;
+        z-index: 15;
+      }
+      .ms-be-center-card h3 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 800;
+        color: #0f172a;
+      }
+      .ms-be-center-card p {
+        margin: 0;
+        font-size: 12.5px;
+        color: #475569;
+        line-height: 1.6;
+      }
+      .ms-be-err {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 9px;
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #b91c1c;
+        font-size: 12px;
+        text-align: left;
+      }
+      .ms-be-think {
+        width: 100%;
+        text-align: left;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        background: #f8fafc;
+        overflow: hidden;
+      }
+      .ms-be-think-head {
+        width: 100%;
+        appearance: none;
+        border: none;
+        background: transparent;
+        padding: 8px 11px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #334155;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        cursor: pointer;
+      }
+      .ms-be-think-body {
+        display: none;
+        max-height: 160px;
+        overflow-y: auto;
+        padding: 0 11px 10px;
+        font-size: 11.5px;
+        line-height: 1.55;
+        color: #475569;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .ms-be-think.is-open .ms-be-think-body {
+        display: block;
+      }
+      @media (prefers-color-scheme: dark) {
+        .ms-be-root { background: #0f172a; color: #f1f5f9; }
+        .ms-be-topbar { background: rgba(15, 23, 42, 0.96); border-bottom-color: #1e293b; }
+        .ms-be-title-btn { color: #f1f5f9; }
+        .ms-be-title-btn:hover { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+        .ms-be-stat-pill { background: #1e293b; border-color: #334155; color: #cbd5e1; }
+        button.ms-be-btn { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+        button.ms-be-btn:hover:not(:disabled) { background: #334155; color: #ffffff; }
+        .ms-be-menu { background: #1e293b; border-color: #334155; }
+        button.ms-be-menu-item { color: #e2e8f0; }
+        button.ms-be-menu-item:hover { background: rgba(139, 92, 246, 0.24); color: #ddd6fe; }
+        .ms-be-stage { background-color: #0b1120; background-image: radial-gradient(#334155 1.1px, transparent 1.1px); }
+        .ms-be-meta, .ms-be-card, .ms-be-concept { background: #1e293b; border-color: #334155; color: #f1f5f9; }
+        .ms-be-card-title { color: #f8fafc; }
+        .ms-be-card-body { color: #cbd5e1; }
+        .ms-be-card-foot { background: rgba(15, 23, 42, 0.55); border-top-color: #334155; }
+        .ms-be-zoombar { background: rgba(15, 23, 42, 0.92); border-color: #334155; }
+        button.ms-be-zbtn { color: #e2e8f0; }
+        .ms-be-zval { color: #cbd5e1; }
+        .ms-be-center-card { background: #1e293b; border-color: #334155; }
+        .ms-be-center-card h3 { color: #f8fafc; }
+        .ms-be-center-card p { color: #cbd5e1; }
+        .ms-be-think { background: #0f172a; border-color: #334155; }
+        .ms-be-think-head, .ms-be-think-body { color: #cbd5e1; }
+      }
+    `;
+    (doc.head || doc.documentElement).appendChild(st);
+  }
+
   class MingSeekPlugin {
     constructor({ id, version, rootURI, prefPaneID = "zotero-prefpane-mingseek", apiModule = null, copilotModule = null }) {
       this.id = id;
@@ -5782,6 +6294,8 @@
       this._readerKeyCleanups = new Map();
       this._altHeldState = { held: false, lastAltMouseUpAt: 0 };
       this._lastShortcutToggleAt = 0;
+      this._birdseyeTabs = new Map();
+      this._birdseyeBindings = new Set();
     }
 
     getConfig() {
@@ -5800,6 +6314,9 @@
           ? this._copilotModule.normalizeShortcutSpec(getPref("toggleShortcut", "Ctrl+/"))
           : String(getPref("toggleShortcut", "Ctrl+/") || "Ctrl+/"),
         altMultiSelect: Boolean(getPref("altMultiSelect", true)),
+        obsidianVaultPath: String(getPref("obsidianVaultPath", "") || "").trim(),
+        obsidianSubdir: String(getPref("obsidianSubdir", "MingSeek/文献鸟瞰") || "MingSeek/文献鸟瞰").trim(),
+        obsidianAutoOpen: Boolean(getPref("obsidianAutoOpen", true)),
       };
     }
 
@@ -6158,8 +6675,65 @@
           }
         };
 
+        // v0.9.0 Optional Obsidian Vault settings for Bird's-Eye Canvas export
+        const obVaultEl = byId("ms-obsidian-vault");
+        const obBrowseEl = byId("ms-obsidian-browse");
+        const obSubdirEl = byId("ms-obsidian-subdir");
+        const obAutoOpenEl = byId("ms-obsidian-auto-open");
+        const obHintEl = byId("ms-obsidian-hint");
+
+        const syncObsidianUi = () => {
+          const latest = this.getConfig();
+          if (obVaultEl) obVaultEl.value = latest.obsidianVaultPath || "";
+          if (obSubdirEl) obSubdirEl.value = latest.obsidianSubdir || "MingSeek/文献鸟瞰";
+          if (obAutoOpenEl) obAutoOpenEl.checked = Boolean(latest.obsidianAutoOpen);
+          if (obHintEl) {
+            obHintEl.textContent = latest.obsidianVaultPath
+              ? `已配置 Obsidian 仓库：${latest.obsidianVaultPath}（可一键导出 .canvas 画布或 .md 文档）`
+              : "未配置 Obsidian 目录；仍可在 Zotero 原生「文献鸟瞰」页签中完整查看、拖拽与回跳原文。";
+          }
+        };
+
+        if (obVaultEl) {
+          obVaultEl.addEventListener("change", () => {
+            setPref("obsidianVaultPath", String(obVaultEl.value || "").trim());
+            syncObsidianUi();
+          });
+        }
+        if (obSubdirEl) {
+          obSubdirEl.addEventListener("change", () => {
+            setPref("obsidianSubdir", String(obSubdirEl.value || "").trim() || "MingSeek/文献鸟瞰");
+            syncObsidianUi();
+          });
+        }
+        if (obAutoOpenEl) {
+          obAutoOpenEl.addEventListener("change", () => {
+            setPref("obsidianAutoOpen", Boolean(obAutoOpenEl.checked));
+          });
+        }
+        if (obBrowseEl) {
+          obBrowseEl.addEventListener("click", async () => {
+            try {
+              const FP = typeof Components !== "undefined" && Components.classes && Components.classes["@mozilla.org/filepicker;1"]
+                ? Components.classes["@mozilla.org/filepicker;1"].createInstance(Components.interfaces.nsIFilePicker)
+                : null;
+              if (!FP) return;
+              const modeGetFolder = Components.interfaces.nsIFilePicker.modeGetFolder;
+              FP.init(prefWin.browsingContext || prefWin, "选择 Obsidian 仓库根目录（Vault）", modeGetFolder);
+              const rv = await new Promise((resolve) => FP.open(resolve));
+              if (rv === Components.interfaces.nsIFilePicker.returnOK && FP.file && FP.file.path) {
+                setPref("obsidianVaultPath", String(FP.file.path).trim());
+                syncObsidianUi();
+              }
+            } catch (fpErr) {
+              if (obHintEl) obHintEl.textContent = `打开目录选择器失败，可手动粘贴路径：${fpErr}`;
+            }
+          });
+        }
+
         syncShortcutUi();
         renderPopupPromptsSetting();
+        syncObsidianUi();
 
         const syncFromPrefsAndTest = () => {
           const latest = this.getConfig();
@@ -6168,6 +6742,7 @@
           syncShortcutUi();
           if (altMultiEl) altMultiEl.checked = Boolean(latest.altMultiSelect);
           renderPopupPromptsSetting();
+          syncObsidianUi();
           void refreshHistorySummary();
           if (latest.apiToken) return testAndRefresh();
           return Promise.resolve();
@@ -6310,9 +6885,10 @@
 
       popup.appendChild(doc.createXULElement("menuseparator"));
       addItem("mingseek-open-copilot", "明识 AI 研读对话", (w) => this.openCopilotForSelectedItem(w, { view: "chat" }));
+      addItem("mingseek-open-birdseye", "明识 AI 文献鸟瞰（交互画布）", (w) => this.runBirdseyeForSelectedItems(w));
       addItem("mingseek-open-outline", "明识 AI 大纲（章节摘要与跳转）", (w) => this.openCopilotForSelectedItem(w, { view: "outline", autoGenerateOutline: true }));
       addItem("mingseek-open-auto-annotate", "明识 AI 自动标注与评价", (w) => this.runAutoAnnotateForSelectedItems(w));
-      addItem("mingseek-open-batch-tasks", "明识 AI 批量任务（大纲 / 标注 / 精读笔记）…", (w) => this.openBatchTaskPanelForSelectedItems(w));
+      addItem("mingseek-open-batch-tasks", "明识 AI 批量任务（鸟瞰 / 大纲 / 标注 / 精读笔记）…", (w) => this.openBatchTaskPanelForSelectedItems(w));
       addItem("mingseek-open-multi-paper", "明识 AI 多文献对比与综述…", (w) => this.openMultiPaperStudioForSelectedItems(w));
       popup.addEventListener("popupshowing", () => {
         try {
@@ -6325,6 +6901,10 @@
           const bi = doc.getElementById("mingseek-open-batch-tasks");
           if (bi) {
             bi.setAttribute("label", sel.length >= 2 ? `明识 AI 批量任务（已选 ${sel.length} 篇）…` : "明识 AI 批量任务（大纲 / 标注 / 精读笔记）…");
+          }
+          const bei = doc.getElementById("mingseek-open-birdseye");
+          if (bei) {
+            bei.setAttribute("label", sel.length >= 2 ? `明识 AI 文献鸟瞰画布（批量 ${sel.length} 篇）…` : "明识 AI 文献鸟瞰（交互画布）");
           }
           const ai = doc.getElementById("mingseek-open-auto-annotate");
           if (ai) {
@@ -6914,6 +7494,11 @@
                 },
                 {
                   menuType: "menuitem",
+                  label: "明识 AI 文献鸟瞰（交互画布）",
+                  onCommand: (_ev, ctx) => void this.runBirdseyeForSelectedItems(ctx?.window || getHostWindow()),
+                },
+                {
+                  menuType: "menuitem",
                   label: "明识 AI 大纲（章节摘要与跳转）",
                   onCommand: (_ev, ctx) => void this.openCopilotForSelectedItem(ctx?.window || getHostWindow(), { view: "outline", autoGenerateOutline: true }),
                 },
@@ -7091,6 +7676,7 @@
         turns: session.turns || [],
         outline: session.outline || null,
         autoAnnotations: session.autoAnnotations || null,
+        birdseye: session.birdseye || null,
         now: Date.now(),
       });
       if (!session.turns || !session.turns.length) {
@@ -7103,9 +7689,10 @@
       await this._ensurePersistedHistoryLoaded();
       this._historyStore = { version: 1, papers: {} };
       for (const [canonicalKey, sess] of this._copilotSessions.entries()) {
-        if (sess && !sess.streaming && !sess.outlineStreaming && ((Array.isArray(sess.turns) && sess.turns.length) || sess.outline)) {
+        if (sess && !sess.streaming && !sess.outlineStreaming && !sess.birdseyeStreaming && ((Array.isArray(sess.turns) && sess.turns.length) || sess.outline || sess.birdseye)) {
           sess.turns = [];
           sess.outline = null;
+          sess.birdseye = null;
           sess.restoredFromHistory = false;
           this._notifyPanesForCanonicalKey(canonicalKey);
         }
@@ -7310,6 +7897,7 @@
           : [];
         const initialOutline = saved && saved.outline ? saved.outline : null;
         const initialAutoAnns = saved && saved.autoAnnotations ? saved.autoAnnotations : null;
+        const initialBirdseye = saved && saved.birdseye ? saved.birdseye : null;
         this._copilotSessions.set(canonicalKey, {
           turns: initialTurns,
           restoredFromHistory: initialTurns.length > 0,
@@ -7336,6 +7924,16 @@
           autoAnnotateReasoningUserToggled: false,
           autoAnnotateError: "",
           autoAnnotateProgress: "",
+          birdseye: initialBirdseye,
+          birdseyeStreaming: false,
+          birdseyeAbortController: null,
+          birdseyeReasoning: "",
+          birdseyeReasoningStartedAt: 0,
+          birdseyeReasoningDurationMs: 0,
+          birdseyeReasoningOpen: true,
+          birdseyeReasoningUserToggled: false,
+          birdseyeError: "",
+          birdseyeProgress: "",
           selectedText: "",
           selectedSnippets: [],
           attachedImage: null, // { dataUrl, pageNumber, sizeKb }
@@ -8898,7 +9496,7 @@
       }
     }
 
-    _notifyPanesForCanonicalKey(canonicalKey, { messagesOnly = false, reasoningOnly = false, bodyOnly = false, outlineReasoningOnly = false } = {}) {
+    _notifyPanesForCanonicalKey(canonicalKey, { messagesOnly = false, reasoningOnly = false, bodyOnly = false, outlineReasoningOnly = false, birdseyeReasoningOnly = false } = {}) {
       for (const binding of [...this._paneBindings]) {
         if (!binding || !binding.body || !binding.body.isConnected) {
           this._paneBindings.delete(binding);
@@ -8920,7 +9518,22 @@
           binding.syncUi();
         }
       }
-      if (!messagesOnly && !reasoningOnly && !bodyOnly && this._leftOutlineBindings) {
+      if (!messagesOnly && !reasoningOnly && !bodyOnly && this._birdseyeBindings) {
+        for (const be of [...this._birdseyeBindings]) {
+          if (!be || !be.root || !be.root.isConnected) {
+            this._birdseyeBindings.delete(be);
+            continue;
+          }
+          if (be.canonicalKey !== canonicalKey) continue;
+          if (birdseyeReasoningOnly && typeof be.patchLiveReasoning === "function" && be.patchLiveReasoning()) {
+            continue;
+          }
+          if (typeof be.render === "function") {
+            be.render();
+          }
+        }
+      }
+      if (!messagesOnly && !reasoningOnly && !bodyOnly && !birdseyeReasoningOnly && this._leftOutlineBindings) {
         for (const lo of [...this._leftOutlineBindings]) {
           if (!lo || !lo.pane || !lo.pane.isConnected) {
             this._leftOutlineBindings.delete(lo);
@@ -11447,6 +12060,1155 @@
       return note;
     }
 
+    async generateBirdseyeCanvasForPaper(item, { hostWin = null, reader = null, signal = null } = {}) {
+      const target = this._resolveCanonicalTarget(item);
+      if (!target) return null;
+      const { canonicalItem, canonicalKey } = target;
+      const copilotMod = this._copilotModule;
+      const win = hostWin || (reader && reader._window) || getHostWindow();
+      const cfg = this.getConfig();
+      if (!cfg.apiToken) {
+        this.openPreferences(win);
+        return null;
+      }
+
+      const session = this._getCopilotSession(canonicalKey);
+      if (session.birdseyeStreaming) return session.birdseye || null;
+
+      session.birdseyeStreaming = true;
+      session.birdseyeError = "";
+      session.birdseyeReasoning = "";
+      session.birdseyeReasoningStartedAt = 0;
+      session.birdseyeReasoningDurationMs = 0;
+      session.birdseyeReasoningOpen = true;
+      session.birdseyeReasoningUserToggled = false;
+      session.birdseyeProgress = "正在读取论文全文并构建文献鸟瞰知识结构…";
+
+      const AbortCtor = getWinGlobal("AbortController", win) || (typeof AbortController !== "undefined" ? AbortController : null);
+      const abortController = AbortCtor ? new AbortCtor() : null;
+      const onExtAbort = () => {
+        if (abortController) {
+          try { abortController.abort(); } catch {}
+        }
+      };
+      if (signal && typeof signal.addEventListener === "function") {
+        if (signal.aborted) onExtAbort();
+        else signal.addEventListener("abort", onExtAbort, { once: true });
+      }
+      session.birdseyeAbortController = abortController;
+
+      try {
+        try { this._notifyPanesForCanonicalKey(canonicalKey); } catch {}
+        if (!session.contextInfo) {
+          session.contextInfo = await this._resolveCopilotContext(canonicalItem);
+        }
+        const ctxInfo = session.contextInfo;
+
+        // Resolve source PDF attachment so card jumps & Obsidian export have exact attachment key
+        let att = null;
+        if (reader && reader.itemID) {
+          att = Zotero.Items.get(reader.itemID);
+        }
+        if (!att) {
+          const resolvedPdf = await resolveSourcePdfForItem(canonicalItem);
+          att = resolvedPdf ? resolvedPdf.attachment : null;
+        }
+
+        const itemTitle = (ctxInfo && ctxInfo.title) || (canonicalItem.getField ? String(canonicalItem.getField("title") || "") : "");
+        const itemYear = canonicalItem.getField ? String(canonicalItem.getField("year") || canonicalItem.getField("date") || "").slice(0, 4) : "";
+        const itemVenue = canonicalItem.getField ? String(canonicalItem.getField("publicationTitle") || canonicalItem.getField("proceedingsTitle") || "") : "";
+        let itemAuthors = "";
+        try {
+          if (typeof canonicalItem.getCreators === "function") {
+            itemAuthors = (canonicalItem.getCreators() || [])
+              .slice(0, 6)
+              .map((c) => [c.firstName, c.lastName].filter(Boolean).join(" ").trim() || c.name || "")
+              .filter(Boolean)
+              .join(", ");
+          }
+        } catch {}
+
+        const effectiveContextText = (ctxInfo && ctxInfo.contextText) || "";
+        const prompt = copilotMod.buildBirdseyeCanvasPrompt({
+          title: itemTitle,
+          authors: itemAuthors,
+          year: itemYear,
+          venue: itemVenue,
+          maxGroups: 6,
+        });
+        let effectiveMeta = (ctxInfo && ctxInfo.metadata) || "";
+        if (!(ctxInfo && ctxInfo.jobId) && effectiveContextText && effectiveContextText.includes("--- [第 ")) {
+          effectiveMeta = `${effectiveMeta ? `${effectiveMeta}\n` : ""}分页提示：正文已标有 [第N页] 页码标记，请为每张卡片准确填写对应的 page 页码和原文简短 quote。`;
+        }
+
+        let lastRenderAt = 0;
+        const client = this.createClient(cfg, win);
+        const result = await client.streamDualChannelCopilotChat({
+          jobId: (ctxInfo && ctxInfo.jobId) || "",
+          question: prompt,
+          title: itemTitle,
+          metadata: effectiveMeta,
+          contextText: effectiveContextText,
+          history: [],
+          signal: abortController ? abortController.signal : undefined,
+          onFallbackToText: () => {
+            if (ctxInfo && ctxInfo.jobId) {
+              this.removeCompletedJobMapping(ctxInfo.jobId);
+              ctxInfo.jobId = "";
+              ctxInfo.mode = ctxInfo.hasFulltext ? "text" : "meta";
+              ctxInfo.modeLabel = ctxInfo.hasFulltext ? "本地全文" : "题录摘要";
+            }
+          },
+          onReasoning: (_piece, fullReasoning) => {
+            const now = Date.now();
+            if (!session.birdseyeReasoningStartedAt) session.birdseyeReasoningStartedAt = now;
+            session.birdseyeReasoning = fullReasoning;
+            session.birdseyeReasoningDurationMs = Math.max(100, now - session.birdseyeReasoningStartedAt);
+            session.birdseyeProgress = `深度思考与结构提炼中… ${(session.birdseyeReasoningDurationMs / 1000).toFixed(1)}s`;
+            if (now - lastRenderAt >= 90) {
+              lastRenderAt = now;
+              this._notifyPanesForCanonicalKey(canonicalKey, { birdseyeReasoningOnly: true });
+            }
+          },
+          onDelta: (_piece, fullText) => {
+            const now = Date.now();
+            if (session.birdseyeReasoningStartedAt && !session.birdseyeReasoningUserToggled && session.birdseyeReasoningOpen) {
+              session.birdseyeReasoningDurationMs = Math.max(100, now - session.birdseyeReasoningStartedAt);
+              session.birdseyeReasoningOpen = false;
+            }
+            session.birdseyeProgress = `正在绘制文献鸟瞰画布卡片…（已生成 ${String(fullText || "").length} 字）`;
+            if (now - lastRenderAt >= 180) {
+              lastRenderAt = now;
+              this._notifyPanesForCanonicalKey(canonicalKey, { birdseyeReasoningOnly: true });
+            }
+          },
+        });
+
+        const parsed = copilotMod.parseBirdseyeCanvasResponse(result.text || "", {
+          fallbackMeta: {
+            title: itemTitle,
+            authors: itemAuthors,
+            year: itemYear,
+            venue: itemVenue,
+          },
+        });
+        if (!parsed || !parsed.groups || !parsed.groups.length) {
+          throw new Error("未能从模型输出中解析出有效的文献鸟瞰卡片，请点「重新生成」重试。");
+        }
+        parsed.model = (result.doneEvent && result.doneEvent.model) || "deepseek-flash";
+        parsed.modeLabel = (ctxInfo && ctxInfo.modeLabel) || "本地全文";
+        parsed.attachmentID = (att && att.id) || null;
+        parsed.attachmentKey = (att && att.key) || "";
+        parsed.generatedAt = Date.now();
+
+        session.birdseye = parsed;
+        session.birdseyeProgress = "";
+        this._persistPaperHistory(canonicalKey, session);
+        return parsed;
+      } catch (err) {
+        const aborted = Boolean(!(err && err.isTimeout) && ((err && err.name === "AbortError") || (abortController && abortController.signal.aborted)));
+        if (!aborted) {
+          session.birdseyeError = (err && err.message) || String(err);
+        }
+        return null;
+      } finally {
+        if (onExtAbort && signal && typeof signal.removeEventListener === "function") {
+          try { signal.removeEventListener("abort", onExtAbort); } catch {}
+        }
+        session.birdseyeStreaming = false;
+        session.birdseyeProgress = "";
+        if (session.birdseyeAbortController === abortController) session.birdseyeAbortController = null;
+        try { this._notifyPanesForCanonicalKey(canonicalKey); } catch {}
+      }
+    }
+
+    async _jumpToBirdseyeCardSource(canonicalItem, card, hostWin = null) {
+      if (!canonicalItem || !card) return false;
+      const win = hostWin || getHostWindow();
+      const pageNum = Math.max(1, Math.floor(Number(card.page) || 1));
+      const target = this._resolveCanonicalTarget(canonicalItem);
+      const sess = target ? this._getCopilotSession(target.canonicalKey) : null;
+      const preferredAttID = (sess && sess.birdseye && sess.birdseye.attachmentID) || null;
+
+      // Ensure reader is open on that page first
+      let reader = null;
+      if (preferredAttID && Zotero.Reader && Array.isArray(Zotero.Reader._readers)) {
+        reader = Zotero.Reader._readers.find((r) => r && r.itemID === preferredAttID) || null;
+      }
+      if (!reader) {
+        reader = this._findReaderForCanonicalTarget(canonicalItem, win);
+      }
+
+      let matchedPos = null;
+      if (reader && card.quote && this._copilotModule && typeof this._copilotModule.matchQuoteToZoteroChars === "function") {
+        try {
+          const ir = waiveXray(reader._internalReader);
+          const pv = waiveXray(ir && ir._primaryView);
+          const docData = waiveXray(pv && pv._documentData);
+          if (docData && typeof docData.ensurePage === "function") {
+            const pd = await docData.ensurePage(pageNum - 1);
+            const plainChars = clonePlainZoteroChars(pd && pd.chars);
+            if (plainChars.length) {
+              const m = this._copilotModule.matchQuoteToZoteroChars(card.quote, plainChars, { pageIndex: pageNum - 1 });
+              if (m && Array.isArray(m.rects) && m.rects.length) {
+                matchedPos = this._clonePlainPdfPosition({ pageIndex: pageNum - 1, rects: m.rects }, pageNum - 1);
+              }
+            }
+          }
+        } catch {}
+      }
+
+      const ok = await this.navigateToPaperPage(canonicalItem, pageNum, win, {
+        position: matchedPos,
+        attachmentID: (reader && reader.itemID) || preferredAttID,
+        preferredReader: reader || null,
+      });
+
+      // If PDF had just been opened freshly, retry quote pinpoint + flash after reader initializes
+      if (ok && !matchedPos && card.quote && this._copilotModule && typeof this._copilotModule.matchQuoteToZoteroChars === "function") {
+        const setTo = getWinGlobal("setTimeout", win);
+        const tryFlashLater = async () => {
+          try {
+            const liveR = this._findReaderForCanonicalTarget(canonicalItem, win);
+            if (!liveR) return;
+            const ir = waiveXray(liveR._internalReader);
+            const pv = waiveXray(ir && ir._primaryView);
+            const docData = waiveXray(pv && pv._documentData);
+            if (!docData || typeof docData.ensurePage !== "function") return;
+            const pd = await docData.ensurePage(pageNum - 1);
+            const plainChars = clonePlainZoteroChars(pd && pd.chars);
+            if (!plainChars.length) return;
+            const m = this._copilotModule.matchQuoteToZoteroChars(card.quote, plainChars, { pageIndex: pageNum - 1 });
+            if (m && Array.isArray(m.rects) && m.rects.length) {
+              const pos = this._clonePlainPdfPosition({ pageIndex: pageNum - 1, rects: m.rects }, pageNum - 1);
+              if (pos && typeof liveR.navigate === "function") {
+                await liveR.navigate({ pageIndex: pageNum - 1, position: pos });
+              }
+            }
+          } catch {}
+        };
+        if (setTo) (win ? setTo.bind(win) : setTo)(() => { void tryFlashLater(); }, 550);
+      }
+      return ok;
+    }
+
+    async _askAiAboutBirdseyeCard(canonicalItem, card, groupTitle = "", hostWin = null) {
+      const target = this._resolveCanonicalTarget(canonicalItem);
+      if (!target || !this._copilotModule || !card) return;
+      const win = hostWin || getHostWindow();
+      const q = this._copilotModule.buildBirdseyeCardAskPrompt(card, groupTitle);
+      const displayQuestion = `【追问鸟瞰要点】${card.title || "该要点"}${card.page > 0 ? `（第 ${card.page} 页）` : ""}`;
+      await this.openMultiPaperStudioForItems([target.canonicalItem], win, {
+        contextMode: "single",
+        preferViewMode: "float",
+        preferContextPane: false,
+      });
+      const st = this._multiPaperState;
+      if (st && typeof st.askSingleQuestion === "function") {
+        void Promise.resolve(st.askSingleQuestion(q, { displayQuestion })).catch((err) => {
+          log(`_askAiAboutBirdseyeCard failed: ${err}`);
+        });
+      }
+    }
+
+    async saveBirdseyeAsZoteroNote(canonicalItem, birdseye) {
+      if (!canonicalItem || !birdseye || !this._copilotModule) {
+        throw new Error("暂无可保存的文献鸟瞰数据");
+      }
+      const html = this._copilotModule.buildBirdseyeNoteHtml(birdseye);
+      const note = new Zotero.Item("note");
+      note.libraryID = canonicalItem.libraryID;
+      if (canonicalItem.isRegularItem && canonicalItem.isRegularItem()) {
+        note.parentID = canonicalItem.id;
+      } else if (canonicalItem.parentItemID) {
+        note.parentID = canonicalItem.parentItemID;
+      }
+      note.setNote(html);
+      note.addTag("明识文献鸟瞰");
+      await note.saveTx();
+      return note;
+    }
+
+    async _resolvePdfAttachmentKeyAndLib(canonicalItem, preferredAttID = null) {
+      let att = preferredAttID ? Zotero.Items.get(preferredAttID) : null;
+      if (!att && canonicalItem) {
+        const resolved = await resolveSourcePdfForItem(canonicalItem);
+        att = resolved ? resolved.attachment : null;
+      }
+      const attachmentKey = (att && att.key) || "";
+      let librarySegment = "library";
+      try {
+        const libID = (att && att.libraryID) || (canonicalItem && canonicalItem.libraryID);
+        if (libID && Zotero.Libraries && typeof Zotero.Libraries.get === "function") {
+          const lib = Zotero.Libraries.get(libID);
+          if (lib && lib.libraryType === "group" && lib.id) {
+            librarySegment = `groups/${lib.id}`;
+          }
+        }
+      } catch {}
+      return { attachmentKey, librarySegment };
+    }
+
+    async exportBirdseyeToObsidian(canonicalItem, birdseye, { format = "canvas", hostWin = null } = {}) {
+      const win = hostWin || getHostWindow();
+      const copilotMod = this._copilotModule;
+      const cfg = this.getConfig();
+      if (!cfg.obsidianVaultPath) {
+        const toast = createProgressToast("明识 AI：请先配置 Obsidian 仓库目录", this.iconUrl);
+        toast.addDescription("已在设置页打开「文献鸟瞰与 Obsidian 导出」，选好 Vault 文件夹后即可一键导出。");
+        toast.startCloseTimer(4500);
+        this.openPreferences(win);
+        return null;
+      }
+      const IOUtilsRef = getWinGlobal("IOUtils", win);
+      const PathUtilsRef = getWinGlobal("PathUtils", win);
+      if (!IOUtilsRef || !PathUtilsRef || typeof IOUtilsRef.writeUTF8 !== "function") {
+        throw new Error("当前 Zotero 环境不支持本地文件写入（缺少 IOUtils）");
+      }
+
+      const { attachmentKey, librarySegment } = await this._resolvePdfAttachmentKeyAndLib(
+        canonicalItem,
+        birdseye && birdseye.attachmentID
+      );
+      const subParts = String(cfg.obsidianSubdir || "MingSeek/文献鸟瞰")
+        .split(/[\\/]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const dirPath = subParts.length ? PathUtilsRef.join(cfg.obsidianVaultPath, ...subParts) : cfg.obsidianVaultPath;
+      if (typeof IOUtilsRef.makeDirectory === "function") {
+        await IOUtilsRef.makeDirectory(dirPath, { createAncestors: true, ignoreExisting: true });
+      }
+
+      const yearPart = birdseye && birdseye.meta && birdseye.meta.year ? `${birdseye.meta.year}_` : "";
+      const rawTitle = (birdseye && birdseye.meta && birdseye.meta.title) || "文献鸟瞰";
+      const baseName = copilotMod.sanitizeSafeFilename(`${yearPart}${rawTitle}_文献鸟瞰`, "mingseek_birdseye");
+      const ext = format === "md" ? "md" : "canvas";
+      const fileName = `${baseName}.${ext}`;
+      const fullPath = PathUtilsRef.join(dirPath, fileName);
+
+      const content = format === "md"
+        ? copilotMod.buildBirdseyeMarkdown(birdseye, { attachmentKey, librarySegment, includeYaml: true })
+        : JSON.stringify(copilotMod.exportBirdseyeToObsidianCanvasJson(birdseye, { attachmentKey, librarySegment }), null, 2);
+
+      await IOUtilsRef.writeUTF8(fullPath, content);
+
+      const relPath = [...subParts, fileName].join("/");
+      if (cfg.obsidianAutoOpen && typeof Zotero.launchURL === "function") {
+        const uri = copilotMod.buildObsidianOpenUri({
+          vaultPath: cfg.obsidianVaultPath,
+          fileRelPath: relPath,
+        });
+        if (uri) {
+          try { Zotero.launchURL(uri); } catch (uErr) { log(`launchURL obsidian failed: ${uErr}`); }
+        }
+      }
+
+      const toast = createProgressToast(`已导出到 Obsidian（.${ext}）`, this.iconUrl);
+      toast.addDescription(relPath);
+      toast.startCloseTimer(3600);
+      return { fullPath, relPath, format: ext };
+    }
+
+    async openBirdseyeCanvasForItem(item, { hostWin = null, autoGenerate = false, reader = null } = {}) {
+      const target = this._resolveCanonicalTarget(item);
+      if (!target) return false;
+      const { canonicalItem, canonicalKey } = target;
+      const win = hostWin || (reader && reader._window) || getHostWindow();
+      const doc = win && win.document;
+      if (!doc) return false;
+      const ZTabs = win && win.Zotero_Tabs;
+      if (!ZTabs || typeof ZTabs.add !== "function") {
+        const toast = createProgressToast("明识 AI：无法打开文献鸟瞰页签", this.iconUrl);
+        toast.addDescription("当前窗口不支持 Zotero 页签接口。");
+        toast.startCloseTimer(3200);
+        return false;
+      }
+
+      await this._ensurePersistedHistoryLoaded();
+      ensureBirdseyeCanvasStyles(doc);
+      const session = this._getCopilotSession(canonicalKey);
+      const copilotMod = this._copilotModule;
+
+      // Reuse already-open Bird's-Eye tab for this paper
+      const existing = this._birdseyeTabs.get(canonicalKey);
+      if (existing && existing.tabID && existing.root && existing.root.isConnected) {
+        try {
+          if (existing.win && existing.win.Zotero_Tabs && typeof existing.win.Zotero_Tabs.select === "function") {
+            existing.win.Zotero_Tabs.select(existing.tabID);
+          }
+        } catch {}
+        if (autoGenerate && !session.birdseye && !session.birdseyeStreaming) {
+          void this.generateBirdseyeCanvasForPaper(canonicalItem, { hostWin: existing.win || win, reader });
+        }
+        return true;
+      }
+
+      const rawTitle = (canonicalItem.getField ? String(canonicalItem.getField("title") || "") : "") || "文献鸟瞰";
+      const shortTabTitle = `鸟瞰 · ${rawTitle.length > 16 ? `${rawTitle.slice(0, 16)}…` : rawTitle}`;
+      const tabId = `mingseek-birdseye-${canonicalKey}`;
+
+      const root = createHtmlEl(doc, "div", "ms-be-root");
+      const binding = {
+        canonicalKey,
+        tabID: tabId,
+        win,
+        root,
+        panX: 40,
+        panY: 30,
+        zoom: 0.85,
+        didAutoFit: false,
+        exportMenuOpen: false,
+        saveFlash: "",
+        copyFlash: "",
+        render: null,
+        patchLiveReasoning: null,
+      };
+
+      const added = ZTabs.add({
+        id: tabId,
+        type: "mingseek",
+        title: shortTabTitle,
+        data: { icon: "mingseek" },
+        select: true,
+        onClose: () => {
+          this._birdseyeTabs.delete(canonicalKey);
+          this._birdseyeBindings.delete(binding);
+        },
+      });
+      if (!added || !added.container) return false;
+      binding.tabID = added.id || tabId;
+      added.container.classList.add("ms-zotero-tab-host");
+      added.container.style.display = "flex";
+      added.container.style.flexDirection = "column";
+      added.container.style.flex = "1 1 0";
+      added.container.style.width = "100%";
+      added.container.style.height = "100%";
+      added.container.style.minHeight = "0";
+      added.container.style.overflow = "hidden";
+      added.container.appendChild(root);
+
+      this._birdseyeTabs.set(canonicalKey, binding);
+      this._birdseyeBindings.add(binding);
+
+      let worldEl = null;
+      let stageEl = null;
+      let svgEl = null;
+      let zoomValEl = null;
+      const domNodeMap = new Map();
+
+      const applyTransform = () => {
+        if (worldEl) {
+          worldEl.style.transform = `translate(${binding.panX.toFixed(1)}px, ${binding.panY.toFixed(1)}px) scale(${binding.zoom.toFixed(4)})`;
+        }
+        if (zoomValEl) {
+          zoomValEl.textContent = `${Math.round(binding.zoom * 100)}%`;
+        }
+      };
+
+      const fitToView = () => {
+        const be = session.birdseye;
+        if (!be || !stageEl) return;
+        const rect = stageEl.getBoundingClientRect();
+        const sw = rect && rect.width > 80 ? rect.width : 1100;
+        const sh = rect && rect.height > 80 ? rect.height : 680;
+        const b = be.bounds || { minX: 0, minY: 0, width: 1200, height: 800 };
+        const pad = 44;
+        const scaleX = (sw - pad * 2) / Math.max(300, b.width);
+        const scaleY = (sh - pad * 2) / Math.max(240, b.height);
+        const nextZoom = Math.max(0.32, Math.min(1.05, Math.min(scaleX, scaleY)));
+        binding.zoom = nextZoom;
+        binding.panX = Math.round((sw - b.width * nextZoom) / 2 - b.minX * nextZoom);
+        binding.panY = Math.round(Math.max(24, (sh - b.height * nextZoom) / 2) - b.minY * nextZoom);
+        applyTransform();
+      };
+
+      const redrawEdges = () => {
+        const be = session.birdseye;
+        if (!svgEl || !be) return;
+        while (svgEl.firstChild) svgEl.removeChild(svgEl.firstChild);
+
+        const SVG_NS = "http://www.w3.org/2000/svg";
+        const defs = doc.createElementNS(SVG_NS, "defs");
+        const marker = doc.createElementNS(SVG_NS, "marker");
+        marker.setAttribute("id", `ms-be-arrow-${canonicalKey}`);
+        marker.setAttribute("viewBox", "0 0 10 10");
+        marker.setAttribute("refX", "8");
+        marker.setAttribute("refY", "5");
+        marker.setAttribute("markerWidth", "7");
+        marker.setAttribute("markerHeight", "7");
+        marker.setAttribute("orient", "auto-start-reverse");
+        const mPath = doc.createElementNS(SVG_NS, "path");
+        mPath.setAttribute("d", "M 0 1.5 L 8.5 5 L 0 8.5 z");
+        mPath.setAttribute("fill", "#6366f1");
+        marker.appendChild(mPath);
+        defs.appendChild(marker);
+        svgEl.appendChild(defs);
+
+        // Live node geometry lookup
+        const rects = new Map();
+        if (be.meta) rects.set("meta", { x: be.meta.x, y: be.meta.y, width: be.meta.width, height: be.meta.height });
+        for (const g of be.groups || []) {
+          rects.set(g.id, { x: g.x, y: g.y, width: g.width, height: g.height });
+          for (const c of g.cards || []) {
+            rects.set(c.id, { x: c.x, y: c.y, width: c.width, height: c.height });
+          }
+        }
+        for (const k of be.concepts || []) {
+          rects.set(k.id, { x: k.x, y: k.y, width: k.width, height: k.height });
+        }
+
+        const anchorPt = (r, side) => {
+          if (side === "left") return { x: r.x, y: r.y + r.height / 2, nx: -1, ny: 0 };
+          if (side === "right") return { x: r.x + r.width, y: r.y + r.height / 2, nx: 1, ny: 0 };
+          if (side === "top") return { x: r.x + r.width / 2, y: r.y, nx: 0, ny: -1 };
+          return { x: r.x + r.width / 2, y: r.y + r.height, nx: 0, ny: 1 };
+        };
+
+        for (const e of be.edges || []) {
+          const fr = rects.get(e.from);
+          const tr = rects.get(e.to);
+          if (!fr || !tr) continue;
+          const dxC = (tr.x + tr.width / 2) - (fr.x + fr.width / 2);
+          const dyC = (tr.y + tr.height / 2) - (fr.y + fr.height / 2);
+          const fromSide = Math.abs(dxC) >= Math.abs(dyC) ? (dxC >= 0 ? "right" : "left") : (dyC >= 0 ? "bottom" : "top");
+          const toSide = Math.abs(dxC) >= Math.abs(dyC) ? (dxC >= 0 ? "left" : "right") : (dyC >= 0 ? "top" : "bottom");
+          const p1 = anchorPt(fr, fromSide);
+          const p2 = anchorPt(tr, toSide);
+          const dist = Math.max(46, Math.min(160, Math.hypot(p2.x - p1.x, p2.y - p1.y) * 0.42));
+          const c1x = p1.x + p1.nx * dist;
+          const c1y = p1.y + p1.ny * dist;
+          const c2x = p2.x + p2.nx * dist;
+          const c2y = p2.y + p2.ny * dist;
+
+          const path = doc.createElementNS(SVG_NS, "path");
+          path.setAttribute("d", `M ${p1.x} ${p1.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`);
+          path.setAttribute("fill", "none");
+          path.setAttribute("stroke", "#6366f1");
+          path.setAttribute("stroke-opacity", "0.68");
+          path.setAttribute("stroke-width", "2");
+          path.setAttribute("marker-end", `url(#ms-be-arrow-${canonicalKey})`);
+          svgEl.appendChild(path);
+
+          if (e.label) {
+            const mx = (p1.x + p2.x) / 2;
+            const my = (p1.y + p2.y) / 2;
+            const txt = doc.createElementNS(SVG_NS, "text");
+            txt.setAttribute("x", String(mx));
+            txt.setAttribute("y", String(my - 4));
+            txt.setAttribute("text-anchor", "middle");
+            txt.setAttribute("font-size", "11");
+            txt.setAttribute("font-weight", "600");
+            txt.setAttribute("fill", "#4f46e5");
+            txt.textContent = e.label;
+            svgEl.appendChild(txt);
+          }
+        }
+      };
+
+      const bindNodeDrag = (handleEl, onMoveDelta) => {
+        if (!handleEl) return;
+        handleEl.addEventListener("mousedown", (ev) => {
+          if (ev.button !== 0) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          let lastX = ev.clientX;
+          let lastY = ev.clientY;
+          let moved = false;
+          const onMove = (mv) => {
+            const dx = (mv.clientX - lastX) / Math.max(0.2, binding.zoom);
+            const dy = (mv.clientY - lastY) / Math.max(0.2, binding.zoom);
+            if (!dx && !dy) return;
+            moved = true;
+            lastX = mv.clientX;
+            lastY = mv.clientY;
+            onMoveDelta(dx, dy);
+            redrawEdges();
+          };
+          const onUp = () => {
+            win.removeEventListener("mousemove", onMove, true);
+            win.removeEventListener("mouseup", onUp, true);
+            if (moved && session.birdseye) {
+              session.birdseye = copilotMod.computeBirdseyeCanvasLayout(session.birdseye, { preserveCustomCoords: true });
+              this._persistPaperHistory(canonicalKey, session);
+            }
+          };
+          win.addEventListener("mousemove", onMove, true);
+          win.addEventListener("mouseup", onUp, true);
+        });
+      };
+
+      binding.patchLiveReasoning = () => {
+        if (!session.birdseyeStreaming) return false;
+        const progEl = root.querySelector("[data-ms-be-prog]");
+        if (progEl) progEl.textContent = session.birdseyeProgress || "正在生成文献鸟瞰画布…";
+        const tBox = root.querySelector("[data-ms-be-think]");
+        if (!tBox) {
+          if (session.birdseyeReasoning) return false; // trigger full render to mount think box
+          return true;
+        }
+        const lbl = tBox.querySelector(".ms-be-think-lbl");
+        const body = tBox.querySelector(".ms-be-think-body");
+        if (lbl) {
+          const secVal = session.birdseyeReasoningDurationMs > 0 ? (session.birdseyeReasoningDurationMs / 1000).toFixed(1) : "";
+          lbl.textContent = secVal ? `深度思考中… ${secVal}s` : "深度思考中…";
+        }
+        if (body) {
+          body.textContent = session.birdseyeReasoning || "";
+          syncThinkBodyScroll(body, Boolean(session.birdseyeReasoningOpen));
+        }
+        tBox.className = session.birdseyeReasoningOpen ? "ms-be-think is-open" : "ms-be-think";
+        return true;
+      };
+
+      const render = () => {
+        if (!root || !root.isConnected) return;
+        while (root.firstChild) root.removeChild(root.firstChild);
+        domNodeMap.clear();
+
+        const be = session.birdseye;
+        const hasBe = Boolean(be && Array.isArray(be.groups) && be.groups.length);
+        const totalCards = hasBe
+          ? be.groups.reduce((acc, g) => acc + (Array.isArray(g.cards) ? g.cards.length : 0), 0) + (Array.isArray(be.concepts) ? be.concepts.length : 0)
+          : 0;
+
+        // ---- Top Toolbar ----
+        const topbar = createHtmlEl(doc, "div", "ms-be-topbar");
+        const topL = createHtmlEl(doc, "div", "ms-be-top-l");
+        topL.appendChild(createMingSeekLogoSvg(doc, 19));
+
+        const titleBtn = createHtmlEl(doc, "button", "ms-be-title-btn", (be && be.meta && be.meta.title) || rawTitle);
+        titleBtn.type = "button";
+        titleBtn.title = "点击跳转到该论文 PDF 原文";
+        titleBtn.addEventListener("click", () => {
+          void this.navigateToPaperPage(canonicalItem, 1, win, { attachmentID: (be && be.attachmentID) || null });
+        });
+        topL.appendChild(titleBtn);
+
+        const statTxt = session.birdseyeStreaming
+          ? "正在生成鸟瞰画布…"
+          : (hasBe ? `${be.groups.length} 分组 · ${totalCards} 卡片${be.model ? ` · ${be.model}` : ""}` : "尚未生成");
+        topL.appendChild(createHtmlEl(doc, "span", "ms-be-stat-pill", statTxt));
+        topbar.appendChild(topL);
+
+        const topR = createHtmlEl(doc, "div", "ms-be-top-r");
+
+        if (session.birdseyeStreaming) {
+          const stopBtn = createHtmlEl(doc, "button", "ms-be-btn is-danger", "停止生成");
+          stopBtn.type = "button";
+          stopBtn.addEventListener("click", () => {
+            if (session.birdseyeAbortController) {
+              try { session.birdseyeAbortController.abort(); } catch {}
+            }
+          });
+          topR.appendChild(stopBtn);
+        } else {
+          const genBtn = createHtmlEl(doc, "button", hasBe ? "ms-be-btn" : "ms-be-btn is-primary", hasBe ? "✨ 重新生成" : "✨ 生成文献鸟瞰");
+          genBtn.type = "button";
+          genBtn.addEventListener("click", () => {
+            binding.didAutoFit = false;
+            void this.generateBirdseyeCanvasForPaper(canonicalItem, { hostWin: win, reader });
+          });
+          topR.appendChild(genBtn);
+        }
+
+        if (hasBe && !session.birdseyeStreaming) {
+          const fitBtn = createHtmlEl(doc, "button", "ms-be-btn", "适应画布");
+          fitBtn.type = "button";
+          fitBtn.title = "将整张文献鸟瞰画布自动缩放居中";
+          fitBtn.addEventListener("click", () => fitToView());
+          topR.appendChild(fitBtn);
+
+          const noteBtn = createHtmlEl(doc, "button", binding.saveFlash ? "ms-be-btn is-done" : "ms-be-btn", binding.saveFlash || "存为笔记");
+          noteBtn.type = "button";
+          noteBtn.title = "将文献鸟瞰保存为该论文的 Zotero 子笔记";
+          noteBtn.addEventListener("click", async () => {
+            noteBtn.disabled = true;
+            try {
+              await this.saveBirdseyeAsZoteroNote(canonicalItem, be);
+              binding.saveFlash = "已存笔记 ✓";
+              render();
+              const setTo = getWinGlobal("setTimeout", win);
+              if (setTo) (win ? setTo.bind(win) : setTo)(() => { binding.saveFlash = ""; render(); }, 2200);
+            } catch (err) {
+              session.birdseyeError = (err && err.message) || "保存笔记失败";
+              render();
+            } finally {
+              noteBtn.disabled = false;
+            }
+          });
+          topR.appendChild(noteBtn);
+
+          const copyBtn = createHtmlEl(doc, "button", binding.copyFlash ? "ms-be-btn is-done" : "ms-be-btn", binding.copyFlash || "复制 MD");
+          copyBtn.type = "button";
+          copyBtn.title = "复制带 zotero://open-pdf 原文页码直跳链接的 Markdown";
+          copyBtn.addEventListener("click", async () => {
+            try {
+              const { attachmentKey, librarySegment } = await this._resolvePdfAttachmentKeyAndLib(canonicalItem, be.attachmentID);
+              const md = copilotMod.buildBirdseyeMarkdown(be, { attachmentKey, librarySegment, includeYaml: true });
+              this._copyTextToClipboard(md, win);
+              binding.copyFlash = "已复制 ✓";
+              render();
+              const setTo = getWinGlobal("setTimeout", win);
+              if (setTo) (win ? setTo.bind(win) : setTo)(() => { binding.copyFlash = ""; render(); }, 2000);
+            } catch {}
+          });
+          topR.appendChild(copyBtn);
+
+          // Optional Obsidian Export dropdown menu
+          const obWrap = createHtmlEl(doc, "div", "ms-be-menu-wrap");
+          const obBtn = createHtmlEl(doc, "button", "ms-be-btn is-ob", "◆ 导出 Obsidian ▾");
+          obBtn.type = "button";
+          obBtn.title = "可选：一键导出为 Obsidian Canvas (.canvas) 或 Markdown (.md)";
+          obBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            binding.exportMenuOpen = !binding.exportMenuOpen;
+            render();
+          });
+          obWrap.appendChild(obBtn);
+
+          if (binding.exportMenuOpen) {
+            const menu = createHtmlEl(doc, "div", "ms-be-menu");
+            const itemCanvas = createHtmlEl(doc, "button", "ms-be-menu-item");
+            itemCanvas.type = "button";
+            itemCanvas.appendChild(createHtmlEl(doc, "span", "", "◆ 导出为 Obsidian Canvas（.canvas）"));
+            itemCanvas.appendChild(createHtmlEl(doc, "small", "", "保留彩色分组、连线、卡片布局与原文直跳"));
+            itemCanvas.addEventListener("click", () => {
+              binding.exportMenuOpen = false;
+              render();
+              void this.exportBirdseyeToObsidian(canonicalItem, be, { format: "canvas", hostWin: win }).catch((e) => {
+                session.birdseyeError = (e && e.message) || String(e);
+                render();
+              });
+            });
+            menu.appendChild(itemCanvas);
+
+            const itemMd = createHtmlEl(doc, "button", "ms-be-menu-item");
+            itemMd.type = "button";
+            itemMd.appendChild(createHtmlEl(doc, "span", "", "📄 导出为 Obsidian Markdown（.md）"));
+            itemMd.appendChild(createHtmlEl(doc, "small", "", "含 YAML 属性（兼容 Dataview）与原文页码直跳"));
+            itemMd.addEventListener("click", () => {
+              binding.exportMenuOpen = false;
+              render();
+              void this.exportBirdseyeToObsidian(canonicalItem, be, { format: "md", hostWin: win }).catch((e) => {
+                session.birdseyeError = (e && e.message) || String(e);
+                render();
+              });
+            });
+            menu.appendChild(itemMd);
+
+            const itemCfg = createHtmlEl(doc, "button", "ms-be-menu-item");
+            itemCfg.type = "button";
+            itemCfg.appendChild(createHtmlEl(doc, "span", "", "⚙ 配置 Obsidian 仓库目录…"));
+            itemCfg.appendChild(createHtmlEl(doc, "small", "", this.getConfig().obsidianVaultPath || "尚未配置（可选）"));
+            itemCfg.addEventListener("click", () => {
+              binding.exportMenuOpen = false;
+              render();
+              this.openPreferences(win);
+            });
+            menu.appendChild(itemCfg);
+            obWrap.appendChild(menu);
+          }
+          topR.appendChild(obWrap);
+        }
+
+        topbar.appendChild(topR);
+        root.appendChild(topbar);
+
+        // ---- Interactive Canvas Stage ----
+        stageEl = createHtmlEl(doc, "div", "ms-be-stage");
+        stageEl.addEventListener("click", () => {
+          if (binding.exportMenuOpen) {
+            binding.exportMenuOpen = false;
+            render();
+          }
+        });
+
+        if (session.birdseyeStreaming) {
+          const card = createHtmlEl(doc, "div", "ms-be-center-card");
+          card.appendChild(createMingSeekLogoSvg(doc, 38));
+          card.appendChild(createHtmlEl(doc, "h3", "", "正在构建文献鸟瞰知识白板…"));
+          const progP = createHtmlEl(doc, "p", "", session.birdseyeProgress || "AI 正在通读全文、拆分主题模块并提取原文定位锚点…");
+          progP.dataset.msBeProg = "1";
+          card.appendChild(progP);
+
+          if (session.birdseyeReasoning) {
+            const isOpen = Boolean(session.birdseyeReasoningOpen);
+            const tBox = createHtmlEl(doc, "div", isOpen ? "ms-be-think is-open" : "ms-be-think");
+            tBox.dataset.msBeThink = "1";
+            const tHead = createHtmlEl(doc, "button", "ms-be-think-head");
+            tHead.type = "button";
+            const secVal = session.birdseyeReasoningDurationMs > 0 ? (session.birdseyeReasoningDurationMs / 1000).toFixed(1) : "";
+            tHead.appendChild(createHtmlEl(doc, "span", "ms-be-think-lbl", secVal ? `深度思考中… ${secVal}s` : "深度思考中…"));
+            const tBody = createHtmlEl(doc, "div", "ms-be-think-body", session.birdseyeReasoning);
+            bindThinkBodySmartScroll(tBody);
+            tHead.addEventListener("click", () => {
+              session.birdseyeReasoningOpen = !session.birdseyeReasoningOpen;
+              session.birdseyeReasoningUserToggled = true;
+              tBox.className = session.birdseyeReasoningOpen ? "ms-be-think is-open" : "ms-be-think";
+              syncThinkBodyScroll(tBody, session.birdseyeReasoningOpen);
+            });
+            tBox.appendChild(tHead);
+            tBox.appendChild(tBody);
+            card.appendChild(tBox);
+            syncThinkBodyScroll(tBody, isOpen);
+          }
+
+          const sBtn = createHtmlEl(doc, "button", "ms-be-btn is-danger", "停止生成");
+          sBtn.type = "button";
+          sBtn.addEventListener("click", () => {
+            if (session.birdseyeAbortController) {
+              try { session.birdseyeAbortController.abort(); } catch {}
+            }
+          });
+          card.appendChild(sBtn);
+          stageEl.appendChild(card);
+          root.appendChild(stageEl);
+          return;
+        }
+
+        if (!hasBe) {
+          const card = createHtmlEl(doc, "div", "ms-be-center-card");
+          card.appendChild(createMingSeekLogoSvg(doc, 42));
+          card.appendChild(createHtmlEl(doc, "h3", "", "明识 AI 文献鸟瞰画布"));
+          card.appendChild(createHtmlEl(doc, "p", "", "无需安装 Obsidian，直接在 Zotero 页签内将论文拆解为彩色分组白板与概念连线，每条要点支持一键跳回 PDF 原文定位或追问 AI；也支持可选一键导出到 Obsidian（.canvas / .md）。"));
+          if (session.birdseyeError) {
+            card.appendChild(createHtmlEl(doc, "div", "ms-be-err", session.birdseyeError));
+          }
+          const gBtn = createHtmlEl(doc, "button", "ms-be-btn is-primary", "✨ 立即生成文献鸟瞰");
+          gBtn.type = "button";
+          gBtn.addEventListener("click", () => {
+            binding.didAutoFit = false;
+            void this.generateBirdseyeCanvasForPaper(canonicalItem, { hostWin: win, reader });
+          });
+          card.appendChild(gBtn);
+          stageEl.appendChild(card);
+          root.appendChild(stageEl);
+          return;
+        }
+
+        // Non-blocking error banner if export/note failed while canvas is visible
+        if (session.birdseyeError) {
+          const errTop = createHtmlEl(doc, "div", "ms-be-err");
+          errTop.style.position = "absolute";
+          errTop.style.left = "16px";
+          errTop.style.top = "12px";
+          errTop.style.right = "16px";
+          errTop.style.width = "auto";
+          errTop.style.zIndex = "30";
+          errTop.textContent = session.birdseyeError;
+          stageEl.appendChild(errTop);
+        }
+
+        // ---- World container (pan + zoom transform) ----
+        worldEl = createHtmlEl(doc, "div", "ms-be-world");
+        const SVG_NS = "http://www.w3.org/2000/svg";
+        svgEl = doc.createElementNS(SVG_NS, "svg");
+        svgEl.setAttribute("class", "ms-be-edges");
+        svgEl.setAttribute("width", "4000");
+        svgEl.setAttribute("height", "4000");
+        worldEl.appendChild(svgEl);
+
+        // 1. Paper Meta Card
+        const m = be.meta || {};
+        const metaEl = createHtmlEl(doc, "div", "ms-be-meta");
+        metaEl.style.left = `${m.x || 0}px`;
+        metaEl.style.top = `${m.y || 0}px`;
+        metaEl.style.width = `${m.width || 560}px`;
+        metaEl.style.minHeight = `${m.height || 130}px`;
+        const mHdr = createHtmlEl(doc, "div", "ms-be-card-hdr");
+        mHdr.appendChild(createHtmlEl(doc, "div", "ms-be-card-title", m.title || rawTitle));
+        mHdr.appendChild(createHtmlEl(doc, "span", "ms-be-card-tag", "论文全景"));
+        metaEl.appendChild(mHdr);
+        const mBody = createHtmlEl(doc, "div", "ms-be-card-body");
+        const kvParts = [];
+        if (m.authors) kvParts.push(`作者：${m.authors}`);
+        if (m.affiliation) kvParts.push(`机构：${m.affiliation}`);
+        if (m.year || m.venue) kvParts.push(`来源：${[m.year, m.venue].filter(Boolean).join(" · ")}`);
+        if (kvParts.length) {
+          mBody.appendChild(createHtmlEl(doc, "div", "ms-be-meta-kv", kvParts.join("  |  ")));
+        }
+        if (m.tldr) {
+          const tldrBox = createHtmlEl(doc, "div", "ms-be-meta-tldr");
+          renderMarkdownToElement(doc, tldrBox, copilotMod.normalizeBareMathInText(m.tldr), copilotMod, {
+            onCiteClick: (pNum) => { void this.navigateToPaperPage(canonicalItem, pNum, win); },
+          });
+          mBody.appendChild(tldrBox);
+        }
+        metaEl.appendChild(mBody);
+        const mFoot = createHtmlEl(doc, "div", "ms-be-card-foot");
+        const openPdfBtn = createHtmlEl(doc, "button", "ms-be-chip-btn", "↗ 打开 PDF 原文");
+        openPdfBtn.type = "button";
+        openPdfBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          void this.navigateToPaperPage(canonicalItem, 1, win, { attachmentID: be.attachmentID || null });
+        });
+        mFoot.appendChild(openPdfBtn);
+        mFoot.appendChild(createHtmlEl(doc, "span", "", "拖动画布平移 · 滚轮缩放 · 拖动标题调整位置"));
+        mFoot.lastChild.style.fontSize = "10.5px";
+        mFoot.lastChild.style.color = "#64748b";
+        metaEl.appendChild(mFoot);
+        bindNodeDrag(mHdr, (dx, dy) => {
+          m.x = Math.round((m.x || 0) + dx);
+          m.y = Math.round((m.y || 0) + dy);
+          metaEl.style.left = `${m.x}px`;
+          metaEl.style.top = `${m.y}px`;
+        });
+        worldEl.appendChild(metaEl);
+
+        // 2. Colored Groups + Cards
+        (be.groups || []).forEach((g, gIdx) => {
+          const pal = copilotMod.getBirdseyePaletteByCode(g.color, gIdx);
+          const gEl = createHtmlEl(doc, "div", "ms-be-group");
+          gEl.style.left = `${g.x}px`;
+          gEl.style.top = `${g.y}px`;
+          gEl.style.width = `${g.width}px`;
+          gEl.style.height = `${g.height}px`;
+          gEl.style.borderColor = pal.border;
+          gEl.style.background = pal.bg;
+          const gHdr = createHtmlEl(doc, "div", "ms-be-group-hdr", g.title);
+          gHdr.style.background = pal.accent;
+          gHdr.style.color = pal.badgeText;
+          gHdr.title = "拖动可整体移动该分组及内部卡片";
+          gEl.appendChild(gHdr);
+          worldEl.appendChild(gEl);
+
+          const cardElsInGroup = [];
+          for (const c of g.cards || []) {
+            const cEl = createHtmlEl(doc, "div", "ms-be-card");
+            cEl.style.left = `${c.x}px`;
+            cEl.style.top = `${c.y}px`;
+            cEl.style.width = `${c.width}px`;
+            cEl.style.height = `${c.height}px`;
+            const cHdr = createHtmlEl(doc, "div", "ms-be-card-hdr");
+            cHdr.appendChild(createHtmlEl(doc, "div", "ms-be-card-title", c.title));
+            cEl.appendChild(cHdr);
+
+            const cBody = createHtmlEl(doc, "div", "ms-be-card-body");
+            renderMarkdownToElement(doc, cBody, copilotMod.normalizeBareMathInText(c.body || ""), copilotMod, {
+              onCiteClick: (pNum) => { void this.navigateToPaperPage(canonicalItem, pNum, win); },
+            });
+            cEl.appendChild(cBody);
+
+            const cFoot = createHtmlEl(doc, "div", "ms-be-card-foot");
+            const jBtn = createHtmlEl(doc, "button", "ms-be-chip-btn", `↗ P${c.page || 1}`);
+            jBtn.type = "button";
+            jBtn.title = c.quote ? `点击跳到第 ${c.page || 1} 页并高亮定位：「${c.quote}」` : `点击跳到第 ${c.page || 1} 页`;
+            jBtn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              void this._jumpToBirdseyeCardSource(canonicalItem, c, win);
+            });
+            cFoot.appendChild(jBtn);
+
+            const askBtn = createHtmlEl(doc, "button", "ms-be-chip-btn is-ask", "💬 追问 AI");
+            askBtn.type = "button";
+            askBtn.title = "带本卡片要点在明识 AI 工作台深入追问";
+            askBtn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              void this._askAiAboutBirdseyeCard(canonicalItem, c, g.title, win);
+            });
+            cFoot.appendChild(askBtn);
+            cEl.appendChild(cFoot);
+
+            bindNodeDrag(cHdr, (dx, dy) => {
+              c.x = Math.round((c.x || 0) + dx);
+              c.y = Math.round((c.y || 0) + dy);
+              cEl.style.left = `${c.x}px`;
+              cEl.style.top = `${c.y}px`;
+            });
+            cardElsInGroup.push({ card: c, el: cEl });
+            worldEl.appendChild(cEl);
+          }
+
+          bindNodeDrag(gHdr, (dx, dy) => {
+            g.x = Math.round((g.x || 0) + dx);
+            g.y = Math.round((g.y || 0) + dy);
+            gEl.style.left = `${g.x}px`;
+            gEl.style.top = `${g.y}px`;
+            for (const pair of cardElsInGroup) {
+              pair.card.x = Math.round((pair.card.x || 0) + dx);
+              pair.card.y = Math.round((pair.card.y || 0) + dy);
+              pair.el.style.left = `${pair.card.x}px`;
+              pair.el.style.top = `${pair.card.y}px`;
+            }
+          });
+        });
+
+        // 3. Side Concept / Term Cards
+        for (const k of be.concepts || []) {
+          const kEl = createHtmlEl(doc, "div", "ms-be-concept");
+          kEl.style.left = `${k.x}px`;
+          kEl.style.top = `${k.y}px`;
+          kEl.style.width = `${k.width}px`;
+          kEl.style.height = `${k.height}px`;
+          const kHdr = createHtmlEl(doc, "div", "ms-be-card-hdr");
+          kHdr.appendChild(createHtmlEl(doc, "div", "ms-be-card-title", k.title));
+          kHdr.appendChild(createHtmlEl(doc, "span", "ms-be-card-tag", "关键术语"));
+          kEl.appendChild(kHdr);
+
+          const kBody = createHtmlEl(doc, "div", "ms-be-card-body");
+          renderMarkdownToElement(doc, kBody, copilotMod.normalizeBareMathInText(k.body || ""), copilotMod, {
+            onCiteClick: (pNum) => { void this.navigateToPaperPage(canonicalItem, pNum, win); },
+          });
+          kEl.appendChild(kBody);
+
+          const kFoot = createHtmlEl(doc, "div", "ms-be-card-foot");
+          const kjBtn = createHtmlEl(doc, "button", "ms-be-chip-btn", `↗ P${k.page || 1}`);
+          kjBtn.type = "button";
+          kjBtn.title = k.quote ? `点击跳到第 ${k.page || 1} 页：「${k.quote}」` : `点击跳到第 ${k.page || 1} 页`;
+          kjBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            void this._jumpToBirdseyeCardSource(canonicalItem, k, win);
+          });
+          kFoot.appendChild(kjBtn);
+
+          const kaBtn = createHtmlEl(doc, "button", "ms-be-chip-btn is-ask", "💬 追问");
+          kaBtn.type = "button";
+          kaBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            void this._askAiAboutBirdseyeCard(canonicalItem, k, "关键术语", win);
+          });
+          kFoot.appendChild(kaBtn);
+          kEl.appendChild(kFoot);
+
+          bindNodeDrag(kHdr, (dx, dy) => {
+            k.x = Math.round((k.x || 0) + dx);
+            k.y = Math.round((k.y || 0) + dy);
+            kEl.style.left = `${k.x}px`;
+            kEl.style.top = `${k.y}px`;
+          });
+          worldEl.appendChild(kEl);
+        }
+
+        stageEl.appendChild(worldEl);
+
+        // ---- Pan & Zoom listeners on Stage ----
+        stageEl.addEventListener("mousedown", (ev) => {
+          if (ev.button !== 0 && ev.button !== 1) return;
+          if (ev.button === 0 && ev.target && typeof ev.target.closest === "function" && ev.target.closest(".ms-be-meta, .ms-be-card, .ms-be-concept, .ms-be-group-hdr, .ms-be-zoombar")) {
+            return;
+          }
+          ev.preventDefault();
+          stageEl.classList.add("is-panning");
+          let lastX = ev.clientX;
+          let lastY = ev.clientY;
+          const onMove = (mv) => {
+            binding.panX += mv.clientX - lastX;
+            binding.panY += mv.clientY - lastY;
+            lastX = mv.clientX;
+            lastY = mv.clientY;
+            applyTransform();
+          };
+          const onUp = () => {
+            stageEl.classList.remove("is-panning");
+            win.removeEventListener("mousemove", onMove, true);
+            win.removeEventListener("mouseup", onUp, true);
+          };
+          win.addEventListener("mousemove", onMove, true);
+          win.addEventListener("mouseup", onUp, true);
+        });
+
+        stageEl.addEventListener("wheel", (ev) => {
+          // Allow inner scrolling inside a card body when not holding Ctrl/Cmd and card overflows
+          const inBody = ev.target && typeof ev.target.closest === "function" ? ev.target.closest(".ms-be-card-body") : null;
+          if (inBody && !ev.ctrlKey && !ev.metaKey && inBody.scrollHeight > inBody.clientHeight + 2) {
+            return;
+          }
+          ev.preventDefault();
+          const rect = stageEl.getBoundingClientRect();
+          const mx = ev.clientX - rect.left;
+          const my = ev.clientY - rect.top;
+          const oldZoom = binding.zoom;
+          const factor = ev.deltaY < 0 ? 1.1 : 0.91;
+          const nextZoom = Math.max(0.25, Math.min(2.0, oldZoom * factor));
+          binding.panX = mx - ((mx - binding.panX) / oldZoom) * nextZoom;
+          binding.panY = my - ((my - binding.panY) / oldZoom) * nextZoom;
+          binding.zoom = nextZoom;
+          applyTransform();
+        }, { passive: false });
+
+        // ---- Floating Zoom Controls ----
+        const zbar = createHtmlEl(doc, "div", "ms-be-zoombar");
+        const zOut = createHtmlEl(doc, "button", "ms-be-zbtn", "−");
+        zOut.type = "button";
+        zOut.title = "缩小";
+        zOut.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          binding.zoom = Math.max(0.25, binding.zoom * 0.88);
+          applyTransform();
+        });
+        zoomValEl = createHtmlEl(doc, "span", "ms-be-zval", `${Math.round(binding.zoom * 100)}%`);
+        const zIn = createHtmlEl(doc, "button", "ms-be-zbtn", "+");
+        zIn.type = "button";
+        zIn.title = "放大";
+        zIn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          binding.zoom = Math.min(2.0, binding.zoom * 1.14);
+          applyTransform();
+        });
+        const zFit = createHtmlEl(doc, "button", "ms-be-zbtn", "适应");
+        zFit.type = "button";
+        zFit.title = "自动缩放居中整张画布";
+        zFit.addEventListener("click", (ev) => { ev.stopPropagation(); fitToView(); });
+        const zReset = createHtmlEl(doc, "button", "ms-be-zbtn", "重排");
+        zReset.type = "button";
+        zReset.title = "恢复默认整齐排布";
+        zReset.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          session.birdseye = copilotMod.computeBirdseyeCanvasLayout(session.birdseye, { preserveCustomCoords: false });
+          this._persistPaperHistory(canonicalKey, session);
+          binding.didAutoFit = false;
+          render();
+        });
+        zbar.appendChild(zOut);
+        zbar.appendChild(zoomValEl);
+        zbar.appendChild(zIn);
+        zbar.appendChild(zFit);
+        zbar.appendChild(zReset);
+        stageEl.appendChild(zbar);
+
+        root.appendChild(stageEl);
+        redrawEdges();
+
+        if (!binding.didAutoFit) {
+          binding.didAutoFit = true;
+          const setTo = getWinGlobal("setTimeout", win);
+          if (setTo) (win ? setTo.bind(win) : setTo)(() => fitToView(), 30);
+          else fitToView();
+        } else {
+          applyTransform();
+        }
+      };
+
+      binding.render = render;
+      render();
+
+      if (autoGenerate && !session.birdseye && !session.birdseyeStreaming) {
+        void this.generateBirdseyeCanvasForPaper(canonicalItem, { hostWin: win, reader });
+      }
+      return true;
+    }
+
+    async runBirdseyeForSelectedItems(win = null) {
+      const hostWin = getHostWindow(win);
+      const targets = this._collectSelectedRegularItems(hostWin);
+      if (!targets.length) {
+        const toast = createProgressToast("明识 AI 文献鸟瞰", this.iconUrl);
+        toast.addDescription("请先在文献列表中选中至少一篇含 PDF 的论文。");
+        toast.startCloseTimer(3500);
+        return;
+      }
+      if (targets.length === 1) {
+        await this.openBirdseyeCanvasForItem(targets[0].canonicalItem, {
+          hostWin,
+          autoGenerate: true,
+        });
+        return;
+      }
+      await this.openBatchTaskPanelForItems(targets.map((t) => t.canonicalItem), hostWin, {
+        defaultTaskTypes: ["birdseye"],
+      });
+    }
+
     async openLeftAutoAnnotateForItem(item, { hostWin = null, autoGenerate = false, openReaderIfClosed = true } = {}) {
       const target = this._resolveCanonicalTarget(item);
       if (!target) return false;
@@ -11970,8 +13732,22 @@
           }
         });
 
+        const beSideBtn = createHtmlEl(rDoc, "button", "ms-lo-tool-btn");
+        beSideBtn.type = "button";
+        beSideBtn.title = "在新页签中打开本文「文献鸟瞰」交互画布";
+        beSideBtn.appendChild(createSvgIcon(rDoc, [
+          { tag: "rect", x: 3, y: 3, width: 7, height: 7, rx: 1.5 },
+          { tag: "rect", x: 14, y: 3, width: 7, height: 7, rx: 1.5 },
+          { tag: "rect", x: 8.5, y: 14, width: 7, height: 7, rx: 1.5 },
+          { d: "M10 6.5h4M12 10v4" },
+        ], 13));
+        beSideBtn.addEventListener("click", () => {
+          void this.openBirdseyeCanvasForItem(canonicalItem, { hostWin, autoGenerate: true, reader });
+        });
+
         bar.appendChild(runBtn);
         bar.appendChild(noteBtn);
+        bar.appendChild(beSideBtn);
         bar.appendChild(clearBtn);
         barWrap.appendChild(bar);
         pane.appendChild(barWrap);
@@ -13077,6 +14853,9 @@
 
     _hasExistingPaperResult(canonicalItem, canonicalKey, taskType, { templateName = "" } = {}) {
       const sess = this._getCopilotSession(canonicalKey);
+      if (taskType === "birdseye") {
+        return Boolean(sess && sess.birdseye && Array.isArray(sess.birdseye.groups) && sess.birdseye.groups.length);
+      }
       if (taskType === "outline") {
         return Boolean(sess && sess.outline && Array.isArray(sess.outline.sections) && sess.outline.sections.length);
       }
@@ -13267,13 +15046,31 @@
               return;
             }
             if (queue.skipExisting && this._hasExistingPaperResult(entry.canonicalItem, entry.canonicalKey, taskId, { templateName: tplName })) {
-              doneDetails.push(taskId === "annotate" ? "标注已跳过" : (taskId === "outline" ? "大纲已跳过" : "笔记已跳过"));
+              doneDetails.push(taskId === "birdseye" ? "鸟瞰已跳过" : (taskId === "annotate" ? "标注已跳过" : (taskId === "outline" ? "大纲已跳过" : "笔记已跳过")));
               continue;
             }
             skippedAll = false;
             executedAny = true;
 
-            if (taskId === "annotate") {
+            if (taskId === "birdseye") {
+              entry.stepLabel = "正在生成文献鸟瞰画布…";
+              renderBatch();
+              const res = await this.generateBirdseyeCanvasForPaper(entry.canonicalItem, {
+                hostWin,
+                signal,
+              });
+              if (signal && signal.aborted) {
+                entry.status = "cancelled";
+                entry.detail = "已停止";
+                return;
+              }
+              if (!res) {
+                const sess = this._getCopilotSession(entry.canonicalKey);
+                throw new Error((sess && sess.birdseyeError) || "文献鸟瞰生成失败");
+              }
+              const gCnt = Array.isArray(res.groups) ? res.groups.length : 0;
+              doneDetails.push(`鸟瞰 ${gCnt} 组`);
+            } else if (taskId === "annotate") {
               entry.stepLabel = "正在 AI 自动标注…";
               renderBatch();
               const res = await this.generateAutoAnnotationsForPaper(entry.canonicalItem, {
@@ -13561,6 +15358,19 @@
               });
               row.appendChild(rBtn);
             } else {
+              const hasBeReady = (entry.status === "done" || entry.status === "skipped")
+                && bState.queue && Array.isArray(bState.queue.taskTypes) && bState.queue.taskTypes.includes("birdseye")
+                && this._hasExistingPaperResult(entry.canonicalItem, entry.canonicalKey, "birdseye");
+              if (hasBeReady) {
+                const openBeBtn = createHtmlEl(doc, "button", "ms-bp-row-retry", "打开鸟瞰");
+                openBeBtn.type = "button";
+                openBeBtn.title = "在 Zotero 页签中打开该论文的文献鸟瞰画布";
+                openBeBtn.addEventListener("click", (ev) => {
+                  ev.stopPropagation();
+                  void this.openBirdseyeCanvasForItem(entry.canonicalItem, { hostWin, autoGenerate: false });
+                });
+                row.appendChild(openBeBtn);
+              }
               row.appendChild(createHtmlEl(doc, "span", `ms-bp-badge is-${entry.status}`, badgeLabels[entry.status] || entry.status));
             }
             list.appendChild(row);
@@ -15606,6 +17416,15 @@
               void this.openLeftAutoAnnotateForItem(state.singleItem, { hostWin, autoGenerate: false, openReaderIfClosed: true });
             });
             right.appendChild(aaBtn);
+
+            const beBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "鸟瞰");
+            beBtn.type = "button";
+            beBtn.dataset.msAct = "open-birdseye";
+            beBtn.title = "在 Zotero 新页签中打开或生成本文「文献鸟瞰」交互画布（无需 Obsidian）";
+            beBtn.addEventListener("click", () => {
+              void this.openBirdseyeCanvasForItem(state.singleItem, { hostWin, autoGenerate: true });
+            });
+            right.appendChild(beBtn);
           }
           if (selTargets.length === 1 && selTargets[0].canonicalKey !== state.singleCanonicalKey) {
             const syncBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn is-accent", "↻ 切到选中");
@@ -17793,6 +19612,19 @@
           try { obs.disconnect(); } catch {}
         }
         this._leftOutlineObservers.clear();
+      }
+      if (this._birdseyeTabs) {
+        for (const rec of [...this._birdseyeTabs.values()]) {
+          try {
+            if (rec && rec.win && rec.win.Zotero_Tabs && typeof rec.win.Zotero_Tabs.close === "function" && rec.tabID) {
+              rec.win.Zotero_Tabs.close(rec.tabID);
+            }
+          } catch {}
+        }
+        this._birdseyeTabs.clear();
+      }
+      if (this._birdseyeBindings) {
+        this._birdseyeBindings.clear();
       }
       if (this._leftOutlineBindings) {
         this._leftOutlineBindings.clear();

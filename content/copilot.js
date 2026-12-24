@@ -2341,7 +2341,8 @@
             : [];
           const outline = sanitizeOutlineForStorage(entry.outline);
           const autoAnnotations = sanitizeAutoAnnotationsForStorage(entry.autoAnnotations);
-          if (!turns.length && !outline && !autoAnnotations) continue;
+          const birdseye = sanitizeBirdseyeForStorage(entry.birdseye);
+          if (!turns.length && !outline && !autoAnnotations && !birdseye) continue;
           const rec = {
             title: String(entry.title || "").slice(0, 240),
             updatedAt: Number(entry.updatedAt) || 0,
@@ -2349,6 +2350,7 @@
           };
           if (outline) rec.outline = outline;
           if (autoAnnotations) rec.autoAnnotations = autoAnnotations;
+          if (birdseye) rec.birdseye = birdseye;
           cleanPapers[key] = rec;
         }
       }
@@ -2368,7 +2370,7 @@
   function upsertPersistedPaperHistory(
     store,
     canonicalKey,
-    { title = "", turns = undefined, outline = undefined, autoAnnotations = undefined, now = Date.now(), maxPapers = COPILOT_HISTORY_MAX_PAPERS } = {}
+    { title = "", turns = undefined, outline = undefined, autoAnnotations = undefined, birdseye = undefined, now = Date.now(), maxPapers = COPILOT_HISTORY_MAX_PAPERS } = {}
   ) {
     const base = parsePersistedHistoryStore(store);
     const key = String(canonicalKey || "").trim();
@@ -2383,7 +2385,10 @@
     const cleanAutoAnns = autoAnnotations === undefined
       ? (existing ? sanitizeAutoAnnotationsForStorage(existing.autoAnnotations) : null)
       : sanitizeAutoAnnotationsForStorage(autoAnnotations);
-    if (!cleanTurns.length && !cleanOutline && !cleanAutoAnns) {
+    const cleanBirdseye = birdseye === undefined
+      ? (existing ? sanitizeBirdseyeForStorage(existing.birdseye) : null)
+      : sanitizeBirdseyeForStorage(birdseye);
+    if (!cleanTurns.length && !cleanOutline && !cleanAutoAnns && !cleanBirdseye) {
       delete base.papers[key];
       return base;
     }
@@ -2394,6 +2399,7 @@
     };
     if (cleanOutline) nextRec.outline = cleanOutline;
     if (cleanAutoAnns) nextRec.autoAnnotations = cleanAutoAnns;
+    if (cleanBirdseye) nextRec.birdseye = cleanBirdseye;
     base.papers[key] = nextRec;
     const entries = Object.entries(base.papers);
     const limit = Math.max(1, Number(maxPapers) || COPILOT_HISTORY_MAX_PAPERS);
@@ -4540,6 +4546,7 @@ ${parts.join("\n")}
   /* ---------------- Feature 3: Main-List Batch Task Queue Helpers ---------------- */
 
   const BATCH_TASK_TYPES = [
+    { id: "birdseye", label: "文献鸟瞰画布", desc: "生成彩色分组白板与概念连线，在 Zotero 内直接浏览、回跳原文或导出 Obsidian" },
     { id: "annotate", label: "AI 自动标注与评价", desc: "自动在 PDF 原文打多色高亮并写中文解读 + 文献综合评价" },
     { id: "outline", label: "AI 章节大纲", desc: "按章节提炼逐段摘要与页码直跳，自动缓存至本地" },
     { id: "template", label: "AI 精读笔记", desc: "按所选结构化模板生成精读卡，自动写入 Zotero 子笔记" },
@@ -4796,6 +4803,679 @@ ${parts.join("\n")}
     return normalizeShortcutSpec(parts.join("+"), "");
   }
 
+  // ==================== v0.9.0 Native Zotero Bird's-Eye Canvas & Optional Obsidian Export ====================
+  const BIRDSEYE_MAX_GROUPS = 7;
+  const BIRDSEYE_MAX_CARDS_PER_GROUP = 5;
+  const BIRDSEYE_MAX_CONCEPTS = 5;
+  const BIRDSEYE_MAX_EDGES = 14;
+
+  // Palette aligned with Obsidian JSON Canvas 1.0 color codes ("1"-"6")
+  const BIRDSEYE_GROUP_PALETTE = [
+    { code: "1", name: "red", accent: "#ef4444", bg: "#fef2f2", border: "#fca5a5", badgeText: "#ffffff" },
+    { code: "2", name: "orange", accent: "#f59e0b", bg: "#fffbeb", border: "#fcd34d", badgeText: "#ffffff" },
+    { code: "4", name: "green", accent: "#10b981", bg: "#ecfdf5", border: "#6ee7b7", badgeText: "#ffffff" },
+    { code: "5", name: "cyan", accent: "#06b6d4", bg: "#ecfeff", border: "#67e8f9", badgeText: "#ffffff" },
+    { code: "6", name: "purple", accent: "#8b5cf6", bg: "#f5f3ff", border: "#c4b5fd", badgeText: "#ffffff" },
+    { code: "3", name: "yellow", accent: "#d97706", bg: "#fefce8", border: "#fde047", badgeText: "#ffffff" },
+  ];
+
+  function _normalizeBirdseyeColorCode(rawColor, fallbackIndex = 0) {
+    const s = String(rawColor == null ? "" : rawColor).trim().toLowerCase();
+    const byCode = BIRDSEYE_GROUP_PALETTE.find((c) => c.code === s || c.name === s);
+    if (byCode) return byCode.code;
+    return BIRDSEYE_GROUP_PALETTE[Math.abs(Number(fallbackIndex) || 0) % BIRDSEYE_GROUP_PALETTE.length].code;
+  }
+
+  function getBirdseyePaletteByCode(code, fallbackIndex = 0) {
+    const norm = _normalizeBirdseyeColorCode(code, fallbackIndex);
+    return BIRDSEYE_GROUP_PALETTE.find((c) => c.code === norm) || BIRDSEYE_GROUP_PALETTE[0];
+  }
+
+  function _estimateBirdseyeCardHeight(title, body, width = 336) {
+    const cleanTitle = String(title || "").trim();
+    const cleanBody = String(body || "").trim();
+    const charsPerLine = Math.max(16, Math.floor((width - 32) / 14.5));
+    const countVisualLines = (str) => {
+      if (!str) return 0;
+      const lines = str.split(/\r?\n/);
+      let total = 0;
+      for (const ln of lines) {
+        const trimmed = ln.trim();
+        if (!trimmed) {
+          total += 0.55;
+          continue;
+        }
+        // CJK chars count ~1, ASCII ~0.58
+        let units = 0;
+        for (let i = 0; i < trimmed.length; i += 1) {
+          units += trimmed.charCodeAt(i) > 127 ? 1.05 : 0.6;
+        }
+        total += Math.max(1, Math.ceil(units / charsPerLine));
+      }
+      return total;
+    };
+    const titleLines = Math.max(1, countVisualLines(cleanTitle));
+    const bodyLines = Math.max(1, countVisualLines(cleanBody));
+    const formulaBoost = (/\$\$[\s\S]+?\$\$/.test(cleanBody) ? 24 : 0) + (cleanBody.includes("$") ? 8 : 0);
+    return Math.min(440, Math.max(118, Math.round(54 + titleLines * 22 + bodyLines * 21 + formulaBoost)));
+  }
+
+  function buildBirdseyeCanvasPrompt({ title = "", authors = "", year = "", venue = "", maxGroups = 6 } = {}) {
+    const cap = Math.max(3, Math.min(BIRDSEYE_MAX_GROUPS, Number(maxGroups) || 6));
+    const metaHint = [
+      title ? `标题：${title}` : "",
+      authors ? `作者：${authors}` : "",
+      year ? `年份：${year}` : "",
+      venue ? `来源：${venue}` : "",
+    ].filter(Boolean).join(" | ");
+
+    return [
+      "你是资深科研论文可视化架构师。请通读这篇论文内容（正文带有 `[第X页]` 标记），提炼出一张高密度、脉络清晰的「文献鸟瞰知识白板」，用于可视化呈现整篇论文的逻辑骨架。",
+      metaHint ? `已知文献元信息：${metaHint}` : "",
+      `请将论文拆解为 4~${cap} 个彩色主题分组（groups），典型结构如：「1. 研究背景与动机」「2. 模型构建 / 核心方法」「3. 理论机制与关键设计」「4. 实验验证与特性」「5. 结论、局限与展望」，也可根据论文体裁灵活命名。每个分组内放 2~4 张精炼要点卡片（cards）。`,
+      "此外，提炼 2~4 个最关键的专有术语/指标/核心概念放进 `concepts`（侧边概念卡），并用 `linkTo` 指向与其最相关的一张卡片 `id`；如有跨分组的因果/推导脉络，可在 `edges` 中补充 1~5 条有向连线。",
+      "严格要求：",
+      "1. 仅输出合法 JSON 对象，禁止在 JSON 外附加开场白、结语或注释。",
+      "2. 卡片正文（body）使用精炼简体中文，允许使用标准 LaTeX 行内公式 `$...$` 或块级公式 `$$...$$` 与简短无序分点（`- `），单卡正文控制在 40~160 字，信息密度高、不空话。",
+      "3. 每张卡片的 `page` 填论文对应的 1 基阿拉伯页码整数；`quote` 填该页原文中连续 6~16 个词（或 10~26 个汉字）的**原样纯文本锚点短语**（不要编造，不要放 LaTeX 源码），用于点击直跳 PDF 并精准定位段落。",
+      "4. 分组 `color` 从 `\"1\"`(红) / `\"2\"`(橙) / `\"4\"`(绿) / `\"5\"`(青) / `\"6\"`(紫) / `\"3\"`(黄) 中按顺序选取不同色号。",
+      "5. JSON 结构严格如下：",
+      '{',
+      '  "meta": { "title": "论文标题", "authors": "作者", "affiliation": "机构（可选）", "year": "年份", "venue": "期刊或来源", "tldr": "2句以内高密度核心摘要" },',
+      '  "groups": [',
+      '    {',
+      '      "id": "g1",',
+      '      "title": "1. 研究背景与动机",',
+      '      "color": "1",',
+      '      "cards": [',
+      '        { "id": "c1", "title": "卡片标题", "body": "精炼中文要点，可含 $公式$", "page": 1, "quote": "verbatim anchor phrase from page 1" }',
+      '      ]',
+      '    }',
+      '  ],',
+      '  "concepts": [',
+      '    { "id": "k1", "title": "关键概念/指标", "body": "一句话解释与公式含义", "page": 3, "quote": "verbatim phrase", "linkTo": "c2" }',
+      '  ],',
+      '  "edges": [',
+      '    { "from": "c1", "to": "c3", "label": "引出" }',
+      '  ]',
+      '}',
+    ].filter(Boolean).join("\n");
+  }
+
+  function _pickEdgeSides(fromRect, toRect) {
+    if (!fromRect || !toRect) return { fromSide: "right", toSide: "left" };
+    const fcx = fromRect.x + fromRect.width / 2;
+    const fcy = fromRect.y + fromRect.height / 2;
+    const tcx = toRect.x + toRect.width / 2;
+    const tcy = toRect.y + toRect.height / 2;
+    const dx = tcx - fcx;
+    const dy = tcy - fcy;
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      return dx >= 0 ? { fromSide: "right", toSide: "left" } : { fromSide: "left", toSide: "right" };
+    }
+    return dy >= 0 ? { fromSide: "bottom", toSide: "top" } : { fromSide: "top", toSide: "bottom" };
+  }
+
+  function computeBirdseyeCanvasLayout(data, { preserveCustomCoords = false } = {}) {
+    if (!data || typeof data !== "object") return data;
+    const groups = Array.isArray(data.groups) ? data.groups : [];
+    const concepts = Array.isArray(data.concepts) ? data.concepts : [];
+    const edges = Array.isArray(data.edges) ? data.edges : [];
+
+    const GROUP_W = 376;
+    const CARD_PAD_X = 18;
+    const CARD_W = GROUP_W - CARD_PAD_X * 2;
+    const GROUP_HDR_H = 44;
+    const CARD_GAP_Y = 14;
+    const GROUP_PAD_BOTTOM = 18;
+    const COL_GAP_X = 46;
+    const ROW_GAP_Y = 42;
+
+    const colCount = groups.length <= 2 ? Math.max(1, groups.length) : 3;
+    const totalGridW = colCount * GROUP_W + (colCount - 1) * COL_GAP_X;
+
+    // 1. Top centered Meta Card
+    const meta = data.meta && typeof data.meta === "object" ? { ...data.meta } : {};
+    const metaW = Math.min(620, Math.max(480, Math.round(totalGridW * 0.56)));
+    const metaBody = [meta.authors, meta.affiliation, meta.venue, meta.tldr].filter(Boolean).join("\n");
+    const metaH = Math.min(240, Math.max(128, _estimateBirdseyeCardHeight(meta.title || "文献鸟瞰", metaBody, metaW)));
+    const metaX = (preserveCustomCoords && Number.isFinite(Number(meta.x)))
+      ? Number(meta.x)
+      : Math.round((totalGridW - metaW) / 2);
+    const metaY = (preserveCustomCoords && Number.isFinite(Number(meta.y)))
+      ? Number(meta.y)
+      : 20;
+    meta.x = metaX;
+    meta.y = metaY;
+    meta.width = metaW;
+    meta.height = metaH;
+
+    // 2. Masonry 3-column layout for Colored Groups
+    const colTopY = new Array(colCount).fill(metaY + metaH + 54);
+    const nodeRects = new Map();
+    nodeRects.set("meta", { x: metaX, y: metaY, width: metaW, height: metaH });
+
+    const laidOutGroups = groups.map((g, gIdx) => {
+      // Pick shortest column so visual balance stays tight (like Obsidian Canvas overview)
+      let bestCol = 0;
+      for (let c = 1; c < colCount; c += 1) {
+        if (colTopY[c] < colTopY[bestCol]) bestCol = c;
+      }
+      const autoGx = bestCol * (GROUP_W + COL_GAP_X);
+      const autoGy = colTopY[bestCol];
+      const gx = (preserveCustomCoords && Number.isFinite(Number(g.x))) ? Number(g.x) : autoGx;
+      const gy = (preserveCustomCoords && Number.isFinite(Number(g.y))) ? Number(g.y) : autoGy;
+
+      let cursorY = gy + GROUP_HDR_H;
+      const laidCards = (Array.isArray(g.cards) ? g.cards : []).map((card) => {
+        const ch = _estimateBirdseyeCardHeight(card.title, card.body, CARD_W);
+        const cx = (preserveCustomCoords && Number.isFinite(Number(card.x))) ? Number(card.x) : (gx + CARD_PAD_X);
+        const cy = (preserveCustomCoords && Number.isFinite(Number(card.y))) ? Number(card.y) : cursorY;
+        const cw = (preserveCustomCoords && Number.isFinite(Number(card.width)) && Number(card.width) >= 220)
+          ? Number(card.width)
+          : CARD_W;
+        cursorY = Math.max(cursorY, cy) + ch + CARD_GAP_Y;
+        const outCard = { ...card, x: cx, y: cy, width: cw, height: ch };
+        nodeRects.set(outCard.id, { x: cx, y: cy, width: cw, height: ch });
+        return outCard;
+      });
+
+      const minBottom = laidCards.length
+        ? Math.max(...laidCards.map((c) => c.y + c.height)) + GROUP_PAD_BOTTOM
+        : gy + GROUP_HDR_H + 80;
+      const gh = Math.max(150, minBottom - gy);
+      colTopY[bestCol] = autoGy + gh + ROW_GAP_Y;
+
+      const outGroup = {
+        ...g,
+        color: _normalizeBirdseyeColorCode(g.color, gIdx),
+        x: gx,
+        y: gy,
+        width: GROUP_W,
+        height: gh,
+        cards: laidCards,
+      };
+      nodeRects.set(outGroup.id, { x: gx, y: gy, width: GROUP_W, height: gh });
+      return outGroup;
+    });
+
+    // 3. Place Concept/Term Cards neatly along the right margin aligned near their linked card
+    const CONCEPT_W = 276;
+    const conceptBaseX = totalGridW + COL_GAP_X + 12;
+    let conceptCursorY = metaY + metaH + 54;
+    const laidConcepts = concepts.map((k) => {
+      const kh = _estimateBirdseyeCardHeight(k.title, k.body, CONCEPT_W);
+      const linkedRect = k.linkTo ? nodeRects.get(k.linkTo) : null;
+      const idealY = linkedRect ? Math.max(conceptCursorY, Math.round(linkedRect.y)) : conceptCursorY;
+      const kx = (preserveCustomCoords && Number.isFinite(Number(k.x))) ? Number(k.x) : conceptBaseX;
+      const ky = (preserveCustomCoords && Number.isFinite(Number(k.y))) ? Number(k.y) : idealY;
+      conceptCursorY = Math.max(conceptCursorY, ky) + kh + 22;
+      const outK = { ...k, x: kx, y: ky, width: CONCEPT_W, height: kh };
+      nodeRects.set(outK.id, { x: kx, y: ky, width: CONCEPT_W, height: kh });
+      return outK;
+    });
+
+    // 4. Resolve clean edges (explicit edges + concept linkTo edges, deduplicated & valid)
+    const seenEdgeKeys = new Set();
+    const cleanEdges = [];
+    const pushEdge = (fromId, toId, label = "") => {
+      const f = String(fromId || "").trim();
+      const t = String(toId || "").trim();
+      if (!f || !t || f === t) return;
+      if (!nodeRects.has(f) || !nodeRects.has(t)) return;
+      const ek = `${f}->${t}`;
+      if (seenEdgeKeys.has(ek)) return;
+      seenEdgeKeys.add(ek);
+      const sides = _pickEdgeSides(nodeRects.get(f), nodeRects.get(t));
+      cleanEdges.push({
+        id: `e_${cleanEdges.length + 1}`,
+        from: f,
+        to: t,
+        fromSide: sides.fromSide,
+        toSide: sides.toSide,
+        label: String(label || "").trim().slice(0, 24),
+      });
+    };
+
+    for (const k of laidConcepts) {
+      if (k.linkTo && nodeRects.has(k.linkTo)) {
+        pushEdge(k.linkTo, k.id, "");
+      }
+    }
+    for (const e of edges) {
+      if (cleanEdges.length >= BIRDSEYE_MAX_EDGES) break;
+      if (!e || typeof e !== "object") continue;
+      pushEdge(e.from || e.fromNode, e.to || e.toNode, e.label || "");
+    }
+
+    // Compute total canvas bounding box for fit-to-view
+    let minX = meta.x;
+    let minY = meta.y;
+    let maxX = meta.x + meta.width;
+    let maxY = meta.y + meta.height;
+    for (const r of nodeRects.values()) {
+      if (r.x < minX) minX = r.x;
+      if (r.y < minY) minY = r.y;
+      if (r.x + r.width > maxX) maxX = r.x + r.width;
+      if (r.y + r.height > maxY) maxY = r.y + r.height;
+    }
+
+    return {
+      ...data,
+      meta,
+      groups: laidOutGroups,
+      concepts: laidConcepts,
+      edges: cleanEdges,
+      bounds: {
+        minX: Math.round(minX),
+        minY: Math.round(minY),
+        maxX: Math.round(maxX),
+        maxY: Math.round(maxY),
+        width: Math.max(400, Math.round(maxX - minX)),
+        height: Math.max(300, Math.round(maxY - minY)),
+      },
+    };
+  }
+
+  function parseBirdseyeCanvasResponse(rawText, { fallbackMeta = {} } = {}) {
+    const raw = String(rawText || "").trim();
+    if (!raw) return null;
+
+    const tryParseObj = (cand) => {
+      if (!cand) return null;
+      const attempts = [
+        cand,
+        repairJsonLatexEscapes(cand),
+        repairJsonLatexEscapes(cand).replace(/,\s*([}\]])/g, "$1"),
+      ];
+      for (const s of attempts) {
+        try {
+          const obj = JSON.parse(s);
+          if (obj && typeof obj === "object") return obj;
+        } catch {}
+      }
+      return null;
+    };
+
+    let parsed = null;
+    const fenceMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fenceMatch) parsed = tryParseObj(fenceMatch[1].trim());
+    if (!parsed) {
+      const start = raw.indexOf("{");
+      const end = raw.lastIndexOf("}");
+      if (start >= 0 && end > start) {
+        parsed = tryParseObj(raw.slice(start, end + 1));
+      }
+    }
+    if (!parsed) parsed = tryParseObj(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+
+    const rawGroups = Array.isArray(parsed.groups) ? parsed.groups : [];
+    const usedIds = new Set(["meta"]);
+    const allocId = (preferred, prefix, idx) => {
+      let base = String(preferred || "").trim().replace(/[^a-zA-Z0-9_-]/g, "");
+      if (!base || usedIds.has(base)) base = `${prefix}${idx + 1}`;
+      while (usedIds.has(base)) base += "_";
+      usedIds.add(base);
+      return base;
+    };
+
+    let cardSeq = 0;
+    const groups = [];
+    for (let gi = 0; gi < rawGroups.length && groups.length < BIRDSEYE_MAX_GROUPS; gi += 1) {
+      const g = rawGroups[gi];
+      if (!g || typeof g !== "object") continue;
+      const gTitle = String(g.title || g.label || g.name || `模块 ${gi + 1}`).trim().slice(0, 60);
+      const rawCards = Array.isArray(g.cards) ? g.cards : (Array.isArray(g.items) ? g.items : []);
+      const cards = [];
+      for (let ci = 0; ci < rawCards.length && cards.length < BIRDSEYE_MAX_CARDS_PER_GROUP; ci += 1) {
+        const c = rawCards[ci];
+        if (!c || typeof c !== "object") continue;
+        const cTitle = String(c.title || c.heading || "").trim().slice(0, 80);
+        const cBody = String(c.body || c.summary || c.content || c.text || "").trim().slice(0, 700);
+        if (!cTitle && !cBody) continue;
+        const pageNum = Math.max(1, Math.floor(Number(c.page || c.pageNumber || 1) || 1));
+        cards.push({
+          id: allocId(c.id, "c", cardSeq++),
+          title: cTitle || `要点 ${ci + 1}`,
+          body: cBody,
+          page: pageNum,
+          quote: String(c.quote || c.anchor || "").trim().slice(0, 260),
+        });
+      }
+      if (!cards.length) continue;
+      groups.push({
+        id: allocId(g.id, "g", gi),
+        title: gTitle,
+        color: _normalizeBirdseyeColorCode(g.color, gi),
+        cards,
+      });
+    }
+    if (!groups.length) return null;
+
+    const rawConcepts = Array.isArray(parsed.concepts) ? parsed.concepts : [];
+    const concepts = [];
+    for (let ki = 0; ki < rawConcepts.length && concepts.length < BIRDSEYE_MAX_CONCEPTS; ki += 1) {
+      const k = rawConcepts[ki];
+      if (!k || typeof k !== "object") continue;
+      const kTitle = String(k.title || k.term || k.name || "").trim().slice(0, 80);
+      const kBody = String(k.body || k.definition || k.summary || "").trim().slice(0, 420);
+      if (!kTitle && !kBody) continue;
+      concepts.push({
+        id: allocId(k.id, "k", ki),
+        title: kTitle || `概念 ${ki + 1}`,
+        body: kBody,
+        page: Math.max(1, Math.floor(Number(k.page || 1) || 1)),
+        quote: String(k.quote || "").trim().slice(0, 240),
+        linkTo: String(k.linkTo || k.target || "").trim(),
+      });
+    }
+
+    const rawMeta = parsed.meta && typeof parsed.meta === "object" ? parsed.meta : {};
+    const meta = {
+      title: String(rawMeta.title || fallbackMeta.title || "文献鸟瞰").trim().slice(0, 220),
+      authors: String(rawMeta.authors || fallbackMeta.authors || "").trim().slice(0, 220),
+      affiliation: String(rawMeta.affiliation || "").trim().slice(0, 180),
+      year: String(rawMeta.year || fallbackMeta.year || "").trim().slice(0, 24),
+      venue: String(rawMeta.venue || fallbackMeta.venue || "").trim().slice(0, 140),
+      tldr: String(rawMeta.tldr || rawMeta.summary || "").trim().slice(0, 420),
+    };
+
+    const rawEdges = Array.isArray(parsed.edges) ? parsed.edges : [];
+    return computeBirdseyeCanvasLayout({
+      meta,
+      groups,
+      concepts,
+      edges: rawEdges,
+    }, { preserveCustomCoords: false });
+  }
+
+  function sanitizeBirdseyeForStorage(raw) {
+    if (!raw || typeof raw !== "object" || !Array.isArray(raw.groups) || !raw.groups.length) return null;
+    const cleanNum = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : undefined);
+    const rawMeta = raw.meta && typeof raw.meta === "object" ? raw.meta : {};
+    const meta = {
+      title: String(rawMeta.title || "").slice(0, 220),
+      authors: String(rawMeta.authors || "").slice(0, 220),
+      affiliation: String(rawMeta.affiliation || "").slice(0, 180),
+      year: String(rawMeta.year || "").slice(0, 24),
+      venue: String(rawMeta.venue || "").slice(0, 140),
+      tldr: String(rawMeta.tldr || "").slice(0, 420),
+    };
+    if (cleanNum(rawMeta.x) !== undefined) meta.x = cleanNum(rawMeta.x);
+    if (cleanNum(rawMeta.y) !== undefined) meta.y = cleanNum(rawMeta.y);
+
+    const groups = raw.groups.slice(0, BIRDSEYE_MAX_GROUPS).map((g, gi) => {
+      if (!g || typeof g !== "object") return null;
+      const cards = (Array.isArray(g.cards) ? g.cards : []).slice(0, BIRDSEYE_MAX_CARDS_PER_GROUP).map((c, ci) => {
+        if (!c || typeof c !== "object") return null;
+        const outC = {
+          id: String(c.id || `c_${gi}_${ci}`).slice(0, 40),
+          title: String(c.title || "").slice(0, 80),
+          body: String(c.body || "").slice(0, 700),
+          page: Math.max(1, Math.floor(Number(c.page) || 1)),
+          quote: String(c.quote || "").slice(0, 260),
+        };
+        if (cleanNum(c.x) !== undefined) outC.x = cleanNum(c.x);
+        if (cleanNum(c.y) !== undefined) outC.y = cleanNum(c.y);
+        if (cleanNum(c.width) !== undefined) outC.width = cleanNum(c.width);
+        return outC;
+      }).filter(Boolean);
+      if (!cards.length) return null;
+      const outG = {
+        id: String(g.id || `g_${gi}`).slice(0, 40),
+        title: String(g.title || "").slice(0, 60),
+        color: _normalizeBirdseyeColorCode(g.color, gi),
+        cards,
+      };
+      if (cleanNum(g.x) !== undefined) outG.x = cleanNum(g.x);
+      if (cleanNum(g.y) !== undefined) outG.y = cleanNum(g.y);
+      return outG;
+    }).filter(Boolean);
+    if (!groups.length) return null;
+
+    const concepts = (Array.isArray(raw.concepts) ? raw.concepts : []).slice(0, BIRDSEYE_MAX_CONCEPTS).map((k, ki) => {
+      if (!k || typeof k !== "object") return null;
+      const outK = {
+        id: String(k.id || `k_${ki}`).slice(0, 40),
+        title: String(k.title || "").slice(0, 80),
+        body: String(k.body || "").slice(0, 420),
+        page: Math.max(1, Math.floor(Number(k.page) || 1)),
+        quote: String(k.quote || "").slice(0, 240),
+        linkTo: String(k.linkTo || "").slice(0, 40),
+      };
+      if (cleanNum(k.x) !== undefined) outK.x = cleanNum(k.x);
+      if (cleanNum(k.y) !== undefined) outK.y = cleanNum(k.y);
+      return outK;
+    }).filter(Boolean);
+
+    const edges = (Array.isArray(raw.edges) ? raw.edges : []).slice(0, BIRDSEYE_MAX_EDGES).map((e) => {
+      if (!e || typeof e !== "object") return null;
+      return {
+        from: String(e.from || e.fromNode || "").slice(0, 40),
+        to: String(e.to || e.toNode || "").slice(0, 40),
+        label: String(e.label || "").slice(0, 24),
+      };
+    }).filter((e) => e && e.from && e.to);
+
+    const laid = computeBirdseyeCanvasLayout({ meta, groups, concepts, edges }, { preserveCustomCoords: true });
+    return {
+      ...laid,
+      model: String(raw.model || "").slice(0, 80),
+      modeLabel: String(raw.modeLabel || "").slice(0, 40),
+      attachmentID: Number.isFinite(Number(raw.attachmentID)) ? Number(raw.attachmentID) : null,
+      attachmentKey: String(raw.attachmentKey || "").slice(0, 32),
+      generatedAt: Number(raw.generatedAt || 0) || Date.now(),
+    };
+  }
+
+  function sanitizeSafeFilename(rawName, fallback = "birdseye") {
+    const clean = String(rawName || "")
+      .replace(/[\\/:*?"<>|\r\n\t]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 72);
+    return clean || fallback;
+  }
+
+  function buildZoteroOpenPdfUrl(attachmentKey, page = 1, { librarySegment = "library", annotationKey = "" } = {}) {
+    const key = String(attachmentKey || "").trim();
+    if (!key) return "";
+    const p = Math.max(1, Math.floor(Number(page) || 1));
+    const seg = String(librarySegment || "library").trim() || "library";
+    let url = `zotero://open-pdf/${seg}/items/${encodeURIComponent(key)}?page=${p}`;
+    if (annotationKey) url += `&annotation=${encodeURIComponent(String(annotationKey).trim())}`;
+    return url;
+  }
+
+  function buildObsidianOpenUri({ vaultPath = "", vaultName = "", fileRelPath = "" } = {}) {
+    let vName = String(vaultName || "").trim();
+    if (!vName && vaultPath) {
+      const normalized = String(vaultPath).trim().replace(/[\\/]+$/, "");
+      const parts = normalized.split(/[\\/]/).filter(Boolean);
+      vName = parts.length ? parts[parts.length - 1] : "";
+    }
+    const rel = String(fileRelPath || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!vName || !rel) return "";
+    return `obsidian://open?vault=${encodeURIComponent(vName)}&file=${encodeURIComponent(rel)}`;
+  }
+
+  function exportBirdseyeToObsidianCanvasJson(birdseye, { attachmentKey = "", librarySegment = "library" } = {}) {
+    if (!birdseye || typeof birdseye !== "object") return { nodes: [], edges: [] };
+    const laid = computeBirdseyeCanvasLayout(birdseye, { preserveCustomCoords: true });
+    const attKey = String(attachmentKey || laid.attachmentKey || "").trim();
+    const nodes = [];
+
+    // 1. Paper meta node
+    const m = laid.meta || {};
+    const metaLines = [`**论文标题**：${m.title || "文献鸟瞰"}`];
+    if (m.authors) metaLines.push(`**作者**：${m.authors}`);
+    if (m.affiliation) metaLines.push(`**机构**：${m.affiliation}`);
+    if (m.year || m.venue) metaLines.push(`**来源**：${[m.year, m.venue].filter(Boolean).join(" · ")}`);
+    if (m.tldr) metaLines.push("", m.tldr);
+    if (attKey) {
+      const pdfUrl = buildZoteroOpenPdfUrl(attKey, 1, { librarySegment });
+      metaLines.push("", `[📄 在 Zotero 中打开 PDF 原文](${pdfUrl})`);
+    }
+    nodes.push({
+      id: "meta",
+      type: "text",
+      x: m.x,
+      y: m.y,
+      width: m.width,
+      height: m.height,
+      color: "6",
+      text: metaLines.join("\n"),
+    });
+
+    // 2. Group nodes + child card nodes
+    for (const g of laid.groups || []) {
+      nodes.push({
+        id: g.id,
+        type: "group",
+        label: g.title,
+        x: g.x,
+        y: g.y,
+        width: g.width,
+        height: g.height,
+        color: g.color || "1",
+      });
+      for (const c of g.cards || []) {
+        const jumpUrl = attKey ? buildZoteroOpenPdfUrl(attKey, c.page || 1, { librarySegment }) : "";
+        const jumpSuffix = jumpUrl ? ` [↗ P${c.page || 1}](${jumpUrl})` : (c.page ? ` [P${c.page}]` : "");
+        const cardText = `### ${c.title}\n\n${c.body || ""}${jumpSuffix}`;
+        nodes.push({
+          id: c.id,
+          type: "text",
+          x: c.x,
+          y: c.y,
+          width: c.width,
+          height: c.height,
+          text: cardText,
+        });
+      }
+    }
+
+    // 3. Side concept nodes
+    for (const k of laid.concepts || []) {
+      const jumpUrl = attKey ? buildZoteroOpenPdfUrl(attKey, k.page || 1, { librarySegment }) : "";
+      const jumpSuffix = jumpUrl ? ` [↗ P${k.page || 1}](${jumpUrl})` : (k.page ? ` [P${k.page}]` : "");
+      nodes.push({
+        id: k.id,
+        type: "text",
+        x: k.x,
+        y: k.y,
+        width: k.width,
+        height: k.height,
+        color: "3",
+        text: `**${k.title}**\n\n${k.body || ""}${jumpSuffix}`,
+      });
+    }
+
+    // 4. Edges
+    const edges = (laid.edges || []).map((e, idx) => {
+      const out = {
+        id: e.id || `e_${idx + 1}`,
+        fromNode: e.from,
+        fromSide: e.fromSide || "right",
+        toNode: e.to,
+        toSide: e.toSide || "left",
+      };
+      if (e.label) out.label = e.label;
+      return out;
+    });
+
+    return { nodes, edges };
+  }
+
+  function buildBirdseyeMarkdown(birdseye, { attachmentKey = "", librarySegment = "library", includeYaml = true } = {}) {
+    if (!birdseye || typeof birdseye !== "object") return "";
+    const m = birdseye.meta || {};
+    const attKey = String(attachmentKey || birdseye.attachmentKey || "").trim();
+    const lines = [];
+    if (includeYaml) {
+      const safeTitle = String(m.title || "文献鸟瞰").replace(/"/g, '\\"');
+      const created = new Date(Number(birdseye.generatedAt) || Date.now()).toISOString().slice(0, 10);
+      lines.push("---");
+      lines.push(`title: "${safeTitle}"`);
+      lines.push("type: literature-birdseye");
+      if (m.year) lines.push(`year: "${String(m.year).replace(/"/g, '\\"')}"`);
+      lines.push("tags:");
+      lines.push("  - 明识文献鸟瞰");
+      lines.push(`created: ${created}`);
+      lines.push("---", "");
+    }
+    lines.push(`# ${m.title || "文献鸟瞰"}`, "");
+    if (m.authors) lines.push(`- **作者**：${m.authors}`);
+    if (m.affiliation) lines.push(`- **机构**：${m.affiliation}`);
+    if (m.year || m.venue) lines.push(`- **来源**：${[m.year, m.venue].filter(Boolean).join(" · ")}`);
+    if (attKey) {
+      lines.push(`- **Zotero 原文**：[打开 PDF](${buildZoteroOpenPdfUrl(attKey, 1, { librarySegment })})`);
+    }
+    if (m.tldr) {
+      lines.push("", `> **核心速览**：${m.tldr}`);
+    }
+    lines.push("");
+
+    for (const g of birdseye.groups || []) {
+      lines.push(`## ${g.title}`, "");
+      for (const c of g.cards || []) {
+        const jumpUrl = attKey ? buildZoteroOpenPdfUrl(attKey, c.page || 1, { librarySegment }) : "";
+        const ref = jumpUrl ? ` ([↗ P${c.page || 1}](${jumpUrl}))` : ` [P${c.page || 1}]`;
+        lines.push(`### ${c.title}${ref}`, "", c.body || "", "");
+      }
+    }
+
+    if (Array.isArray(birdseye.concepts) && birdseye.concepts.length) {
+      lines.push("## 关键术语与概念", "");
+      for (const k of birdseye.concepts) {
+        const jumpUrl = attKey ? buildZoteroOpenPdfUrl(attKey, k.page || 1, { librarySegment }) : "";
+        const ref = jumpUrl ? ` ([↗ P${k.page || 1}](${jumpUrl}))` : ` [P${k.page || 1}]`;
+        lines.push(`- **${k.title}**${ref}：${k.body || ""}`);
+      }
+      lines.push("");
+    }
+    return lines.join("\n").trim();
+  }
+
+  function buildBirdseyeNoteHtml(birdseye) {
+    if (!birdseye || typeof birdseye !== "object") return "";
+    const m = birdseye.meta || {};
+    const parts = [
+      `<h1>明识文献鸟瞰 · ${escapeHtml(m.title || "未命名文献")}</h1>`,
+    ];
+    const metaBits = [m.authors, m.year, m.venue].filter(Boolean);
+    if (metaBits.length) {
+      parts.push(`<p><em>${escapeHtml(metaBits.join(" · "))}</em></p>`);
+    }
+    if (m.tldr) {
+      parts.push(`<blockquote>${renderMarkdownToHtml(normalizeBareMathInText(m.tldr))}</blockquote>`);
+    }
+    for (const g of birdseye.groups || []) {
+      parts.push(`<h2>${escapeHtml(g.title)}</h2>`);
+      for (const c of g.cards || []) {
+        parts.push(`<h3>${escapeHtml(c.title)} <small>[P${c.page || 1}]</small></h3>`);
+        parts.push(renderMarkdownToHtml(normalizeBareMathInText(c.body || "")));
+      }
+    }
+    if (Array.isArray(birdseye.concepts) && birdseye.concepts.length) {
+      parts.push("<h2>关键术语与概念</h2><ul>");
+      for (const k of birdseye.concepts) {
+        parts.push(`<li><strong>${escapeHtml(k.title)}</strong> [P${k.page || 1}]：${renderMarkdownToHtml(normalizeBareMathInText(k.body || ""))}</li>`);
+      }
+      parts.push("</ul>");
+    }
+    return parts.join("\n");
+  }
+
+  function buildBirdseyeCardAskPrompt(card, groupTitle = "") {
+    if (!card || typeof card !== "object") return "请详细解释这个要点。";
+    const gPart = groupTitle ? `（所属模块：${groupTitle}）` : "";
+    const pPart = card.page ? `，对应第 ${card.page} 页` : "";
+    const quotePart = card.quote ? `\n原文锚点：「${card.quote}」` : "";
+    return `请结合论文原文，进一步深入讲解「${card.title || "该要点"}」${gPart}${pPart}：\n当前鸟瞰要点：${card.body || ""}${quotePart}\n请补充原文的详细推导、前提条件或实验支撑，并标注页码 [P页码]。`;
+  }
+
   const exportsObj = {
     COMPLETED_JOB_RETENTION_MS,
     COMPLETED_JOB_PRUNE_MS,
@@ -4919,6 +5599,23 @@ ${parts.join("\n")}
     formatShortcutLabel,
     matchesShortcutEvent,
     formatKeyEventAsShortcut,
+    BIRDSEYE_MAX_GROUPS,
+    BIRDSEYE_MAX_CARDS_PER_GROUP,
+    BIRDSEYE_MAX_CONCEPTS,
+    BIRDSEYE_MAX_EDGES,
+    BIRDSEYE_GROUP_PALETTE,
+    getBirdseyePaletteByCode,
+    buildBirdseyeCanvasPrompt,
+    computeBirdseyeCanvasLayout,
+    parseBirdseyeCanvasResponse,
+    sanitizeBirdseyeForStorage,
+    sanitizeSafeFilename,
+    buildZoteroOpenPdfUrl,
+    buildObsidianOpenUri,
+    exportBirdseyeToObsidianCanvasJson,
+    buildBirdseyeMarkdown,
+    buildBirdseyeNoteHtml,
+    buildBirdseyeCardAskPrompt,
   };
 
   if (typeof module !== "undefined" && module.exports) {

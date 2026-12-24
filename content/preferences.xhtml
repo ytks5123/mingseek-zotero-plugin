@@ -158,6 +158,33 @@
     </html:div>
 
     <html:div class="ms-card">
+      <html:h2 class="ms-title">文献鸟瞰与 Obsidian 导出（可选）</html:h2>
+      <html:div class="ms-field">
+        <html:span class="ms-popup-prompts-hint">Zotero 内置「文献鸟瞰」交互画布无需安装 Obsidian 即可直接使用；仅当你希望一键同步为 Obsidian Canvas（.canvas）或 Markdown 时再配置下方目录。</html:span>
+      </html:div>
+
+      <html:div class="ms-field">
+        <html:label for="ms-obsidian-vault">Obsidian 仓库根目录（Vault 文件夹）</html:label>
+        <html:div class="ms-shortcut-row">
+          <html:input id="ms-obsidian-vault" type="text" placeholder="例如：D:\Notes\MyResearchVault 或 /Users/you/Documents/Vault" />
+          <html:button id="ms-obsidian-browse" type="button" class="ms-btn">选择文件夹…</html:button>
+        </html:div>
+      </html:div>
+
+      <html:div class="ms-field">
+        <html:label for="ms-obsidian-subdir">导出子目录（不存在将自动创建）</html:label>
+        <html:input id="ms-obsidian-subdir" type="text" placeholder="MingSeek/文献鸟瞰" />
+      </html:div>
+
+      <html:label class="ms-checkbox">
+        <html:input id="ms-obsidian-auto-open" type="checkbox" />
+        <html:span>导出后自动通过 obsidian:// 协议拉起 Obsidian 打开该文件</html:span>
+      </html:label>
+
+      <html:span id="ms-obsidian-hint" class="ms-popup-prompts-hint"></html:span>
+    </html:div>
+
+    <html:div class="ms-card">
       <html:h2 class="ms-title">本地 AI 研读历史</html:h2>
       <html:p id="ms-history-summary" class="ms-desc">单篇论文的 AI 对话记录会自动保存在本机 Zotero 数据目录，重启 Zotero 后可无缝续聊。</html:p>
       <html:div class="ms-actions">
