@@ -5765,6 +5765,10 @@
       this._prefRefreshers = new Set();
       this._localConfigureRegistered = false;
       this._protocolHandlerRegistered = false;
+      this._shortcutCleanups = new Map();
+      this._readerKeyCleanups = new Map();
+      this._altHeldState = { held: false, lastAltMouseUpAt: 0 };
+      this._lastShortcutToggleAt = 0;
     }
 
     getConfig() {
@@ -5779,6 +5783,10 @@
         attachMode: String(getPref("attachMode", "both") || "both"),
         addTag: Boolean(getPref("addTag", true)),
         tagName: String(getPref("tagName", "明识已译") || "明识已译").trim(),
+        toggleShortcut: (this._copilotModule && typeof this._copilotModule.normalizeShortcutSpec === "function")
+          ? this._copilotModule.normalizeShortcutSpec(getPref("toggleShortcut", "Ctrl+/"))
+          : String(getPref("toggleShortcut", "Ctrl+/") || "Ctrl+/"),
+        altMultiSelect: Boolean(getPref("altMultiSelect", true)),
       };
     }
 
@@ -6016,10 +6024,137 @@
           });
         }
 
+        // v0.8.5 Daily Productivity Trio settings (shortcut + Alt cross-page select + popup custom prompts)
+        const shortcutSelEl = byId("ms-toggle-shortcut");
+        const shortcutCustomEl = byId("ms-toggle-shortcut-custom");
+        const shortcutHintEl = byId("ms-shortcut-hint");
+        const altMultiEl = byId("ms-alt-multi-select");
+        const popupPromptsBoxEl = byId("ms-popup-prompts-box");
+        const popupPromptsHintEl = byId("ms-popup-prompts-hint");
+        const copilotModRef = this._copilotModule;
+        const isMacPref = this._isMacPlatform();
+
+        const syncShortcutUi = () => {
+          if (!shortcutSelEl) return;
+          const curSpec = this.getConfig().toggleShortcut || "Ctrl+/";
+          const presetIds = ["Ctrl+/", "Alt+M", "Ctrl+Shift+M", "Alt+A", "off"];
+          if (presetIds.includes(curSpec)) {
+            shortcutSelEl.value = curSpec;
+            if (shortcutCustomEl) {
+              shortcutCustomEl.className = "ms-shortcut-capture";
+              shortcutCustomEl.value = "";
+            }
+          } else {
+            shortcutSelEl.value = "__custom__";
+            if (shortcutCustomEl) {
+              shortcutCustomEl.className = "ms-shortcut-capture is-visible";
+              shortcutCustomEl.value = curSpec;
+            }
+          }
+          if (shortcutHintEl) {
+            const lbl = copilotModRef && typeof copilotModRef.formatShortcutLabel === "function"
+              ? copilotModRef.formatShortcutLabel(curSpec, { isMac: isMacPref })
+              : curSpec;
+            shortcutHintEl.textContent = curSpec === "off"
+              ? "全局快捷键已禁用；随时可在此重新启用。"
+              : `当前快捷键：${lbl}（在 Zotero 主界面和 PDF 阅读器内均可用）。`;
+          }
+        };
+
+        const applyShortcutPref = (nextSpec) => {
+          const clean = copilotModRef && typeof copilotModRef.normalizeShortcutSpec === "function"
+            ? copilotModRef.normalizeShortcutSpec(nextSpec)
+            : String(nextSpec || "Ctrl+/");
+          setPref("toggleShortcut", clean);
+          syncShortcutUi();
+          this._refreshAllToolbarButtonTooltips();
+        };
+
+        if (shortcutSelEl) {
+          shortcutSelEl.addEventListener("change", () => {
+            const v = shortcutSelEl.value;
+            if (v === "__custom__") {
+              if (shortcutCustomEl) {
+                shortcutCustomEl.className = "ms-shortcut-capture is-visible";
+                shortcutCustomEl.focus();
+              }
+              return;
+            }
+            applyShortcutPref(v);
+          });
+        }
+        if (shortcutCustomEl) {
+          shortcutCustomEl.addEventListener("keydown", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (ev.key === "Escape") {
+              syncShortcutUi();
+              return;
+            }
+            const formatted = copilotModRef && typeof copilotModRef.formatKeyEventAsShortcut === "function"
+              ? copilotModRef.formatKeyEventAsShortcut(ev)
+              : "";
+            if (!formatted) {
+              if (shortcutHintEl) shortcutHintEl.textContent = "请按下包含 Ctrl / Alt / Cmd 的组合键（例如 Ctrl+Shift+K）。";
+              return;
+            }
+            applyShortcutPref(formatted);
+          });
+        }
+        if (altMultiEl) {
+          altMultiEl.checked = Boolean(this.getConfig().altMultiSelect);
+          altMultiEl.addEventListener("change", () => {
+            setPref("altMultiSelect", Boolean(altMultiEl.checked));
+          });
+        }
+
+        const renderPopupPromptsSetting = () => {
+          if (!popupPromptsBoxEl) return;
+          while (popupPromptsBoxEl.firstChild) popupPromptsBoxEl.removeChild(popupPromptsBoxEl.firstChild);
+          const list = this.loadCustomPrompts();
+          const maxCap = (copilotModRef && copilotModRef.MAX_POPUP_CUSTOM_PROMPTS) || 4;
+          const activeCount = list.filter((p) => p && p.showInSelectionPopup).length;
+          for (const qp of list) {
+            const lblEl = doc.createElementNS(XHTML_NS, "label");
+            lblEl.className = "ms-checkbox";
+            const cb = doc.createElementNS(XHTML_NS, "input");
+            cb.type = "checkbox";
+            cb.checked = Boolean(qp.showInSelectionPopup);
+            cb.disabled = !cb.checked && activeCount >= maxCap;
+            cb.addEventListener("change", () => {
+              if (copilotModRef && typeof copilotModRef.toggleCustomPromptInPopup === "function") {
+                const res = copilotModRef.toggleCustomPromptInPopup(this.loadCustomPrompts(), qp.id, cb.checked, maxCap);
+                this.saveCustomPrompts(res.list);
+                if (res.capped && popupPromptsHintEl) {
+                  popupPromptsHintEl.textContent = `划词浮窗最多挂载 ${maxCap} 个自定义指令，请先取消一个再勾选。`;
+                }
+              }
+              renderPopupPromptsSetting();
+              if (this._multiPaperState && typeof this._multiPaperState.render === "function") {
+                try { this._multiPaperState.render(); } catch {}
+              }
+            });
+            const sp = doc.createElementNS(XHTML_NS, "span");
+            sp.textContent = qp.label;
+            lblEl.appendChild(cb);
+            lblEl.appendChild(sp);
+            popupPromptsBoxEl.appendChild(lblEl);
+          }
+          if (popupPromptsHintEl) {
+            popupPromptsHintEl.textContent = `已选 ${activeCount}/${maxCap} 个；勾选后在 PDF 划选文字弹出的明识浮窗中可直接一键触发。`;
+          }
+        };
+
+        syncShortcutUi();
+        renderPopupPromptsSetting();
+
         const syncFromPrefsAndTest = () => {
           const latest = this.getConfig();
           serverUrlEl.value = latest.serverUrl;
           tokenEl.value = latest.apiToken;
+          syncShortcutUi();
+          if (altMultiEl) altMultiEl.checked = Boolean(latest.altMultiSelect);
+          renderPopupPromptsSetting();
           void refreshHistorySummary();
           if (latest.apiToken) return testAndRefresh();
           return Promise.resolve();
@@ -6127,6 +6262,7 @@
         }
       } catch {}
       this._initNoteEditorMonitor(win);
+      this._installWindowShortcuts(win);
       this._injectedWindows.add(win);
       if (doc.getElementById("mingseek-itemmenu")) return;
       const itemMenu = doc.getElementById("zotero-itemmenu");
@@ -6256,7 +6392,161 @@
         const el = win.document.getElementById(id);
         if (el && el.parentNode) el.parentNode.removeChild(el);
       }
+      this._uninstallWindowShortcuts(win);
       this._injectedWindows.delete(win);
+    }
+
+    _isMacPlatform() {
+      try {
+        if (typeof Zotero !== "undefined" && typeof Zotero.isMac === "boolean") return Zotero.isMac;
+        const nav = getWinGlobal("navigator");
+        if (nav && typeof nav.platform === "string" && /Mac/i.test(nav.platform)) return true;
+      } catch {}
+      return false;
+    }
+
+    _getToggleShortcutTip() {
+      const copilotMod = this._copilotModule;
+      const spec = this.getConfig().toggleShortcut;
+      if (!spec || spec === "off") return "";
+      const lbl = copilotMod && typeof copilotMod.formatShortcutLabel === "function"
+        ? copilotMod.formatShortcutLabel(spec, { isMac: this._isMacPlatform() })
+        : spec;
+      return lbl ? `（${lbl}）` : "";
+    }
+
+    _refreshAllToolbarButtonTooltips() {
+      const tipSuffix = this._getToggleShortcutTip();
+      const mainTip = `明识 AI 工作台${tipSuffix}（点击呼出 / 隐藏 · 单篇 / 多文献 / 分类快筛 / 通用对话）`;
+      const readerTip = `明识 AI 研读${tipSuffix}（点击展开右侧对话）`;
+      try {
+        for (const win of this._injectedWindows) {
+          const doc = win && win.document;
+          if (!doc) continue;
+          const btns = doc.querySelectorAll(".mingseek-toolbar-ai-btn, #mingseek-toolbar-ai-btn");
+          for (const b of btns) {
+            b.setAttribute("tooltiptext", mainTip);
+            b.setAttribute("title", mainTip);
+          }
+        }
+      } catch {}
+      try {
+        const readers = (Zotero.Reader && Array.isArray(Zotero.Reader._readers)) ? Zotero.Reader._readers : [];
+        for (const r of readers) {
+          const rDoc = r && r._iframeWindow && r._iframeWindow.document;
+          const rBtn = rDoc && rDoc.getElementById("mingseek-reader-toolbar-ai-btn");
+          if (rBtn) rBtn.title = readerTip;
+        }
+      } catch {}
+    }
+
+    _bindKeyHooksOnTarget(target, hostWin) {
+      if (!target || typeof target.addEventListener !== "function") return null;
+      const onKeyDown = (ev) => {
+        try {
+          if (ev && (ev.key === "Alt" || ev.altKey)) {
+            this._altHeldState.held = true;
+          }
+          const copilotMod = this._copilotModule;
+          const spec = this.getConfig().toggleShortcut;
+          if (!copilotMod || typeof copilotMod.matchesShortcutEvent !== "function" || !spec || spec === "off") {
+            return;
+          }
+          if (ev && ev.target && ev.target.id === "ms-toggle-shortcut-custom") {
+            return;
+          }
+          if (copilotMod.matchesShortcutEvent(ev, spec, { isMac: this._isMacPlatform() })) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const nowTs = Date.now();
+            if (nowTs - (this._lastShortcutToggleAt || 0) < 160) return;
+            this._lastShortcutToggleAt = nowTs;
+            void this.toggleUnifiedWorkspace(hostWin || getHostWindow(), { fromShortcut: true });
+          }
+        } catch {}
+      };
+      const onKeyUp = (ev) => {
+        try {
+          if (ev && (ev.key === "Alt" || !ev.altKey)) {
+            this._altHeldState.held = false;
+          }
+        } catch {}
+      };
+      const onPointerUp = (ev) => {
+        try {
+          if (ev && ev.altKey) {
+            this._altHeldState.lastAltMouseUpAt = Date.now();
+          }
+        } catch {}
+      };
+      const onBlur = () => {
+        this._altHeldState.held = false;
+      };
+      target.addEventListener("keydown", onKeyDown, true);
+      target.addEventListener("keyup", onKeyUp, true);
+      target.addEventListener("mouseup", onPointerUp, true);
+      target.addEventListener("pointerup", onPointerUp, true);
+      target.addEventListener("blur", onBlur, false);
+      return () => {
+        try { target.removeEventListener("keydown", onKeyDown, true); } catch {}
+        try { target.removeEventListener("keyup", onKeyUp, true); } catch {}
+        try { target.removeEventListener("mouseup", onPointerUp, true); } catch {}
+        try { target.removeEventListener("pointerup", onPointerUp, true); } catch {}
+        try { target.removeEventListener("blur", onBlur, false); } catch {}
+      };
+    }
+
+    _installWindowShortcuts(win) {
+      if (!win) return;
+      if (this._shortcutCleanups.has(win)) return;
+      const cleanup = this._bindKeyHooksOnTarget(win, win);
+      if (cleanup) {
+        this._shortcutCleanups.set(win, cleanup);
+      }
+    }
+
+    _uninstallWindowShortcuts(win) {
+      if (!win || !this._shortcutCleanups.has(win)) return;
+      const fn = this._shortcutCleanups.get(win);
+      this._shortcutCleanups.delete(win);
+      try { if (typeof fn === "function") fn(); } catch {}
+    }
+
+    _installReaderKeyHooks(reader, rDoc) {
+      if (!reader || !rDoc) return;
+      const hostWin = (reader && reader._window) || getHostWindow();
+      const bindOne = (keyTarget) => {
+        if (!keyTarget || this._readerKeyCleanups.has(keyTarget)) return;
+        const cleanup = this._bindKeyHooksOnTarget(keyTarget, hostWin);
+        if (cleanup) {
+          this._readerKeyCleanups.set(keyTarget, cleanup);
+          try {
+            if (typeof keyTarget.addEventListener === "function") {
+              keyTarget.addEventListener("unload", () => {
+                const fn = this._readerKeyCleanups.get(keyTarget);
+                this._readerKeyCleanups.delete(keyTarget);
+                try { if (typeof fn === "function") fn(); } catch {}
+              }, { once: true });
+            }
+          } catch {}
+        }
+      };
+      bindOne(rDoc);
+      const bindPdfViews = () => {
+        try {
+          for (const pvWin of this._getReaderPdfViewWindows(reader)) {
+            bindOne(pvWin);
+          }
+        } catch {}
+      };
+      bindPdfViews();
+      try {
+        const setTo = getWinGlobal("setTimeout", hostWin);
+        if (setTo) {
+          (hostWin ? setTo.bind(hostWin) : setTo)(bindPdfViews, 450);
+          (hostWin ? setTo.bind(hostWin) : setTo)(bindPdfViews, 1500);
+        }
+      } catch {}
     }
 
     openWebDashboard() {
@@ -7434,6 +7724,10 @@
       const readers = this._findAllReadersForCanonicalTarget(canonicalItem);
       const snippets = Array.isArray(session.selectedSnippets) ? session.selectedSnippets : [];
       for (const reader of readers) {
+        if (!snippets.length) {
+          const rDoc = reader && reader._iframeWindow && reader._iframeWindow.document;
+          if (rDoc) this._hideReaderAltCollector(rDoc);
+        }
         const wins = this._getReaderPdfViewWindows(reader);
         for (const pdfViewWin of wins) {
           if (snippets.length > 0) {
@@ -8878,7 +9172,136 @@
       });
     }
 
-    async askAboutReaderSelection(reader, selectionPayload, { actionId = null } = {}) {
+    _hideReaderAltCollector(rDoc) {
+      try {
+        const el = rDoc && rDoc.getElementById("mingseek-alt-collector");
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+      } catch {}
+    }
+
+    _renderReaderAltCollector(reader, rDoc, canonicalItem, session) {
+      if (!rDoc || !rDoc.body || !session) return;
+      const list = Array.isArray(session.selectedSnippets) ? session.selectedSnippets : [];
+      if (!list.length) {
+        this._hideReaderAltCollector(rDoc);
+        return;
+      }
+      this._ensureReaderPopupStyle(rDoc);
+      let dock = rDoc.getElementById("mingseek-alt-collector");
+      if (!dock) {
+        dock = createHtmlEl(rDoc, "div");
+        dock.id = "mingseek-alt-collector";
+        rDoc.body.appendChild(dock);
+      }
+      while (dock.firstChild) dock.removeChild(dock.firstChild);
+      dock.appendChild(createMingSeekLogoSvg(rDoc, 15));
+
+      const pageLabels = [];
+      for (const sn of list) {
+        const lbl = sn && sn.pageIndex >= 0 ? `P${sn.pageIndex + 1}` : (sn && sn.pageLabel ? `P${sn.pageLabel}` : "");
+        if (lbl && !pageLabels.includes(lbl)) pageLabels.push(lbl);
+      }
+      const pSummary = pageLabels.length ? `（${pageLabels.slice(0, 5).join(" · ")}${pageLabels.length > 5 ? "…" : ""}）` : "";
+      dock.appendChild(createHtmlEl(rDoc, "span", "ms-ac-txt", `已跨页收集 ${list.length} 段选区${pSummary} · 继续按住 Alt 划选或`));
+
+      const sendBtn = createHtmlEl(rDoc, "button", "ms-ac-btn is-primary", "发给 AI 提问");
+      sendBtn.type = "button";
+      sendBtn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this._hideReaderAltCollector(rDoc);
+        const hostWin = (reader && reader._window) || getHostWindow();
+        const curState = this._multiPaperState;
+        const keepView = curState && curState.visible && (curState.viewMode === "float" || curState.viewMode === "tab")
+          ? curState.viewMode
+          : "dock";
+        void this.openMultiPaperStudioForItems([canonicalItem], hostWin, {
+          contextMode: "single",
+          preferViewMode: keepView,
+          preferContextPane: true,
+        }).then(() => {
+          const st = this._multiPaperState;
+          if (st && typeof st.focusTextarea === "function") st.focusTextarea();
+        });
+      });
+      dock.appendChild(sendBtn);
+
+      const clearBtn = createHtmlEl(rDoc, "button", "ms-ac-btn is-ghost", "清空");
+      clearBtn.type = "button";
+      clearBtn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        session.selectedSnippets = [];
+        session.selectedText = "";
+        this._syncQuoteHighlightsForSession(canonicalItem, session);
+        this._hideReaderAltCollector(rDoc);
+        if (this._multiPaperState && typeof this._multiPaperState.render === "function") {
+          try { this._multiPaperState.render(); } catch {}
+        }
+      });
+      dock.appendChild(clearBtn);
+
+      const closeBtn = createHtmlEl(rDoc, "button", "ms-ac-btn is-ghost", "×");
+      closeBtn.type = "button";
+      closeBtn.title = "仅收起提示条（已收集选区仍保留在明识 AI 输入框）";
+      closeBtn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this._hideReaderAltCollector(rDoc);
+      });
+      dock.appendChild(closeBtn);
+    }
+
+    async _collectCrossPageReaderSnippet(reader, rDoc, snippetObj) {
+      const cleanSel = String((snippetObj && snippetObj.text) || "").trim().slice(0, 3500);
+      if (!cleanSel) return;
+      const att = reader && reader.itemID ? Zotero.Items.get(reader.itemID) : null;
+      const target = this._resolveCanonicalTarget(att);
+      if (!target) return;
+
+      const session = this._getCopilotSession(target.canonicalKey);
+      const normalizedSnippet = {
+        ...snippetObj,
+        text: cleanSel,
+        attachmentID: (snippetObj && snippetObj.attachmentID) || (reader ? reader.itemID : null),
+      };
+      if (this._copilotModule && typeof this._copilotModule.mergeSelectionSnippet === "function") {
+        session.selectedSnippets = this._copilotModule.mergeSelectionSnippet(session.selectedSnippets, normalizedSnippet, 8);
+        session.selectedText = this._copilotModule.formatSelectedSnippetsForPrompt(session.selectedSnippets);
+      } else {
+        session.selectedSnippets = [...(session.selectedSnippets || []), normalizedSnippet].slice(-8);
+        session.selectedText = session.selectedSnippets.map((s) => s.text).join("\n\n");
+      }
+      this._syncQuoteHighlightsForSession(target.canonicalItem, session);
+
+      // Dismiss native PDF selection cleanly so user can immediately scroll to next page without clicking away
+      const clearNativeSel = () => {
+        for (const pdfWin of this._getReaderPdfViewWindows(reader)) {
+          try { pdfWin.getSelection()?.removeAllRanges(); } catch {}
+        }
+        try {
+          const ir = waiveXray(reader && reader._internalReader);
+          const pv = waiveXray(ir && ir._primaryView);
+          if (pv && typeof pv.clearSelection === "function") pv.clearSelection();
+        } catch {}
+      };
+      clearNativeSel();
+      try {
+        const hostWin = (reader && reader._window) || getHostWindow();
+        const setTo = getWinGlobal("setTimeout", hostWin);
+        if (setTo) (hostWin ? setTo.bind(hostWin) : setTo)(clearNativeSel, 35);
+      } catch {}
+
+      this._renderReaderAltCollector(reader, rDoc, target.canonicalItem, session);
+
+      // If AI workspace is already open on this paper, refresh chips live without stealing focus
+      const st = this._multiPaperState;
+      if (st && st.visible && st.singleCanonicalKey === target.canonicalKey && typeof st.render === "function") {
+        try { st.render(); } catch {}
+      }
+    }
+
+    async askAboutReaderSelection(reader, selectionPayload, { actionId = null, customPrompt = null } = {}) {
       const snippetObj =
         typeof selectionPayload === "string"
           ? { text: selectionPayload, pageIndex: -1, pageLabel: "", attachmentID: reader ? reader.itemID : null, annotation: null }
@@ -8896,9 +9319,10 @@
         attachmentID: snippetObj.attachmentID || (reader ? reader.itemID : null),
       };
 
-      if (!actionId) {
+      const hasImmediateAction = Boolean(actionId || customPrompt);
+      if (!hasImmediateAction) {
         if (this._copilotModule && typeof this._copilotModule.mergeSelectionSnippet === "function") {
-          session.selectedSnippets = this._copilotModule.mergeSelectionSnippet(session.selectedSnippets, normalizedSnippet, 6);
+          session.selectedSnippets = this._copilotModule.mergeSelectionSnippet(session.selectedSnippets, normalizedSnippet, 8);
           session.selectedText = this._copilotModule.formatSelectedSnippetsForPrompt(session.selectedSnippets);
           this._syncQuoteHighlightsForSession(target.canonicalItem, session);
           for (const pdfWin of this._getReaderPdfViewWindows(reader)) {
@@ -8909,6 +9333,11 @@
           session.selectedText = cleanSel;
         }
       }
+
+      try {
+        const rDoc = reader && reader._iframeWindow && reader._iframeWindow.document;
+        if (rDoc) this._hideReaderAltCollector(rDoc);
+      } catch {}
 
       const hostWin = (reader && reader._window) || getHostWindow();
       const curState = this._multiPaperState;
@@ -8921,8 +9350,9 @@
         preferContextPane: true,
       });
       const st = this._multiPaperState;
-      if (actionId && st && typeof st.runSingleSelectionAction === "function") {
-        void Promise.resolve(st.runSingleSelectionAction(actionId, normalizedSnippet)).catch((err) => {
+      const actionArg = customPrompt || actionId;
+      if (actionArg && st && typeof st.runSingleSelectionAction === "function") {
+        void Promise.resolve(st.runSingleSelectionAction(actionArg, normalizedSnippet)).catch((err) => {
           log(`runSingleSelectionAction failed: ${err}`);
           if (st.modeErrors) st.modeErrors.single = (err && err.message) || String(err);
           st.singleErrorKey = target.canonicalKey;
@@ -9483,10 +9913,72 @@
           background: rgba(37, 99, 235, 0.14);
           color: #1d4ed8;
         }
+        .ms-sel-bar {
+          flex-wrap: wrap;
+          max-width: 440px;
+        }
+        button.ms-sel-btn-custom {
+          background: rgba(37, 99, 235, 0.07);
+          color: #1e40af;
+        }
+        button.ms-sel-btn-custom:hover {
+          background: rgba(37, 99, 235, 0.16);
+          color: #1d4ed8;
+        }
         button.ms-sel-btn-collect {
           margin-left: auto;
           font-weight: 600;
           color: #2563eb;
+        }
+        #mingseek-alt-collector {
+          position: fixed;
+          left: 50%;
+          bottom: 18px;
+          transform: translateX(-50%);
+          z-index: 2147483000;
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 7px 12px;
+          border-radius: 999px;
+          background: rgba(15, 23, 42, 0.92);
+          color: #f8fafc;
+          box-shadow: 0 10px 28px rgba(15, 23, 42, 0.28);
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+          font-size: 12.5px;
+          line-height: 1.3;
+          max-width: calc(100vw - 32px);
+          backdrop-filter: blur(8px);
+        }
+        #mingseek-alt-collector .ms-ac-txt {
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          max-width: 280px;
+        }
+        #mingseek-alt-collector button.ms-ac-btn {
+          appearance: none;
+          border: none;
+          border-radius: 999px;
+          padding: 4px 10px;
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+        #mingseek-alt-collector button.ms-ac-btn.is-primary {
+          background: #3b82f6;
+          color: #ffffff;
+        }
+        #mingseek-alt-collector button.ms-ac-btn.is-primary:hover {
+          background: #2563eb;
+        }
+        #mingseek-alt-collector button.ms-ac-btn.is-ghost {
+          background: rgba(255, 255, 255, 0.14);
+          color: #e2e8f0;
+        }
+        #mingseek-alt-collector button.ms-ac-btn.is-ghost:hover {
+          background: rgba(255, 255, 255, 0.24);
         }
       `;
       (doc.head || doc.documentElement).appendChild(style);
@@ -9533,6 +10025,19 @@
           };
 
           this._ensureReaderPopupStyle(doc);
+
+          // v0.8.5 Alt / Option hold-to-collect cross-page selection mode!
+          const cfgNow = this.getConfig();
+          const isAltCollect = Boolean(
+            cfgNow.altMultiSelect
+            && (this._altHeldState.held || (Date.now() - (this._altHeldState.lastAltMouseUpAt || 0) < 850))
+          );
+          if (isAltCollect) {
+            this._altHeldState.lastAltMouseUpAt = 0;
+            void this._collectCrossPageReaderSnippet(reader, doc, snippet);
+            return;
+          }
+
           const bar = createHtmlEl(doc, "div", "ms-sel-bar");
           const brand = createHtmlEl(doc, "span", "ms-sel-brand");
           brand.title = "明识 AI 研读";
@@ -9556,9 +10061,26 @@
             bar.appendChild(b);
           }
 
+          // v0.8.5 User-pinned custom prompts in PDF selection popup (up to 4)
+          const popupCustomPrompts = (this._copilotModule && typeof this._copilotModule.getSelectionPopupCustomPrompts === "function")
+            ? this._copilotModule.getSelectionPopupCustomPrompts(this.loadCustomPrompts())
+            : [];
+          for (const qp of popupCustomPrompts) {
+            const cb = createHtmlEl(doc, "button", "ms-sel-btn ms-sel-btn-custom", qp.label);
+            cb.type = "button";
+            cb.title = `${qp.label}：${String(qp.prompt || "").slice(0, 90)}`;
+            cb.addEventListener("mousedown", (ev) => ev.stopPropagation());
+            cb.addEventListener("click", (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              void this.askAboutReaderSelection(reader, snippet, { customPrompt: qp });
+            });
+            bar.appendChild(cb);
+          }
+
           const collectBtn = createHtmlEl(doc, "button", "ms-sel-btn ms-sel-btn-collect", "+ 引用");
           collectBtn.type = "button";
-          collectBtn.title = "加入右侧输入框引用列表（支持叠加多段/跨页对比提问）";
+          collectBtn.title = "加入右侧输入框引用列表（按住 Alt/Option 划词可跨页连续收集多段）";
           collectBtn.addEventListener("mousedown", (ev) => ev.stopPropagation());
           collectBtn.addEventListener("click", (ev) => {
             ev.preventDefault();
@@ -9591,7 +10113,7 @@
       const btn = createHtmlEl(doc, "button", "toolbar-button");
       btn.id = "mingseek-reader-toolbar-ai-btn";
       btn.type = "button";
-      btn.title = "明识 AI 研读（点击展开右侧对话）";
+      btn.title = `明识 AI 研读${this._getToggleShortcutTip()}（点击展开右侧对话）`;
       btn.setAttribute("aria-label", "明识 AI 研读");
       btn.style.cssText =
         "display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;" +
@@ -10694,6 +11216,7 @@
     _setupReaderLeftOutline(reader, rDoc) {
       if (!reader || !rDoc) return;
       try {
+        this._installReaderKeyHooks(reader, rDoc);
         ensureLeftOutlineStyles(rDoc);
         this._mountLeftOutlineInDoc(reader, rDoc);
 
@@ -11719,7 +12242,7 @@
       if (!toolbars.length) return;
 
       const isXul = typeof doc.createXULElement === "function";
-      const tip = "明识 AI 工作台（点击呼出 / 隐藏 · 单篇 / 多文献 / 分类快筛 / 通用对话）";
+      const tip = `明识 AI 工作台${this._getToggleShortcutTip()}（点击呼出 / 隐藏 · 单篇 / 多文献 / 分类快筛 / 通用对话）`;
       const isActiveNow = Boolean(this._multiPaperState && this._multiPaperState.visible && (!this._multiPaperState.hostWin || this._multiPaperState.hostWin === win));
       for (const tb of toolbars) {
         if (tb.querySelector(".mingseek-toolbar-ai-btn, #mingseek-toolbar-ai-btn")) continue;
@@ -11932,7 +12455,7 @@
       };
     }
 
-    async toggleUnifiedWorkspace(win = null) {
+    async toggleUnifiedWorkspace(win = null, { fromShortcut = false } = {}) {
       const hostWin = getHostWindow(win);
       const st = this._multiPaperState;
       // Zotero 11 multi-window: if workspace lives in a different main window, migrate cleanly into the clicked window!
@@ -11969,6 +12492,9 @@
       // If an active conversation already exists, re-open seamlessly without losing context
       if (st && typeof st.showWorkspace === "function") {
         await st.showWorkspace();
+        if (fromShortcut && typeof st.focusTextarea === "function") {
+          try { st.focusTextarea(); } catch {}
+        }
         return;
       }
       const zoteroPane = (hostWin && hostWin.ZoteroPane) || (Zotero && typeof Zotero.getActiveZoteroPane === "function" ? Zotero.getActiveZoteroPane() : null);
@@ -15178,7 +15704,7 @@
             const addB = createHtmlEl(doc, "button", "ms-mp-mini-btn is-accent", "+ 新建");
             addB.type = "button";
             addB.addEventListener("click", () => {
-              state.drawerPromptEdit = { id: "", label: "", contextType: "full", prompt: "", builtin: false };
+              state.drawerPromptEdit = { id: "", label: "", contextType: "full", prompt: "", builtin: false, showInSelectionPopup: false };
               render();
             });
             const backB = createHtmlEl(doc, "button", "ms-mp-mini-btn", "返回对话");
@@ -15218,6 +15744,18 @@
               pIn.value = ed.prompt || "";
               fBox.appendChild(pIn);
 
+              const popLbl = createHtmlEl(doc, "label", "ms-mp-form-label");
+              popLbl.style.display = "inline-flex";
+              popLbl.style.alignItems = "center";
+              popLbl.style.gap = "6px";
+              popLbl.style.cursor = "pointer";
+              const popCb = createHtmlEl(doc, "input");
+              popCb.type = "checkbox";
+              popCb.checked = Boolean(ed.showInSelectionPopup);
+              popLbl.appendChild(popCb);
+              popLbl.appendChild(createHtmlEl(doc, "span", "", "显示在 PDF 划词浮窗中（最多勾选 4 个）"));
+              fBox.appendChild(popLbl);
+
               const fActs = createHtmlEl(doc, "div", "ms-mp-hdr-acts");
               const cBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "取消");
               cBtn.type = "button";
@@ -15228,12 +15766,20 @@
                 const lbl = nIn.value.trim();
                 const prm = pIn.value.trim();
                 if (!lbl || !prm) return;
-                const next = copilotMod.upsertCustomPrompt(this.loadCustomPrompts(), {
+                let wantPop = Boolean(popCb.checked);
+                const curList = this.loadCustomPrompts();
+                const maxCap = (copilotMod && copilotMod.MAX_POPUP_CUSTOM_PROMPTS) || 4;
+                if (wantPop && !ed.showInSelectionPopup) {
+                  const activeCnt = curList.filter((x) => x.showInSelectionPopup && x.id !== ed.id).length;
+                  if (activeCnt >= maxCap) wantPop = false;
+                }
+                const next = copilotMod.upsertCustomPrompt(curList, {
                   id: ed.id,
                   label: lbl,
                   contextType: cSel.value,
                   prompt: prm,
                   builtin: ed.builtin,
+                  showInSelectionPopup: wantPop,
                 });
                 this.saveCustomPrompts(next);
                 state.drawerPromptEdit = null;
@@ -15253,6 +15799,22 @@
               tl.appendChild(createHtmlEl(doc, "strong", "", qp.label));
               tl.appendChild(createHtmlEl(doc, "span", "ms-mp-src-tag", ctxMap.get(qp.contextType) || "全文"));
               const tr = createHtmlEl(doc, "div", "ms-mp-ctx-right");
+              const maxPopCap = (copilotMod && copilotMod.MAX_POPUP_CUSTOM_PROMPTS) || 4;
+              const activePopCnt = pList.filter((x) => x.showInSelectionPopup).length;
+              const popB = createHtmlEl(doc, "button", qp.showInSelectionPopup ? "ms-mp-mini-btn is-active" : "ms-mp-mini-btn", qp.showInSelectionPopup ? "浮窗 ✓" : "+ 浮窗");
+              popB.type = "button";
+              popB.title = qp.showInSelectionPopup
+                ? "已挂载到 PDF 划词浮窗（点击取消）"
+                : (activePopCnt >= maxPopCap ? `PDF 划词浮窗最多挂载 ${maxPopCap} 个自定义指令` : "挂载到 PDF 划词浮窗，划选文字一键调用");
+              popB.disabled = !qp.showInSelectionPopup && activePopCnt >= maxPopCap;
+              popB.addEventListener("click", () => {
+                if (copilotMod && typeof copilotMod.toggleCustomPromptInPopup === "function") {
+                  const res = copilotMod.toggleCustomPromptInPopup(this.loadCustomPrompts(), qp.id, !qp.showInSelectionPopup, maxPopCap);
+                  this.saveCustomPrompts(res.list);
+                  render();
+                }
+              });
+              tr.appendChild(popB);
               const upB = createHtmlEl(doc, "button", "ms-mp-mini-btn", "↑");
               upB.type = "button";
               upB.disabled = idx === 0;
@@ -16635,17 +17197,43 @@
       state.askSingleQuestion = (promptText, opts = {}) => {
         return sendUnifiedQuestion(promptText, { ...opts, forceMode: "single" });
       };
-      state.runSingleSelectionAction = async (actionId, snippet) => {
-        const actions = (copilotMod && copilotMod.SELECTION_ACTIONS) || [];
-        const act = actions.find((a) => a.id === actionId);
-        if (!act || !snippet) return;
+      state.runSingleSelectionAction = async (actionIdOrCustom, snippet) => {
+        if (!snippet) return;
+        let act = null;
+        let isCustom = false;
+        if (actionIdOrCustom && typeof actionIdOrCustom === "object" && actionIdOrCustom.prompt) {
+          act = {
+            label: String(actionIdOrCustom.label || "自定义指令"),
+            prompt: String(actionIdOrCustom.prompt || ""),
+          };
+          isCustom = true;
+        } else {
+          const actions = (copilotMod && copilotMod.SELECTION_ACTIONS) || [];
+          act = actions.find((a) => a.id === actionIdOrCustom) || null;
+        }
+        if (!act || !act.prompt) return;
+
+        // If user already collected cross-page passages via Alt/+引用, send all collected passages + this passage together!
+        const sess = state.singleCanonicalKey ? this._getCopilotSession(state.singleCanonicalKey) : null;
+        const existingCollected = sess && Array.isArray(sess.selectedSnippets) ? sess.selectedSnippets : [];
+        let targetSnippets = [snippet];
+        let keepSess = true;
+        if (existingCollected.length > 0 && copilotMod && typeof copilotMod.mergeSelectionSnippet === "function") {
+          targetSnippets = copilotMod.mergeSelectionSnippet(existingCollected, snippet, 8);
+          keepSess = false;
+        }
+
         const pTag = snippet.pageIndex >= 0 ? `（第 ${snippet.pageIndex + 1} 页）` : "";
         const shortPreview = snippet.text.length > 36 ? `${snippet.text.slice(0, 36)}…` : snippet.text;
+        const labelPrefix = isCustom ? act.label : `${act.label}选区`;
+        const displayQ = targetSnippets.length > 1
+          ? `${labelPrefix}（共 ${targetSnippets.length} 段跨页选区）：「${shortPreview}」`
+          : `${labelPrefix}${pTag}：「${shortPreview}」`;
         await sendUnifiedQuestion(act.prompt, {
-          overrideSnippets: [snippet],
-          displayQuestion: `${act.label}选区${pTag}：「${shortPreview}」`,
-          skillLabel: `${act.label}选区`,
-          keepSessionSnippets: true,
+          overrideSnippets: targetSnippets,
+          displayQuestion: displayQ,
+          skillLabel: labelPrefix,
+          keepSessionSnippets: keepSess,
           forceMode: "single",
         });
       };
@@ -16906,6 +17494,25 @@
       if (this._batchState && this._batchState.abortController) {
         try { this._batchState.abortController.abort(); } catch {}
       }
+      if (this._shortcutCleanups) {
+        for (const fn of this._shortcutCleanups.values()) {
+          try { if (typeof fn === "function") fn(); } catch {}
+        }
+        this._shortcutCleanups.clear();
+      }
+      if (this._readerKeyCleanups) {
+        for (const fn of this._readerKeyCleanups.values()) {
+          try { if (typeof fn === "function") fn(); } catch {}
+        }
+        this._readerKeyCleanups.clear();
+      }
+      try {
+        const readers = (Zotero.Reader && Array.isArray(Zotero.Reader._readers)) ? Zotero.Reader._readers : [];
+        for (const r of readers) {
+          const rDoc = r && r._iframeWindow && r._iframeWindow.document;
+          if (rDoc) this._hideReaderAltCollector(rDoc);
+        }
+      } catch {}
       for (const win of [...this._injectedWindows]) {
         this.detachFromWindow(win);
       }

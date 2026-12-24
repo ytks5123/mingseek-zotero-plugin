@@ -2048,6 +2048,7 @@
         requiresSelection: contextType === "selection",
         prompt,
         builtin: Boolean(item.builtin),
+        showInSelectionPopup: Boolean(item.showInSelectionPopup),
       });
       if (out.length >= 24) break;
     }
@@ -2069,6 +2070,7 @@
       requiresSelection: contextType === "selection",
       prompt,
       builtin: Boolean(entry.builtin),
+      showInSelectionPopup: Boolean(entry.showInSelectionPopup),
     };
     const idx = cur.findIndex((p) => p.id === cleanId);
     if (idx >= 0) {
@@ -4602,6 +4604,187 @@ ${parts.join("\n")}
     return { total, pending, running, done, skipped, error, cancelled, completed, percent };
   }
 
+  /* ---------------- v0.8.5 Daily Productivity Trio Helpers ---------------- */
+
+  const MAX_POPUP_CUSTOM_PROMPTS = 4;
+  const DEFAULT_TOGGLE_SHORTCUT = "Ctrl+/";
+  const SHORTCUT_PRESETS = [
+    { id: "Ctrl+/", label: "Ctrl + /（默认，Mac 支持 ⌘ + /）" },
+    { id: "Alt+M", label: "Alt + M（Mac 为 Option + M）" },
+    { id: "Ctrl+Shift+M", label: "Ctrl + Shift + M" },
+    { id: "Alt+A", label: "Alt + A（Mac 为 Option + A）" },
+    { id: "off", label: "禁用全局快捷键" },
+  ];
+
+  function getSelectionPopupCustomPrompts(list, maxCount = MAX_POPUP_CUSTOM_PROMPTS) {
+    const cap = Math.max(1, Math.min(6, Number(maxCount) || MAX_POPUP_CUSTOM_PROMPTS));
+    return parseCustomPrompts(list)
+      .filter((p) => Boolean(p && p.showInSelectionPopup))
+      .slice(0, cap);
+  }
+
+  function toggleCustomPromptInPopup(list, id, enabled, maxCount = MAX_POPUP_CUSTOM_PROMPTS) {
+    const cap = Math.max(1, Math.min(6, Number(maxCount) || MAX_POPUP_CUSTOM_PROMPTS));
+    const cur = parseCustomPrompts(list);
+    const targetId = String(id || "");
+    const idx = cur.findIndex((p) => p.id === targetId);
+    if (idx < 0) return { list: cur, capped: false };
+    const want = Boolean(enabled);
+    if (want && !cur[idx].showInSelectionPopup) {
+      const activeCount = cur.filter((p) => p.showInSelectionPopup).length;
+      if (activeCount >= cap) {
+        return { list: cur, capped: true };
+      }
+    }
+    const next = cur.map((p, i) => (i === idx ? { ...p, showInSelectionPopup: want } : p));
+    return { list: next, capped: false };
+  }
+
+  function _normalizeShortcutKeyName(rawKey) {
+    const k = String(rawKey || "").trim();
+    if (!k) return "";
+    const low = k.toLowerCase();
+    if (low === "slash" || k === "/") return "/";
+    if (low === "backslash" || k === "\\") return "\\";
+    if (low === "space" || low === "spacebar" || k === " ") return "Space";
+    if (low === "backquote" || k === "`") return "`";
+    if (low === "semicolon" || k === ";") return ";";
+    if (low === "period" || k === ".") return ".";
+    if (low === "comma" || k === ",") return ",";
+    if (low === "minus" || k === "-") return "-";
+    if (low === "equal" || k === "=") return "=";
+    if (/^[a-z0-9]$/.test(low)) return low.toUpperCase();
+    if (/^f([1-9]|1[0-2])$/.test(low)) return low.toUpperCase();
+    return "";
+  }
+
+  function normalizeShortcutSpec(rawSpec, fallback = DEFAULT_TOGGLE_SHORTCUT) {
+    const str = String(rawSpec == null ? "" : rawSpec).trim();
+    if (!str) return fallback;
+    if (str.toLowerCase() === "off" || str.toLowerCase() === "none" || str.toLowerCase() === "disabled") {
+      return "off";
+    }
+    const parts = str.split("+").map((p) => p.trim()).filter(Boolean);
+    if (parts.length < 2) return fallback;
+    let ctrl = false;
+    let alt = false;
+    let shift = false;
+    let meta = false;
+    let key = "";
+    for (const part of parts) {
+      const low = part.toLowerCase();
+      if (low === "ctrl" || low === "control" || low === "accel") ctrl = true;
+      else if (low === "alt" || low === "option" || low === "opt") alt = true;
+      else if (low === "shift") shift = true;
+      else if (low === "meta" || low === "cmd" || low === "command" || low === "super") meta = true;
+      else {
+        const nk = _normalizeShortcutKeyName(part);
+        if (nk) key = nk;
+      }
+    }
+    if (!key || (!ctrl && !alt && !meta)) return fallback;
+    const out = [];
+    if (ctrl) out.push("Ctrl");
+    if (meta) out.push("Meta");
+    if (alt) out.push("Alt");
+    if (shift) out.push("Shift");
+    out.push(key);
+    return out.join("+");
+  }
+
+  function formatShortcutLabel(rawSpec, { isMac = false } = {}) {
+    const spec = normalizeShortcutSpec(rawSpec);
+    if (spec === "off") return "已禁用";
+    if (!isMac) return spec;
+    return spec
+      .replace(/^Ctrl\+/, "⌘+")
+      .replace(/Meta\+/g, "⌘+")
+      .replace(/Alt\+/g, "⌥+")
+      .replace(/Shift\+/g, "⇧+");
+  }
+
+  function _eventKeyMatchesTarget(ev, targetKey) {
+    if (!ev || !targetKey) return false;
+    const code = String(ev.code || "");
+    const rawKey = String(ev.key || "");
+    if (targetKey === "/") return rawKey === "/" || code === "Slash" || code === "NumpadDivide";
+    if (targetKey === "\\") return rawKey === "\\" || code === "Backslash";
+    if (targetKey === "Space") return rawKey === " " || code === "Space";
+    if (targetKey === "`") return rawKey === "`" || code === "Backquote";
+    if (targetKey === ";") return rawKey === ";" || code === "Semicolon";
+    if (targetKey === ".") return rawKey === "." || code === "Period";
+    if (targetKey === ",") return rawKey === "," || code === "Comma";
+    if (targetKey === "-") return rawKey === "-" || code === "Minus";
+    if (targetKey === "=") return rawKey === "=" || code === "Equal";
+    if (/^[A-Z]$/.test(targetKey)) {
+      return rawKey.toUpperCase() === targetKey || code === `Key${targetKey}`;
+    }
+    if (/^[0-9]$/.test(targetKey)) {
+      return rawKey === targetKey || code === `Digit${targetKey}`;
+    }
+    if (/^F([1-9]|1[0-2])$/.test(targetKey)) {
+      return rawKey.toUpperCase() === targetKey || code === targetKey;
+    }
+    return false;
+  }
+
+  function matchesShortcutEvent(ev, rawSpec, { isMac = false } = {}) {
+    if (!ev || ev.isComposing || ev.repeat) return false;
+    const spec = normalizeShortcutSpec(rawSpec);
+    if (spec === "off") return false;
+    const parts = spec.split("+");
+    const targetKey = parts[parts.length - 1];
+    const mods = new Set(parts.slice(0, -1));
+    const wantCtrl = mods.has("Ctrl");
+    const wantMeta = mods.has("Meta");
+    const wantAlt = mods.has("Alt");
+    const wantShift = mods.has("Shift");
+
+    if (Boolean(ev.altKey) !== wantAlt) return false;
+    if (Boolean(ev.shiftKey) !== wantShift) return false;
+
+    if (isMac && wantCtrl && !wantMeta) {
+      // On macOS, "Ctrl+/" works with either Cmd+/ or Ctrl+/ for natural desktop UX
+      const hasCmdOrCtrl = Boolean(ev.metaKey) || Boolean(ev.ctrlKey);
+      if (!hasCmdOrCtrl) return false;
+    } else {
+      if (Boolean(ev.ctrlKey) !== wantCtrl) return false;
+      if (Boolean(ev.metaKey) !== wantMeta) return false;
+    }
+    return _eventKeyMatchesTarget(ev, targetKey);
+  }
+
+  function formatKeyEventAsShortcut(ev) {
+    if (!ev) return "";
+    const rawKey = String(ev.key || "");
+    if (["Control", "Alt", "Shift", "Meta", "OS", "Dead", "Process"].includes(rawKey)) return "";
+    let key = _normalizeShortcutKeyName(rawKey);
+    if (!key && ev.code) {
+      const code = String(ev.code);
+      if (/^Key([A-Z])$/.test(code)) key = code.slice(3);
+      else if (/^Digit([0-9])$/.test(code)) key = code.slice(5);
+      else if (code === "Slash") key = "/";
+      else if (code === "Backslash") key = "\\";
+      else if (code === "Backquote") key = "`";
+      else if (code === "Semicolon") key = ";";
+      else if (code === "Period") key = ".";
+      else if (code === "Comma") key = ",";
+      else if (code === "Minus") key = "-";
+      else if (code === "Equal") key = "=";
+      else if (code === "Space") key = "Space";
+      else if (/^F([1-9]|1[0-2])$/.test(code)) key = code;
+    }
+    if (!key) return "";
+    if (!ev.ctrlKey && !ev.altKey && !ev.metaKey) return "";
+    const parts = [];
+    if (ev.ctrlKey) parts.push("Ctrl");
+    if (ev.metaKey) parts.push("Meta");
+    if (ev.altKey) parts.push("Alt");
+    if (ev.shiftKey) parts.push("Shift");
+    parts.push(key);
+    return normalizeShortcutSpec(parts.join("+"), "");
+  }
+
   const exportsObj = {
     COMPLETED_JOB_RETENTION_MS,
     COMPLETED_JOB_PRUNE_MS,
@@ -4716,6 +4899,15 @@ ${parts.join("\n")}
     BATCH_TASK_TYPES,
     createBatchJobQueue,
     summarizeBatchProgress,
+    MAX_POPUP_CUSTOM_PROMPTS,
+    DEFAULT_TOGGLE_SHORTCUT,
+    SHORTCUT_PRESETS,
+    getSelectionPopupCustomPrompts,
+    toggleCustomPromptInPopup,
+    normalizeShortcutSpec,
+    formatShortcutLabel,
+    matchesShortcutEvent,
+    formatKeyEventAsShortcut,
   };
 
   if (typeof module !== "undefined" && module.exports) {

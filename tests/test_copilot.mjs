@@ -1555,3 +1555,160 @@ test("v0.8.4 float resize z-index beats header/dock, Zotero 11 multi-library-tab
   assert.match(msSrc, /"插入当前笔记"/);
   assert.match(msSrc, /已插入《\$\{shortNoteTitle\}》 ✓/);
 });
+
+
+test("v0.8.5 global shortcut normalization, formatting, matching (Win & Mac), and key capture", () => {
+  const {
+    DEFAULT_TOGGLE_SHORTCUT,
+    normalizeShortcutSpec,
+    formatShortcutLabel,
+    matchesShortcutEvent,
+    formatKeyEventAsShortcut,
+  } = copilot;
+
+  assert.equal(DEFAULT_TOGGLE_SHORTCUT, "Ctrl+/");
+  assert.equal(normalizeShortcutSpec("ctrl + /"), "Ctrl+/");
+  assert.equal(normalizeShortcutSpec("option+m"), "Alt+M");
+  assert.equal(normalizeShortcutSpec("cmd + shift + k"), "Meta+Shift+K");
+  assert.equal(normalizeShortcutSpec("OFF"), "off");
+  assert.equal(normalizeShortcutSpec("none"), "off");
+  assert.equal(normalizeShortcutSpec("invalid-single-key"), "Ctrl+/");
+  assert.equal(normalizeShortcutSpec("", "Alt+M"), "Alt+M");
+
+  // Platform labels
+  assert.equal(formatShortcutLabel("Ctrl+/", { isMac: false }), "Ctrl+/");
+  assert.equal(formatShortcutLabel("Ctrl+/", { isMac: true }), "⌘+/");
+  assert.equal(formatShortcutLabel("Alt+M", { isMac: true }), "⌥+M");
+  assert.equal(formatShortcutLabel("Ctrl+Shift+M", { isMac: true }), "⌘+⇧+M");
+  assert.equal(formatShortcutLabel("off", { isMac: true }), "已禁用");
+
+  // Matching on Windows
+  assert.equal(
+    matchesShortcutEvent({ key: "/", code: "Slash", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false }, "Ctrl+/", { isMac: false }),
+    true
+  );
+  assert.equal(
+    matchesShortcutEvent({ key: "/", code: "Slash", ctrlKey: false, altKey: false, shiftKey: false, metaKey: true }, "Ctrl+/", { isMac: false }),
+    false
+  );
+  assert.equal(
+    matchesShortcutEvent({ key: "/", code: "Slash", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, repeat: true }, "Ctrl+/", { isMac: false }),
+    false
+  );
+  assert.equal(
+    matchesShortcutEvent({ key: "/", code: "Slash", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, isComposing: true }, "Ctrl+/", { isMac: false }),
+    false
+  );
+  assert.equal(
+    matchesShortcutEvent({ key: "/", code: "Slash", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false }, "off", { isMac: false }),
+    false
+  );
+
+  // Matching on macOS: Ctrl+/ accepts both Cmd+/ and Ctrl+/, Option+M matches ev.code=KeyM even when ev.key is "µ"
+  assert.equal(
+    matchesShortcutEvent({ key: "/", code: "Slash", ctrlKey: false, altKey: false, shiftKey: false, metaKey: true }, "Ctrl+/", { isMac: true }),
+    true
+  );
+  assert.equal(
+    matchesShortcutEvent({ key: "/", code: "Slash", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false }, "Ctrl+/", { isMac: true }),
+    true
+  );
+  assert.equal(
+    matchesShortcutEvent({ key: "µ", code: "KeyM", ctrlKey: false, altKey: true, shiftKey: false, metaKey: false }, "Alt+M", { isMac: true }),
+    true
+  );
+
+  // Key capture formatting (including macOS Option key producing dead/non-ASCII char)
+  assert.equal(
+    formatKeyEventAsShortcut({ key: "k", code: "KeyK", ctrlKey: true, shiftKey: true, altKey: false, metaKey: false }),
+    "Ctrl+Shift+K"
+  );
+  assert.equal(
+    formatKeyEventAsShortcut({ key: "µ", code: "KeyM", ctrlKey: false, shiftKey: false, altKey: true, metaKey: false }),
+    "Alt+M"
+  );
+  assert.equal(
+    formatKeyEventAsShortcut({ key: "Control", code: "ControlLeft", ctrlKey: true }),
+    ""
+  );
+  assert.equal(
+    formatKeyEventAsShortcut({ key: "a", code: "KeyA", ctrlKey: false, altKey: false, metaKey: false }),
+    ""
+  );
+});
+
+
+test("v0.8.5 custom prompts in PDF selection popup preserve flag and enforce 4-item cap", () => {
+  const {
+    MAX_POPUP_CUSTOM_PROMPTS,
+    parseCustomPrompts,
+    upsertCustomPrompt,
+    toggleCustomPromptInPopup,
+    getSelectionPopupCustomPrompts,
+  } = copilot;
+
+  assert.equal(MAX_POPUP_CUSTOM_PROMPTS, 4);
+
+  let list = parseCustomPrompts(JSON.stringify([
+    { id: "p1", label: "提炼公式", prompt: "解释公式", contextType: "full", showInSelectionPopup: true },
+    { id: "p2", label: "找局限", prompt: "找局限", contextType: "full", showInSelectionPopup: false },
+  ]));
+  assert.equal(list[0].showInSelectionPopup, true);
+  assert.equal(list[1].showInSelectionPopup, false);
+
+  // upsert preserves showInSelectionPopup
+  list = upsertCustomPrompt(list, { id: "p3", label: "查方法", prompt: "分析方法", showInSelectionPopup: true });
+  list = upsertCustomPrompt(list, { id: "p4", label: "核对实验", prompt: "核对实验", showInSelectionPopup: true });
+  list = upsertCustomPrompt(list, { id: "p5", label: "列创新点", prompt: "列创新点", showInSelectionPopup: true });
+  list = upsertCustomPrompt(list, { id: "p6", label: "超限指令", prompt: "超限指令", showInSelectionPopup: false });
+
+  assert.equal(getSelectionPopupCustomPrompts(list).length, 4);
+  assert.deepEqual(
+    getSelectionPopupCustomPrompts(list).map((x) => x.id),
+    ["p1", "p3", "p4", "p5"]
+  );
+
+  // Attempting to enable a 5th item must be capped
+  const cappedRes = toggleCustomPromptInPopup(list, "p6", true);
+  assert.equal(cappedRes.capped, true);
+  assert.equal(getSelectionPopupCustomPrompts(cappedRes.list).length, 4);
+
+  // Disabling one frees a slot for p6
+  const offRes = toggleCustomPromptInPopup(cappedRes.list, "p1", false);
+  assert.equal(offRes.capped, false);
+  assert.equal(getSelectionPopupCustomPrompts(offRes.list).length, 3);
+
+  const onRes = toggleCustomPromptInPopup(offRes.list, "p6", true);
+  assert.equal(onRes.capped, false);
+  assert.deepEqual(
+    getSelectionPopupCustomPrompts(onRes.list).map((x) => x.id),
+    ["p3", "p4", "p5", "p6"]
+  );
+});
+
+
+test("v0.8.5 wiring guardrails: prefs, preferences.xhtml controls, global shortcuts, popup prompts & Alt cross-page collector", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const baseDir = nodePath.resolve(new URL("..", import.meta.url).pathname);
+
+  const prefsSrc = nodeFs.readFileSync(nodePath.join(baseDir, "prefs.js"), "utf8");
+  assert.match(prefsSrc, /pref\("extensions\.mingseek\.toggleShortcut",\s*"Ctrl\+\/"\)/);
+  assert.match(prefsSrc, /pref\("extensions\.mingseek\.altMultiSelect",\s*true\)/);
+
+  const prefXml = nodeFs.readFileSync(nodePath.join(baseDir, "content/preferences.xhtml"), "utf8");
+  assert.match(prefXml, /id="ms-toggle-shortcut"/);
+  assert.match(prefXml, /id="ms-toggle-shortcut-custom"/);
+  assert.match(prefXml, /id="ms-alt-multi-select"/);
+  assert.match(prefXml, /id="ms-popup-prompts-box"/);
+
+  const msSrc = nodeFs.readFileSync(nodePath.join(baseDir, "content/mingseek.js"), "utf8");
+  assert.match(msSrc, /this\._installWindowShortcuts\(win\)/);
+  assert.match(msSrc, /this\._installReaderKeyHooks\(reader,\s*rDoc\)/);
+  assert.match(msSrc, /_collectCrossPageReaderSnippet\(reader,\s*rDoc,\s*snippetObj\)/);
+  assert.match(msSrc, /#mingseek-alt-collector/);
+  assert.match(msSrc, /getSelectionPopupCustomPrompts\(this\.loadCustomPrompts\(\)\)/);
+  assert.match(msSrc, /ms-sel-btn-custom/);
+  assert.match(msSrc, /toggleCustomPromptInPopup/);
+  assert.match(msSrc, /if \(!snippets\.length\)\s*\{\s*const rDoc/);
+});

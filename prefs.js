@@ -14,3 +14,5 @@ pref("extensions.mingseek.autoAnnotateSelection", false);
 pref("extensions.mingseek.customPromptsJson", "");
 pref("extensions.mingseek.noteTemplatesJson", "");
 pref("extensions.mingseek.autoSaveTemplateNote", true);
+pref("extensions.mingseek.toggleShortcut", "Ctrl+/");
+pref("extensions.mingseek.altMultiSelect", true);
