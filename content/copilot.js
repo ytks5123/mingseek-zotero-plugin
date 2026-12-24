@@ -3836,6 +3836,17 @@ ${parts.join("\n")}
           annotationKey: String(h.annotationKey || ""),
           annotationItemID: Number.isFinite(Number(h.annotationItemID)) ? Number(h.annotationItemID) : null,
           attachmentID: Number.isFinite(Number(h.attachmentID)) ? Number(h.attachmentID) : null,
+          position: (h.position && typeof h.position === "object" && Number.isInteger(Number(h.position.pageIndex)))
+            ? {
+                pageIndex: Math.max(0, Math.floor(Number(h.position.pageIndex))),
+                rects: Array.isArray(h.position.rects)
+                  ? h.position.rects
+                      .filter((r) => Array.isArray(r) && r.length >= 4)
+                      .slice(0, 8)
+                      .map((r) => [Number(r[0]), Number(r[1]), Number(r[2]), Number(r[3])])
+                  : [],
+              }
+            : null,
           matched: Boolean(h.matched),
           matchMode: String(h.matchMode || ""),
         };

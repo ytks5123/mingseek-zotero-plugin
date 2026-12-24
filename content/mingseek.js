@@ -2960,6 +2960,10 @@
         background: rgba(37, 99, 235, 0.04);
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
       }
+      #mingseek-lo-pane .ms-aa-card.is-active {
+        box-shadow: 0 0 0 1.5px rgba(37, 99, 235, 0.45), 0 2px 8px rgba(37, 99, 235, 0.12);
+        background: rgba(37, 99, 235, 0.06);
+      }
       #mingseek-lo-pane .ms-aa-card-head {
         display: flex;
         align-items: center;
@@ -8162,32 +8166,48 @@
       };
     }
 
-    async navigateToPaperPage(canonicalItem, pageNumber, hostWin = null, { annotationKey = null, position = null, attachmentID = null } = {}) {
+    _clonePlainPdfPosition(position, fallbackPageIndex = 0) {
+      if (!position || typeof position !== "object") return null;
+      try {
+        const rawPos = waiveXray(position);
+        const posPageIdx = Number.isInteger(Number(rawPos.pageIndex))
+          ? Math.max(0, Math.floor(Number(rawPos.pageIndex)))
+          : Math.max(0, Math.floor(Number(fallbackPageIndex) || 0));
+        const rects = Array.isArray(rawPos.rects)
+          ? rawPos.rects
+              .map((r) => (Array.isArray(r) && r.length >= 4 ? [Number(r[0]), Number(r[1]), Number(r[2]), Number(r[3])] : null))
+              .filter((r) => r && r.every((n) => Number.isFinite(n)))
+          : [];
+        return rects.length ? { pageIndex: posPageIdx, rects } : { pageIndex: posPageIdx };
+      } catch {
+        return null;
+      }
+    }
+
+    async navigateToPaperPage(
+      canonicalItem,
+      pageNumber,
+      hostWin = null,
+      { annotationKey = null, position = null, attachmentID = null, preferredReader = null } = {}
+    ) {
       const p = Math.max(1, Math.floor(Number(pageNumber) || 1));
       const targetWin = hostWin || getHostWindow();
-      let plainPosition = null;
-      if (position && typeof position === "object") {
-        try {
-          const rawPos = waiveXray(position);
-          const posPageIdx = Number.isInteger(rawPos.pageIndex) ? rawPos.pageIndex : (p - 1);
-          const rects = Array.isArray(rawPos.rects)
-            ? rawPos.rects
-                .map((r) => (Array.isArray(r) && r.length >= 4 ? [Number(r[0]), Number(r[1]), Number(r[2]), Number(r[3])] : null))
-                .filter(Boolean)
-            : [];
-          plainPosition = rects.length ? { pageIndex: posPageIdx, rects } : { pageIndex: posPageIdx };
-        } catch {
-          plainPosition = null;
+      let plainPosition = this._clonePlainPdfPosition(position, p - 1);
+
+      const buildLocation = (annId, posObj, pageIdx) => {
+        const loc = { pageIndex: Math.max(0, Math.floor(Number(pageIdx) || 0)) };
+        if (annId) loc.annotationID = String(annId);
+        if (posObj && Array.isArray(posObj.rects) && posObj.rects.length) {
+          loc.position = posObj;
+          if (Number.isInteger(posObj.pageIndex)) loc.pageIndex = posObj.pageIndex;
         }
-      }
-      const location = annotationKey
-        ? { annotationID: annotationKey }
-        : (plainPosition ? { pageIndex: plainPosition.pageIndex, position: plainPosition } : { pageIndex: p - 1 });
+        return loc;
+      };
 
       try {
-        // 1. Prefer an already open reader matching this attachment or paper
-        let reader = null;
-        if (attachmentID && Zotero.Reader && Array.isArray(Zotero.Reader._readers)) {
+        // 1. Prefer caller's active reader, then already open reader matching attachment or paper
+        let reader = preferredReader || null;
+        if (!reader && attachmentID && Zotero.Reader && Array.isArray(Zotero.Reader._readers)) {
           reader = Zotero.Reader._readers.find((r) => r && r.itemID === attachmentID) || null;
         }
         if (!reader) {
@@ -8197,11 +8217,65 @@
           if (reader.tabID && targetWin && targetWin.Zotero_Tabs && typeof targetWin.Zotero_Tabs.select === "function") {
             try { targetWin.Zotero_Tabs.select(reader.tabID); } catch {}
           }
+
+          let effectiveAnnKey = annotationKey ? String(annotationKey) : "";
+          let effectivePos = plainPosition;
+          let effectivePageIdx = (effectivePos && Number.isInteger(effectivePos.pageIndex)) ? effectivePos.pageIndex : (p - 1);
+
+          // Verify whether annotationKey actually belongs to THIS reader's PDF attachment;
+          // if yes, recover its live position and sync it to reader._internalReader if not yet loaded!
+          if (effectiveAnnKey && reader.itemID) {
+            try {
+              const rAtt = Zotero.Items.get(reader.itemID);
+              let liveAnn = null;
+              if (rAtt && rAtt.libraryID && typeof Zotero.Items.getByLibraryAndKey === "function") {
+                const cand = Zotero.Items.getByLibraryAndKey(rAtt.libraryID, effectiveAnnKey);
+                if (cand && cand.isAnnotation && cand.isAnnotation() && cand.parentID === rAtt.id && !cand.deleted) {
+                  liveAnn = cand;
+                }
+              }
+              if (liveAnn) {
+                if (!effectivePos && liveAnn.annotationPosition) {
+                  try {
+                    const parsedPos = JSON.parse(liveAnn.annotationPosition);
+                    const cloned = this._clonePlainPdfPosition(parsedPos, p - 1);
+                    if (cloned) {
+                      effectivePos = cloned;
+                      effectivePageIdx = cloned.pageIndex;
+                    }
+                  } catch {}
+                }
+                try {
+                  const ir = waiveXray(reader._internalReader);
+                  const stateAnns = ir && ir._state && Array.isArray(ir._state.annotations) ? ir._state.annotations : null;
+                  const alreadyInReader = Boolean(stateAnns && stateAnns.some((a) => a && a.id === effectiveAnnKey));
+                  if (!alreadyInReader && typeof reader.setAnnotations === "function") {
+                    await reader.setAnnotations([liveAnn]);
+                  }
+                } catch {}
+              } else {
+                // Annotation does not belong to this PDF attachment (or was deleted):
+                // drop mismatched annotationID so Zotero falls straight through to position / pageIndex!
+                effectiveAnnKey = "";
+              }
+            } catch {}
+          }
+
+          const location = buildLocation(effectiveAnnKey, effectivePos, effectivePageIdx);
           if (typeof reader.navigate === "function") {
             try {
               await reader.navigate(location);
             } catch {
-              await reader.navigate({ pageIndex: p - 1 });
+              await reader.navigate({ pageIndex: effectivePageIdx });
+            }
+            return true;
+          }
+          const ir = waiveXray(reader._internalReader);
+          if (ir && typeof ir.navigate === "function") {
+            try {
+              await ir.navigate(location);
+            } catch {
+              await ir.navigate({ pageIndex: effectivePageIdx });
             }
             return true;
           }
@@ -8214,8 +8288,9 @@
           att = resolved ? resolved.attachment : null;
         }
         if (att && Zotero.Reader && typeof Zotero.Reader.open === "function") {
+          const openLoc = buildLocation(annotationKey, plainPosition, p - 1);
           try {
-            await Zotero.Reader.open(att.id, location, { window: targetWin });
+            await Zotero.Reader.open(att.id, openLoc, { window: targetWin });
           } catch {
             await Zotero.Reader.open(att.id, { pageIndex: p - 1 }, { window: targetWin });
           }
@@ -8229,6 +8304,87 @@
       toast.addDescription(`未找到可打开的本地 PDF 附件（目标：第 ${p} 页）。`);
       toast.startCloseTimer(3200);
       return false;
+    }
+
+    async _jumpToAutoAnnotationInReader(reader, canonicalItem, h, hostWin = null) {
+      if (!h) return false;
+      const targetWin = hostWin || (reader && reader._window) || getHostWindow();
+      const targetPage = Math.max(1, Math.floor(Number(h.page) || 1));
+      const readerAtt = reader && reader.itemID ? Zotero.Items.get(reader.itemID) : null;
+      const sameAtt = Boolean(readerAtt && h.attachmentID && readerAtt.id === h.attachmentID);
+
+      let resolvedAnnKey = "";
+      let resolvedPos = sameAtt ? this._clonePlainPdfPosition(h.position, targetPage - 1) : null;
+      let resolvedPage = targetPage;
+
+      // 1. Check live Zotero annotations on THIS open reader's attachment (exact key first, then quote/comment fuzzy match)
+      if (readerAtt && typeof readerAtt.getAnnotations === "function") {
+        try {
+          const anns = [...readerAtt.getAnnotations()].filter((a) => a && a.isAnnotation && a.isAnnotation() && !a.deleted);
+          let matchedAnn = null;
+          if (h.annotationKey) {
+            matchedAnn = anns.find((a) => a.key === h.annotationKey) || null;
+          }
+          if (!matchedAnn) {
+            const qNorm = String(h.quote || "").replace(/\s+/g, "").toLowerCase().slice(0, 36);
+            const cNorm = String(h.comment || "").replace(/\s+/g, "").toLowerCase().slice(0, 28);
+            const pIdxTarget = targetPage - 1;
+            matchedAnn = anns.find((a) => {
+              let aPos = null;
+              try { aPos = JSON.parse(a.annotationPosition || "null"); } catch {}
+              const aPageIdx = aPos && Number.isInteger(aPos.pageIndex) ? aPos.pageIndex : -1;
+              if (aPageIdx >= 0 && Math.abs(aPageIdx - pIdxTarget) > 1) return false;
+              const aTxt = String(a.annotationText || "").replace(/\s+/g, "").toLowerCase();
+              const aCmt = String(a.annotationComment || "").replace(/\s+/g, "").toLowerCase();
+              if (qNorm && qNorm.length >= 10 && aTxt && (aTxt.includes(qNorm) || qNorm.includes(aTxt.slice(0, 24)))) {
+                return true;
+              }
+              if (cNorm && cNorm.length >= 10 && aCmt && aCmt.includes(cNorm)) {
+                return true;
+              }
+              return false;
+            }) || null;
+          }
+          if (matchedAnn) {
+            resolvedAnnKey = matchedAnn.key;
+            try {
+              const parsedPos = JSON.parse(matchedAnn.annotationPosition || "null");
+              const cloned = this._clonePlainPdfPosition(parsedPos, targetPage - 1);
+              if (cloned) {
+                resolvedPos = cloned;
+                resolvedPage = cloned.pageIndex + 1;
+              }
+            } catch {}
+          }
+        } catch {}
+      }
+
+      // 2. If no live annotation exists on this reader's PDF (e.g. bilingual vs original PDF or deleted highlight),
+      //    try fast in-memory quote match on this reader's native page chars so Zotero scrolls straight to the sentence & flashes it!
+      if (!resolvedAnnKey && !resolvedPos && reader && h.quote && this._copilotModule && typeof this._copilotModule.matchQuoteToZoteroChars === "function") {
+        try {
+          const ir = waiveXray(reader._internalReader);
+          const pv = waiveXray(ir && ir._primaryView);
+          const docData = waiveXray(pv && pv._documentData);
+          if (docData && typeof docData.ensurePage === "function") {
+            const pd = await docData.ensurePage(Math.max(0, targetPage - 1));
+            const plainChars = clonePlainZoteroChars(pd && pd.chars);
+            if (plainChars.length) {
+              const m = this._copilotModule.matchQuoteToZoteroChars(h.quote, plainChars, { pageIndex: Math.max(0, targetPage - 1) });
+              if (m && Array.isArray(m.rects) && m.rects.length) {
+                resolvedPos = this._clonePlainPdfPosition({ pageIndex: Math.max(0, targetPage - 1), rects: m.rects }, targetPage - 1);
+              }
+            }
+          }
+        } catch {}
+      }
+
+      return this.navigateToPaperPage(canonicalItem, resolvedPage, targetWin, {
+        annotationKey: resolvedAnnKey || null,
+        position: resolvedPos,
+        attachmentID: (reader && reader.itemID) || h.attachmentID || null,
+        preferredReader: reader || null,
+      });
     }
 
     async _jumpToCollectedSnippet(canonicalItem, session, snip, hostWin = null) {
@@ -10884,6 +11040,8 @@
             key: ann.key,
             itemID: ann.id,
             attachmentID: attachment.id,
+            position: annPos || null,
+            savedItem: ann,
             matchMode: matched ? matched.matchMode : "reused",
           };
         }
@@ -10959,6 +11117,8 @@
         key: (saved && saved.key) || key,
         itemID: (saved && saved.id) || null,
         attachmentID: attachment.id,
+        position: annJson.position || null,
+        savedItem: saved || null,
         matchMode: finalMatchMode,
       };
     }
@@ -11127,6 +11287,7 @@
         const existingAnns = typeof attachment.getAnnotations === "function" ? [...attachment.getAnnotations()] : [];
         let highlightHits = 0;
         let pinHits = 0;
+        const writtenItemsForReader = [];
 
         for (let i = 0; i < parsed.highlights.length; i += 1) {
           if (abortController && abortController.signal.aborted) {
@@ -11146,13 +11307,24 @@
               h.annotationKey = wrote.key || "";
               h.annotationItemID = wrote.itemID || null;
               h.attachmentID = wrote.attachmentID || attachment.id;
+              h.position = wrote.position || null;
               h.matched = wrote.matchMode !== "page_pin";
               h.matchMode = wrote.matchMode || "";
+              if (wrote.savedItem) writtenItemsForReader.push(wrote.savedItem);
               if (h.matched) highlightHits += 1;
               else pinHits += 1;
             }
           } catch (wErr) {
             log(`Write single auto-annotation #${i + 1} skipped: ${wErr}`);
+          }
+        }
+
+        // Immediately sync newly created annotations into any open reader showing this attachment
+        if (writtenItemsForReader.length && Zotero.Reader && Array.isArray(Zotero.Reader._readers)) {
+          for (const openR of Zotero.Reader._readers) {
+            if (openR && openR.itemID === attachment.id && typeof openR.setAnnotations === "function") {
+              try { await openR.setAnnotations(writtenItemsForReader); } catch {}
+            }
           }
         }
 
@@ -11956,11 +12128,20 @@
             appendInlineMarkdownNodes(rDoc, cmtP, normCmt, copilotMod, (pNum) => jumpToPage(pNum));
             cEl.appendChild(cmtP);
           }
-          cEl.addEventListener("click", () => {
-            void this.navigateToPaperPage(canonicalItem, h.page || 1, hostWin, {
-              annotationKey: h.annotationKey || "",
-              attachmentID: h.attachmentID || (reader && reader.itemID) || null,
-            });
+          cEl.addEventListener("click", (ev) => {
+            // Avoid jumping if user just dragged to copy text inside the card or clicked an inline page citation
+            if (ev && ev.target && typeof ev.target.closest === "function" && ev.target.closest(".ms-cite-pill, a, button")) {
+              return;
+            }
+            try {
+              const selTxt = rDoc.defaultView && rDoc.defaultView.getSelection ? String(rDoc.defaultView.getSelection().toString() || "").trim() : "";
+              if (selTxt) return;
+            } catch {}
+            for (const sib of listEl.querySelectorAll(".ms-aa-card.is-active")) {
+              sib.classList.remove("is-active");
+            }
+            cEl.classList.add("is-active");
+            void this._jumpToAutoAnnotationInReader(reader, canonicalItem, h, hostWin);
           });
           listEl.appendChild(cEl);
         }

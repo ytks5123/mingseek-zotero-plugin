@@ -1727,3 +1727,37 @@ test("v0.8.6 collected snippet pills and Alt-collector page chips jump to corres
   assert.match(msSrc, /ms-ac-page/);
   assert.match(msSrc, /this\._jumpToCollectedSnippet\(state\.singleItem,\s*singleSessForSnip,\s*snip,\s*hostWin\)/);
 });
+
+
+test("v0.8.7 AI annotate card jump preserves position, always passes pageIndex fallback, verifies attachment ownership & syncs reader annotations", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+
+  // 1. sanitizeAutoAnnotationsForStorage preserves compact position
+  const sanitized = copilot.sanitizeAutoAnnotationsForStorage({
+    highlights: [
+      {
+        id: "h1",
+        category: "method",
+        page: 4,
+        quote: "the Jaya operators only reconstruct the MS and OS vectors",
+        comment: "核心方法说明",
+        annotationKey: "ABCD1234",
+        attachmentID: 42,
+        position: { pageIndex: 3, rects: [[72, 410, 290, 424]] },
+        matched: true,
+      },
+    ],
+  });
+  assert.ok(sanitized && sanitized.highlights.length === 1);
+  assert.deepEqual(sanitized.highlights[0].position, { pageIndex: 3, rects: [[72, 410, 290, 424]] });
+
+  // 2. mingseek.js navigation & AI annotate card jump guardrails
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+  assert.match(msSrc, /async _jumpToAutoAnnotationInReader\(reader,\s*canonicalItem,\s*h,\s*hostWin = null\)/);
+  assert.match(msSrc, /this\._jumpToAutoAnnotationInReader\(reader,\s*canonicalItem,\s*h,\s*hostWin\)/);
+  assert.match(msSrc, /preferredReader = null/);
+  assert.match(msSrc, /const loc = \{ pageIndex: Math\.max\(0,/);
+  assert.match(msSrc, /await reader\.setAnnotations\(\[liveAnn\]\)/);
+  assert.match(msSrc, /await openR\.setAnnotations\(writtenItemsForReader\)/);
+});
