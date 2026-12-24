@@ -1931,3 +1931,74 @@ test("v0.9.0 wiring guardrails: prefs, Obsidian settings UI, native Bird's-Eye Z
   assert.match(msSrc, /"打开鸟瞰"/);
   assert.match(msSrc, /dataset\.msAct = "open-birdseye"/);
 });
+
+
+test("v0.9.2 parseObsidianCanvasToBirdseye recovers both lossless _mingseek snapshot and pure Obsidian JSON Canvas 1.0", () => {
+  const {
+    parseBirdseyeCanvasResponse,
+    exportBirdseyeToObsidianCanvasJson,
+    parseObsidianCanvasToBirdseye,
+    sanitizeBirdseyeForStorage,
+  } = copilot;
+
+  const orig = parseBirdseyeCanvasResponse(JSON.stringify({
+    meta: { title: "Sync Paper", authors: "Bob", year: "2024", venue: "NeurIPS", tldr: "核心速览" },
+    groups: [
+      { id: "g1", title: "1. 背景", color: "1", cards: [{ id: "c1", title: "问题", body: "细节描述", page: 2, quote: "verbatim anchor" }] },
+    ],
+    concepts: [{ id: "k1", title: "术语", body: "定义", page: 5, quote: "term anchor", linkTo: "c1" }],
+    edges: [],
+  }));
+
+  // 1. Lossless embedded _mingseek snapshot (e.g. synced Zotero .canvas attachment)
+  const canvasWithMeta = exportBirdseyeToObsidianCanvasJson(orig, { attachmentKey: "ATT11111" });
+  canvasWithMeta._mingseek = { version: 1, birdseye: sanitizeBirdseyeForStorage(orig) };
+  const fromSnap = parseObsidianCanvasToBirdseye(JSON.stringify(canvasWithMeta));
+  assert.ok(fromSnap && fromSnap.groups.length === 1);
+  assert.equal(fromSnap.groups[0].cards[0].quote, "verbatim anchor");
+  assert.equal(fromSnap.concepts[0].quote, "term anchor");
+
+  // 2. Pure Obsidian JSON Canvas 1.0 (without _mingseek, e.g. after editing in Obsidian)
+  const pureCanvas = exportBirdseyeToObsidianCanvasJson(orig, { attachmentKey: "ATT11111" });
+  const fromPure = parseObsidianCanvasToBirdseye(JSON.stringify(pureCanvas));
+  assert.ok(fromPure && fromPure.groups.length === 1);
+  assert.equal(fromPure.meta.title, "Sync Paper");
+  assert.equal(fromPure.groups[0].cards[0].title, "问题");
+  assert.equal(fromPure.groups[0].cards[0].page, 2);
+  assert.equal(fromPure.concepts.length, 1);
+  assert.equal(fromPure.concepts[0].title, "术语");
+  assert.equal(fromPure.concepts[0].page, 5);
+});
+
+
+test("v0.9.2 canvas 60fps perf (1x1 SVG, rAF, translate3d, no backdrop-filter) + .canvas attachment + records switcher guardrails", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const baseDir = nodePath.resolve(new URL("..", import.meta.url).pathname);
+
+  const prefsSrc = nodeFs.readFileSync(nodePath.join(baseDir, "prefs.js"), "utf8");
+  assert.match(prefsSrc, /pref\("extensions\.mingseek\.birdseyeAttachCanvas",\s*true\)/);
+
+  const prefXml = nodeFs.readFileSync(nodePath.join(baseDir, "content/preferences.xhtml"), "utf8");
+  assert.match(prefXml, /id="ms-birdseye-attach-canvas"/);
+
+  const msSrc = nodeFs.readFileSync(nodePath.join(baseDir, "content/mingseek.js"), "utf8");
+  assert.match(msSrc, /BIRDSEYE_CSS_VERSION = "0\.9\.2-be-v1"/);
+  // Ensure 4000x4000 SVG backing texture & backdrop-filter on zoombar are gone
+  const beStart = msSrc.indexOf("function ensureBirdseyeCanvasStyles");
+  const beEnd = msSrc.indexOf("class MingSeekPlugin");
+  const beCss = msSrc.slice(beStart, beEnd);
+  assert.equal(beCss.includes("backdrop-filter"), false, "zoombar must not use GPU-stalling backdrop-filter");
+  assert.match(beCss, /\.ms-be-stage\.is-dragging \.ms-be-card/);
+
+  assert.match(msSrc, /svgEl\.setAttribute\("width",\s*"1"\)/);
+  assert.match(msSrc, /bindGpuNodeDrag\(/);
+  assert.match(msSrc, /updateEdgesInPlace\(/);
+  assert.match(msSrc, /translate3d\(/);
+  assert.match(msSrc, /_saveOrUpdateBirdseyeAttachment\(/);
+  assert.match(msSrc, /_loadBirdseyeFromCanvasAttachment\(/);
+  assert.match(msSrc, /_isBirdseyeCanvasAttachment\(/);
+  assert.match(msSrc, /_listAllBirdseyeRecords\(/);
+  assert.match(msSrc, /"鸟瞰 ✓"/);
+  assert.match(msSrc, /"打开已有文献鸟瞰（画布）"/);
+});

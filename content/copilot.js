@@ -5265,6 +5265,7 @@ ${parts.join("\n")}
       modeLabel: String(raw.modeLabel || "").slice(0, 40),
       attachmentID: Number.isFinite(Number(raw.attachmentID)) ? Number(raw.attachmentID) : null,
       attachmentKey: String(raw.attachmentKey || "").slice(0, 32),
+      canvasAttachmentKey: String(raw.canvasAttachmentKey || "").slice(0, 32),
       generatedAt: Number(raw.generatedAt || 0) || Date.now(),
     };
   }
@@ -5476,6 +5477,156 @@ ${parts.join("\n")}
     return `请结合论文原文，进一步深入讲解「${card.title || "该要点"}」${gPart}${pPart}：\n当前鸟瞰要点：${card.body || ""}${quotePart}\n请补充原文的详细推导、前提条件或实验支撑，并标注页码 [P页码]。`;
   }
 
+  function parseObsidianCanvasToBirdseye(canvasObjOrJson, { fallbackMeta = {} } = {}) {
+    let obj = null;
+    if (typeof canvasObjOrJson === "string") {
+      try { obj = JSON.parse(canvasObjOrJson); } catch { return null; }
+    } else if (canvasObjOrJson && typeof canvasObjOrJson === "object") {
+      obj = canvasObjOrJson;
+    }
+    if (!obj || typeof obj !== "object") return null;
+
+    // 1. Prefer lossless embedded MingSeek snapshot when present (e.g. synced Zotero .canvas attachment)
+    if (obj._mingseek && obj._mingseek.birdseye && typeof obj._mingseek.birdseye === "object") {
+      const restored = sanitizeBirdseyeForStorage(obj._mingseek.birdseye);
+      if (restored && Array.isArray(restored.groups) && restored.groups.length) {
+        return restored;
+      }
+    }
+
+    // 2. Fallback: reconstruct cleanly from pure Obsidian JSON Canvas 1.0 { nodes, edges }
+    const nodes = Array.isArray(obj.nodes) ? obj.nodes : [];
+    const edgesRaw = Array.isArray(obj.edges) ? obj.edges : [];
+    if (!nodes.length) return null;
+
+    const groupNodes = nodes.filter((n) => n && n.type === "group");
+    const textNodes = nodes.filter((n) => n && n.type === "text");
+    const metaNode = textNodes.find((n) => n.id === "meta") || null;
+
+    const meta = {
+      title: String(fallbackMeta.title || "文献鸟瞰").slice(0, 220),
+      authors: String(fallbackMeta.authors || "").slice(0, 220),
+      affiliation: "",
+      year: String(fallbackMeta.year || "").slice(0, 24),
+      venue: String(fallbackMeta.venue || "").slice(0, 140),
+      tldr: "",
+    };
+    if (metaNode) {
+      if (Number.isFinite(Number(metaNode.x))) meta.x = Math.round(Number(metaNode.x));
+      if (Number.isFinite(Number(metaNode.y))) meta.y = Math.round(Number(metaNode.y));
+      const mText = String(metaNode.text || "");
+      const tM = mText.match(/\*\*论文标题\*\*：([^\n]+)/);
+      const aM = mText.match(/\*\*作者\*\*：([^\n]+)/);
+      const afM = mText.match(/\*\*机构\*\*：([^\n]+)/);
+      const sM = mText.match(/\*\*来源\*\*：([^\n]+)/);
+      if (tM) meta.title = tM[1].trim().slice(0, 220);
+      if (aM) meta.authors = aM[1].trim().slice(0, 220);
+      if (afM) meta.affiliation = afM[1].trim().slice(0, 180);
+      if (sM) {
+        const sp = sM[1].split("·").map((x) => x.trim()).filter(Boolean);
+        if (sp[0] && /^\d{4}$/.test(sp[0])) {
+          meta.year = sp[0];
+          meta.venue = sp.slice(1).join(" · ").slice(0, 140);
+        } else {
+          meta.venue = sM[1].trim().slice(0, 140);
+        }
+      }
+      const paras = mText
+        .split(/\n{2,}/)
+        .map((p) => p.trim())
+        .filter((p) => p && !p.startsWith("**论文标题**") && !p.startsWith("[📄"));
+      if (paras.length) meta.tldr = paras[0].slice(0, 420);
+    }
+
+    const parseCardText = (rawText, fallbackTitle) => {
+      let s = String(rawText || "").trim();
+      let page = 1;
+      const pageM = s.match(/\[↗\s*P(\d+)\]\([^)]+\)\s*$/) || s.match(/\[P(\d+)\]\s*$/);
+      if (pageM) {
+        page = Math.max(1, parseInt(pageM[1], 10) || 1);
+        s = s.slice(0, pageM.index).trim();
+      }
+      let title = fallbackTitle;
+      let body = s;
+      const hM = s.match(/^#{1,4}\s+([^\n]+)\n*([\s\S]*)$/);
+      const bM = !hM ? s.match(/^\*\*([^\n*]+)\*\*\n*([\s\S]*)$/) : null;
+      if (hM) {
+        title = hM[1].trim();
+        body = hM[2].trim();
+      } else if (bM) {
+        title = bM[1].trim();
+        body = bM[2].trim();
+      }
+      return { title: title.slice(0, 80), body: body.slice(0, 700), page };
+    };
+
+    const usedCardIds = new Set();
+    const groups = groupNodes.slice(0, BIRDSEYE_MAX_GROUPS).map((gn, gi) => {
+      const gx = Number(gn.x) || 0;
+      const gy = Number(gn.y) || 0;
+      const gw = Number(gn.width) || 376;
+      const gh = Number(gn.height) || 260;
+      const inside = textNodes.filter((tn) => {
+        if (!tn || tn.id === "meta" || usedCardIds.has(tn.id)) return false;
+        const cx = (Number(tn.x) || 0) + (Number(tn.width) || 200) / 2;
+        const cy = (Number(tn.y) || 0) + (Number(tn.height) || 100) / 2;
+        return cx >= gx - 8 && cx <= gx + gw + 8 && cy >= gy - 8 && cy <= gy + gh + 8;
+      });
+      const cards = inside.slice(0, BIRDSEYE_MAX_CARDS_PER_GROUP).map((tn, ci) => {
+        usedCardIds.add(tn.id);
+        const parsed = parseCardText(tn.text, `要点 ${ci + 1}`);
+        return {
+          id: String(tn.id || `c_${gi}_${ci}`),
+          title: parsed.title,
+          body: parsed.body,
+          page: parsed.page,
+          quote: "",
+          x: Math.round(Number(tn.x) || 0),
+          y: Math.round(Number(tn.y) || 0),
+          width: Math.round(Number(tn.width) || 340),
+        };
+      });
+      return {
+        id: String(gn.id || `g_${gi + 1}`),
+        title: String(gn.label || `模块 ${gi + 1}`).slice(0, 60),
+        color: _normalizeBirdseyeColorCode(gn.color, gi),
+        x: Math.round(gx),
+        y: Math.round(gy),
+        cards,
+      };
+    }).filter((g) => g.cards.length > 0);
+
+    const concepts = textNodes
+      .filter((tn) => tn && tn.id !== "meta" && !usedCardIds.has(tn.id))
+      .slice(0, BIRDSEYE_MAX_CONCEPTS)
+      .map((tn, ki) => {
+        const parsed = parseCardText(tn.text, `概念 ${ki + 1}`);
+        return {
+          id: String(tn.id || `k_${ki + 1}`),
+          title: parsed.title,
+          body: parsed.body,
+          page: parsed.page,
+          quote: "",
+          linkTo: "",
+          x: Math.round(Number(tn.x) || 0),
+          y: Math.round(Number(tn.y) || 0),
+        };
+      });
+
+    if (!groups.length && concepts.length) {
+      groups.push({ id: "g1", title: "核心要点", color: "1", cards: concepts.splice(0, BIRDSEYE_MAX_CARDS_PER_GROUP) });
+    }
+    if (!groups.length) return null;
+
+    const edges = edgesRaw.slice(0, BIRDSEYE_MAX_EDGES).map((e) => ({
+      from: String(e.fromNode || e.from || ""),
+      to: String(e.toNode || e.to || ""),
+      label: String(e.label || ""),
+    })).filter((e) => e.from && e.to);
+
+    return sanitizeBirdseyeForStorage({ meta, groups, concepts, edges });
+  }
+
   const exportsObj = {
     COMPLETED_JOB_RETENTION_MS,
     COMPLETED_JOB_PRUNE_MS,
@@ -5616,6 +5767,7 @@ ${parts.join("\n")}
     buildBirdseyeMarkdown,
     buildBirdseyeNoteHtml,
     buildBirdseyeCardAskPrompt,
+    parseObsidianCanvasToBirdseye,
   };
 
   if (typeof module !== "undefined" && module.exports) {

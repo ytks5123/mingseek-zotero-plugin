@@ -19,3 +19,4 @@ pref("extensions.mingseek.altMultiSelect", true);
 pref("extensions.mingseek.obsidianVaultPath", "");
 pref("extensions.mingseek.obsidianSubdir", "MingSeek/文献鸟瞰");
 pref("extensions.mingseek.obsidianAutoOpen", true);
+pref("extensions.mingseek.birdseyeAttachCanvas", true);

@@ -5745,7 +5745,7 @@
     return api;
   }
 
-  const BIRDSEYE_CSS_VERSION = "0.9.1-be-v1";
+  const BIRDSEYE_CSS_VERSION = "0.9.2-be-v1";
 
   function ensureBirdseyeCanvasStyles(doc) {
     if (!doc) return;
@@ -5957,8 +5957,113 @@
         cursor: grab;
         user-select: none;
       }
-      .ms-be-stage.is-panning {
+      .ms-be-stage.is-panning,
+      .ms-be-stage.is-dragging {
         cursor: grabbing;
+      }
+      .ms-be-stage.is-panning .ms-be-card,
+      .ms-be-stage.is-panning .ms-be-meta,
+      .ms-be-stage.is-panning .ms-be-concept,
+      .ms-be-stage.is-panning .ms-be-group,
+      .ms-be-stage.is-dragging .ms-be-card,
+      .ms-be-stage.is-dragging .ms-be-meta,
+      .ms-be-stage.is-dragging .ms-be-concept,
+      .ms-be-stage.is-dragging .ms-be-group {
+        transition: none !important;
+        pointer-events: none !important;
+      }
+      .ms-be-hist-menu {
+        position: absolute;
+        left: 0;
+        top: 34px;
+        width: 340px;
+        max-height: 400px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 11px;
+        box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
+        padding: 8px;
+        z-index: 65;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        box-sizing: border-box;
+      }
+      .ms-be-hist-search {
+        width: 100%;
+        height: 30px;
+        padding: 0 9px;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        font-size: 12px;
+        color: #0f172a;
+        background: #f8fafc;
+        box-sizing: border-box;
+      }
+      .ms-be-hist-list {
+        overflow-y: auto;
+        max-height: 330px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .ms-be-hist-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 8px;
+        border-radius: 7px;
+        cursor: pointer;
+        border: 1px solid transparent;
+      }
+      .ms-be-hist-row:hover {
+        background: #eff6ff;
+        border-color: #bfdbfe;
+      }
+      .ms-be-hist-row.is-cur {
+        background: #f5f3ff;
+        border-color: #c4b5fd;
+      }
+      .ms-be-hist-main {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .ms-be-hist-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: #0f172a;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ms-be-hist-meta {
+        font-size: 10.5px;
+        color: #64748b;
+      }
+      .ms-be-root button.ms-be-hist-del {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        flex: 0 0 auto !important;
+        width: 22px !important;
+        height: 22px !important;
+        min-height: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        border-radius: 6px !important;
+        background: transparent !important;
+        color: #94a3b8 !important;
+        font-size: 13px !important;
+        cursor: pointer !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      .ms-be-root button.ms-be-hist-del:hover {
+        background: #fee2e2 !important;
+        color: #dc2626 !important;
       }
       .ms-be-world {
         position: absolute;
@@ -6150,10 +6255,9 @@
         gap: 4px;
         padding: 5px 8px;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.94);
+        background: rgba(255, 255, 255, 0.97);
         border: 1px solid #cbd5e1;
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
-        backdrop-filter: blur(8px);
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
       }
       button.ms-be-zbtn {
         appearance: none;
@@ -6272,7 +6376,12 @@
         .ms-be-card-title { color: #f8fafc; }
         .ms-be-card-body { color: #cbd5e1; }
         .ms-be-card-foot { background: rgba(15, 23, 42, 0.55); border-top-color: #334155; }
-        .ms-be-zoombar { background: rgba(15, 23, 42, 0.92); border-color: #334155; }
+        .ms-be-zoombar { background: rgba(15, 23, 42, 0.96); border-color: #334155; }
+        .ms-be-hist-menu { background: #1e293b; border-color: #334155; }
+        .ms-be-hist-search { background: #0f172a; border-color: #334155; color: #f1f5f9; }
+        .ms-be-hist-title { color: #f8fafc; }
+        .ms-be-hist-row:hover { background: rgba(59, 130, 246, 0.18); border-color: rgba(96, 165, 250, 0.4); }
+        .ms-be-hist-row.is-cur { background: rgba(139, 92, 246, 0.22); border-color: rgba(167, 139, 250, 0.45); }
         button.ms-be-zbtn { color: #e2e8f0; }
         .ms-be-zval { color: #cbd5e1; }
         .ms-be-center-card { background: #1e293b; border-color: #334155; }
@@ -6349,6 +6458,7 @@
         obsidianVaultPath: String(getPref("obsidianVaultPath", "") || "").trim(),
         obsidianSubdir: String(getPref("obsidianSubdir", "MingSeek/文献鸟瞰") || "MingSeek/文献鸟瞰").trim(),
         obsidianAutoOpen: Boolean(getPref("obsidianAutoOpen", true)),
+        birdseyeAttachCanvas: Boolean(getPref("birdseyeAttachCanvas", true)),
       };
     }
 
@@ -6712,6 +6822,7 @@
         const obBrowseEl = byId("ms-obsidian-browse");
         const obSubdirEl = byId("ms-obsidian-subdir");
         const obAutoOpenEl = byId("ms-obsidian-auto-open");
+        const beAttachEl = byId("ms-birdseye-attach-canvas");
         const obHintEl = byId("ms-obsidian-hint");
 
         const syncObsidianUi = () => {
@@ -6719,6 +6830,7 @@
           if (obVaultEl) obVaultEl.value = latest.obsidianVaultPath || "";
           if (obSubdirEl) obSubdirEl.value = latest.obsidianSubdir || "MingSeek/文献鸟瞰";
           if (obAutoOpenEl) obAutoOpenEl.checked = Boolean(latest.obsidianAutoOpen);
+          if (beAttachEl) beAttachEl.checked = Boolean(latest.birdseyeAttachCanvas);
           if (obHintEl) {
             obHintEl.textContent = latest.obsidianVaultPath
               ? `已配置 Obsidian 仓库：${latest.obsidianVaultPath}（可一键导出 .canvas 画布或 .md 文档）`
@@ -6736,6 +6848,11 @@
           obSubdirEl.addEventListener("change", () => {
             setPref("obsidianSubdir", String(obSubdirEl.value || "").trim() || "MingSeek/文献鸟瞰");
             syncObsidianUi();
+          });
+        }
+        if (beAttachEl) {
+          beAttachEl.addEventListener("change", () => {
+            setPref("birdseyeAttachCanvas", Boolean(beAttachEl.checked));
           });
         }
         if (obAutoOpenEl) {
@@ -6936,7 +7053,15 @@
           }
           const bei = doc.getElementById("mingseek-open-birdseye");
           if (bei) {
-            bei.setAttribute("label", sel.length >= 2 ? `明识 AI 文献鸟瞰画布（批量 ${sel.length} 篇）…` : "明识 AI 文献鸟瞰（交互画布）");
+            if (sel.length >= 2) {
+              bei.setAttribute("label", `明识 AI 文献鸟瞰画布（批量 ${sel.length} 篇）…`);
+            } else if (sel.length === 1) {
+              const tBe = this._resolveCanonicalTarget(sel[0]);
+              const hasBe = Boolean(tBe && this._hasExistingPaperResult(tBe.canonicalItem, tBe.canonicalKey, "birdseye"));
+              bei.setAttribute("label", hasBe ? "打开已有文献鸟瞰（画布）" : "明识 AI 文献鸟瞰（交互画布）");
+            } else {
+              bei.setAttribute("label", "明识 AI 文献鸟瞰（交互画布）");
+            }
           }
           const ai = doc.getElementById("mingseek-open-auto-annotate");
           if (ai) {
@@ -7124,10 +7249,47 @@
     _installWindowShortcuts(win) {
       if (!win) return;
       if (this._shortcutCleanups.has(win)) return;
-      const cleanup = this._bindKeyHooksOnTarget(win, win);
-      if (cleanup) {
-        this._shortcutCleanups.set(win, cleanup);
-      }
+      const keyCleanup = this._bindKeyHooksOnTarget(win, win);
+
+      // v0.9.2 Intercept double-click / Enter on [明识鸟瞰] .canvas child attachments in Zotero item tree
+      const tryOpenSelectedBirdseyeAttachment = (ev) => {
+        try {
+          const tgt = ev && ev.target;
+          const inTree = Boolean(
+            tgt && typeof tgt.closest === "function"
+            && tgt.closest("#zotero-items-tree, .virtualized-table, .item-tree")
+          );
+          if (!inTree) return false;
+          const zp = (win && win.ZoteroPane) || (Zotero.getActiveZoteroPane && Zotero.getActiveZoteroPane());
+          const sel = zp && typeof zp.getSelectedItems === "function" ? (zp.getSelectedItems() || []) : [];
+          if (sel.length !== 1 || !this._isBirdseyeCanvasAttachment(sel[0])) return false;
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+          void this.openBirdseyeCanvasForItem(sel[0], { hostWin: win, autoGenerate: false });
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      const onTreeDblClick = (ev) => {
+        if (ev && ev.button === 0) tryOpenSelectedBirdseyeAttachment(ev);
+      };
+      const onTreeKeyDown = (ev) => {
+        if (ev && ev.key === "Enter" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) {
+          tryOpenSelectedBirdseyeAttachment(ev);
+        }
+      };
+      try {
+        win.addEventListener("dblclick", onTreeDblClick, true);
+        win.addEventListener("keydown", onTreeKeyDown, true);
+      } catch {}
+
+      this._shortcutCleanups.set(win, () => {
+        try { if (typeof keyCleanup === "function") keyCleanup(); } catch {}
+        try { win.removeEventListener("dblclick", onTreeDblClick, true); } catch {}
+        try { win.removeEventListener("keydown", onTreeKeyDown, true); } catch {}
+      });
     }
 
     _uninstallWindowShortcuts(win) {
@@ -12235,6 +12397,14 @@
 
         session.birdseye = parsed;
         session.birdseyeProgress = "";
+        if (cfg.birdseyeAttachCanvas) {
+          try {
+            const attSaved = await this._saveOrUpdateBirdseyeAttachment(canonicalItem, parsed);
+            if (attSaved && attSaved.key) parsed.canvasAttachmentKey = attSaved.key;
+          } catch (attErr) {
+            log(`_saveOrUpdateBirdseyeAttachment skipped: ${attErr}`);
+          }
+        }
         this._persistPaperHistory(canonicalKey, session);
         return parsed;
       } catch (err) {
@@ -12341,6 +12511,212 @@
           log(`_askAiAboutBirdseyeCard failed: ${err}`);
         });
       }
+    }
+
+    _isBirdseyeCanvasAttachment(item) {
+      try {
+        if (!item || typeof item.isAttachment !== "function" || !item.isAttachment() || item.deleted) return false;
+        const title = String((typeof item.getField === "function" ? item.getField("title") : "") || "").trim();
+        if (title.startsWith("[明识鸟瞰]")) return true;
+        const path = String(item.attachmentPath || "");
+        if (/\.canvas$/i.test(path)) {
+          const tags = typeof item.getTags === "function" ? (item.getTags() || []) : [];
+          if (tags.some((t) => t && (t.tag === "明识文献鸟瞰" || t.tag === "明识鸟瞰"))) return true;
+        }
+      } catch {}
+      return false;
+    }
+
+    _findBirdseyeCanvasAttachment(canonicalItem) {
+      if (!canonicalItem) return null;
+      try {
+        if (this._isBirdseyeCanvasAttachment(canonicalItem)) return canonicalItem;
+        const attIDs = typeof canonicalItem.getAttachments === "function" ? (canonicalItem.getAttachments() || []) : [];
+        for (const aid of attIDs) {
+          const att = Zotero.Items && Zotero.Items.get(aid);
+          if (this._isBirdseyeCanvasAttachment(att)) return att;
+        }
+      } catch {}
+      return null;
+    }
+
+    async _saveOrUpdateBirdseyeAttachment(canonicalItem, birdseye) {
+      if (!canonicalItem || !birdseye || !this._copilotModule) return null;
+      const IOUtilsRef = getWinGlobal("IOUtils");
+      const PathUtilsRef = getWinGlobal("PathUtils");
+      if (!IOUtilsRef || !PathUtilsRef || typeof IOUtilsRef.writeUTF8 !== "function") return null;
+
+      const { attachmentKey, librarySegment } = await this._resolvePdfAttachmentKeyAndLib(
+        canonicalItem,
+        birdseye.attachmentID
+      );
+      const canvasPayload = this._copilotModule.exportBirdseyeToObsidianCanvasJson(birdseye, {
+        attachmentKey,
+        librarySegment,
+      });
+      // Embed lossless snapshot under _mingseek so synced .canvas attachments restore full quotes & metadata on other devices
+      canvasPayload._mingseek = {
+        version: 1,
+        birdseye: this._copilotModule.sanitizeBirdseyeForStorage(birdseye),
+      };
+      const jsonStr = JSON.stringify(canvasPayload, null, 2);
+
+      const rawTitle = (birdseye.meta && birdseye.meta.title)
+        || (canonicalItem.getField ? String(canonicalItem.getField("title") || "") : "")
+        || "未命名文献";
+      const displayTitle = `[明识鸟瞰] ${rawTitle.slice(0, 120)}`;
+
+      // Update existing [明识鸟瞰] .canvas attachment in place (no duplicate clutter!)
+      const existing = this._findBirdseyeCanvasAttachment(canonicalItem);
+      if (existing) {
+        try {
+          const existingPath = typeof existing.getFilePathAsync === "function"
+            ? await existing.getFilePathAsync()
+            : null;
+          if (existingPath) {
+            await IOUtilsRef.writeUTF8(existingPath, jsonStr);
+            if (typeof existing.setField === "function") existing.setField("title", displayTitle);
+            await existing.saveTx({ skipSelect: true });
+            return existing;
+          }
+        } catch (uErr) {
+          log(`Update existing birdseye canvas attachment failed, recreating: ${uErr}`);
+        }
+      }
+
+      // Import fresh stored .canvas child attachment under parent paper
+      const parentItemID = canonicalItem.isRegularItem && canonicalItem.isRegularItem()
+        ? canonicalItem.id
+        : (canonicalItem.parentItemID || undefined);
+      const safeBase = this._copilotModule.sanitizeSafeFilename(`明识鸟瞰_${rawTitle}`, "mingseek_birdseye");
+      const tempDir = Zotero.getTempDirectory().path;
+      const tempPath = PathUtilsRef.join(tempDir, `${Date.now()}-${safeBase}.canvas`);
+      await IOUtilsRef.writeUTF8(tempPath, jsonStr);
+      try {
+        const imported = await Zotero.Attachments.importFromFile({
+          libraryID: canonicalItem.libraryID || Zotero.Libraries.userLibraryID,
+          parentItemID,
+          file: tempPath,
+          title: displayTitle,
+        });
+        if (imported) {
+          try {
+            imported.addTag("明识文献鸟瞰");
+            await imported.saveTx({ skipSelect: true });
+          } catch {}
+        }
+        return imported;
+      } finally {
+        try { await IOUtilsRef.remove(tempPath, { ignoreAbsent: true }); } catch {}
+      }
+    }
+
+    async _loadBirdseyeFromCanvasAttachment(canonicalItem) {
+      if (!canonicalItem || !this._copilotModule || typeof this._copilotModule.parseObsidianCanvasToBirdseye !== "function") {
+        return null;
+      }
+      const att = this._findBirdseyeCanvasAttachment(canonicalItem);
+      if (!att) return null;
+      const IOUtilsRef = getWinGlobal("IOUtils");
+      if (!IOUtilsRef || typeof IOUtilsRef.readUTF8 !== "function") return null;
+      try {
+        const filePath = typeof att.getFilePathAsync === "function" ? await att.getFilePathAsync() : null;
+        if (!filePath) return null;
+        const rawJson = await IOUtilsRef.readUTF8(filePath);
+        const fallbackTitle = canonicalItem.getField ? String(canonicalItem.getField("title") || "") : "";
+        const parsed = this._copilotModule.parseObsidianCanvasToBirdseye(rawJson, {
+          fallbackMeta: { title: fallbackTitle },
+        });
+        if (parsed) {
+          parsed.canvasAttachmentKey = att.key || "";
+          return parsed;
+        }
+      } catch (err) {
+        log(`_loadBirdseyeFromCanvasAttachment skipped: ${err}`);
+      }
+      return null;
+    }
+
+    _listAllBirdseyeRecords() {
+      const byKey = new Map();
+      const ingest = (canonicalKey, rawBe, fallbackTitle = "", updatedAt = 0) => {
+        if (!canonicalKey || !rawBe || !Array.isArray(rawBe.groups) || !rawBe.groups.length) return;
+        const groupCount = rawBe.groups.length;
+        const cardCount = rawBe.groups.reduce((s, g) => s + (Array.isArray(g.cards) ? g.cards.length : 0), 0)
+          + (Array.isArray(rawBe.concepts) ? rawBe.concepts.length : 0);
+        const ts = Number(rawBe.generatedAt || updatedAt || 0);
+        const prev = byKey.get(canonicalKey);
+        if (!prev || ts >= prev.generatedAt) {
+          byKey.set(canonicalKey, {
+            canonicalKey,
+            title: (rawBe.meta && rawBe.meta.title) || fallbackTitle || "未命名文献",
+            groupCount,
+            cardCount,
+            model: rawBe.model || "",
+            generatedAt: ts,
+          });
+        }
+      };
+      if (this._historyStore && this._historyStore.papers) {
+        for (const [k, rec] of Object.entries(this._historyStore.papers)) {
+          if (rec && rec.birdseye) ingest(k, rec.birdseye, rec.title, rec.updatedAt);
+        }
+      }
+      if (this._copilotSessions) {
+        for (const [k, sess] of this._copilotSessions.entries()) {
+          if (sess && sess.birdseye) {
+            ingest(k, sess.birdseye, (sess.contextInfo && sess.contextInfo.title) || "", sess.birdseye.generatedAt);
+          }
+        }
+      }
+      return [...byKey.values()].sort((a, b) => (b.generatedAt || 0) - (a.generatedAt || 0));
+    }
+
+    async _resolveItemByCanonicalKey(canonicalKey) {
+      if (!canonicalKey) return null;
+      const parts = String(canonicalKey).split(":");
+      const libID = parts.length >= 2 ? (parseInt(parts[0], 10) || Zotero.Libraries.userLibraryID) : Zotero.Libraries.userLibraryID;
+      const itemKey = parts.length >= 2 ? parts[1] : parts[0];
+      if (!itemKey) return null;
+      try {
+        if (Zotero.Items && typeof Zotero.Items.getByLibraryAndKeyAsync === "function") {
+          return await Zotero.Items.getByLibraryAndKeyAsync(libID, itemKey);
+        }
+        if (Zotero.Items && typeof Zotero.Items.getByLibraryAndKey === "function") {
+          return Zotero.Items.getByLibraryAndKey(libID, itemKey);
+        }
+      } catch {}
+      return null;
+    }
+
+    async _openBirdseyeByCanonicalKey(canonicalKey, hostWin = null) {
+      const item = await this._resolveItemByCanonicalKey(canonicalKey);
+      if (!item) {
+        const toast = createProgressToast("明识 AI：找不到原文献条目", this.iconUrl);
+        toast.addDescription("该文献可能已被移除或位于其他未加载的群组库中。");
+        toast.startCloseTimer(3200);
+        return false;
+      }
+      return this.openBirdseyeCanvasForItem(item, { hostWin, autoGenerate: false });
+    }
+
+    async deleteBirdseyeRecord(canonicalKey) {
+      if (!canonicalKey) return;
+      const sess = this._copilotSessions.get(canonicalKey);
+      if (sess) {
+        sess.birdseye = null;
+        sess.birdseyeError = "";
+      }
+      if (this._historyStore && this._historyStore.papers && this._historyStore.papers[canonicalKey]) {
+        const cur = this._historyStore.papers[canonicalKey];
+        this._historyStore = this._copilotModule.upsertPersistedPaperHistory(this._historyStore, canonicalKey, {
+          title: cur.title || "",
+          birdseye: null,
+          now: Date.now(),
+        });
+        await this._schedulePersistHistoryWrite();
+      }
+      this._notifyPanesForCanonicalKey(canonicalKey);
     }
 
     async saveBirdseyeAsZoteroNote(canonicalItem, birdseye) {
@@ -12461,6 +12837,15 @@
       const session = this._getCopilotSession(canonicalKey);
       const copilotMod = this._copilotModule;
 
+      // Recover Bird's-Eye canvas from synced [明识鸟瞰] .canvas attachment if local cache doesn't have it yet
+      if (!session.birdseye && !session.birdseyeStreaming) {
+        const recovered = await this._loadBirdseyeFromCanvasAttachment(canonicalItem);
+        if (recovered) {
+          session.birdseye = recovered;
+          this._persistPaperHistory(canonicalKey, session);
+        }
+      }
+
       // Reuse already-open Bird's-Eye tab for this paper
       const existing = this._birdseyeTabs.get(canonicalKey);
       if (existing && existing.tabID && existing.root && existing.root.isConnected) {
@@ -12490,6 +12875,8 @@
         zoom: 0.85,
         didAutoFit: false,
         exportMenuOpen: false,
+        recordsMenuOpen: false,
+        recordsQuery: "",
         saveFlash: "",
         copyFlash: "",
         render: null,
@@ -12526,15 +12913,30 @@
       let stageEl = null;
       let svgEl = null;
       let zoomValEl = null;
-      const domNodeMap = new Map();
+      let transformRafId = 0;
+      const edgeSvgRefs = []; // Persistent { edge, pathEl, textEl } updated in place for 60fps drag!
+      const liveRectMap = new Map(); // Persistent live coordinates map for instant edge recompute
 
-      const applyTransform = () => {
+      const rAF = getWinGlobal("requestAnimationFrame", win)
+        ? (cb) => getWinGlobal("requestAnimationFrame", win).call(win, cb)
+        : (cb) => {
+            const setTo = getWinGlobal("setTimeout", win);
+            return setTo ? (win ? setTo.bind(win) : setTo)(cb, 16) : (cb(), 0);
+          };
+
+      const applyTransformNow = () => {
+        transformRafId = 0;
         if (worldEl) {
-          worldEl.style.transform = `translate(${binding.panX.toFixed(1)}px, ${binding.panY.toFixed(1)}px) scale(${binding.zoom.toFixed(4)})`;
+          worldEl.style.transform = `translate3d(${binding.panX.toFixed(1)}px, ${binding.panY.toFixed(1)}px, 0) scale(${binding.zoom.toFixed(4)})`;
         }
         if (zoomValEl) {
           zoomValEl.textContent = `${Math.round(binding.zoom * 100)}%`;
         }
+      };
+
+      const scheduleTransform = () => {
+        if (transformRafId) return;
+        transformRafId = rAF(applyTransformNow);
       };
 
       const fitToView = () => {
@@ -12551,10 +12953,58 @@
         binding.zoom = nextZoom;
         binding.panX = Math.round((sw - b.width * nextZoom) / 2 - b.minX * nextZoom);
         binding.panY = Math.round(Math.max(24, (sh - b.height * nextZoom) / 2) - b.minY * nextZoom);
-        applyTransform();
+        applyTransformNow();
       };
 
-      const redrawEdges = () => {
+      const rebuildLiveRectMap = () => {
+        liveRectMap.clear();
+        const be = session.birdseye;
+        if (!be) return;
+        if (be.meta) liveRectMap.set("meta", { x: be.meta.x, y: be.meta.y, width: be.meta.width, height: be.meta.height });
+        for (const g of be.groups || []) {
+          liveRectMap.set(g.id, { x: g.x, y: g.y, width: g.width, height: g.height });
+          for (const c of g.cards || []) {
+            liveRectMap.set(c.id, { x: c.x, y: c.y, width: c.width, height: c.height });
+          }
+        }
+        for (const k of be.concepts || []) {
+          liveRectMap.set(k.id, { x: k.x, y: k.y, width: k.width, height: k.height });
+        }
+      };
+
+      const updateEdgesInPlace = () => {
+        if (!edgeSvgRefs.length) return;
+        const anchorPt = (r, side) => {
+          if (side === "left") return { x: r.x, y: r.y + r.height / 2, nx: -1, ny: 0 };
+          if (side === "right") return { x: r.x + r.width, y: r.y + r.height / 2, nx: 1, ny: 0 };
+          if (side === "top") return { x: r.x + r.width / 2, y: r.y, nx: 0, ny: -1 };
+          return { x: r.x + r.width / 2, y: r.y + r.height, nx: 0, ny: 1 };
+        };
+        for (const ref of edgeSvgRefs) {
+          const fr = liveRectMap.get(ref.edge.from);
+          const tr = liveRectMap.get(ref.edge.to);
+          if (!fr || !tr) continue;
+          const dxC = (tr.x + tr.width / 2) - (fr.x + fr.width / 2);
+          const dyC = (tr.y + tr.height / 2) - (fr.y + fr.height / 2);
+          const fromSide = Math.abs(dxC) >= Math.abs(dyC) ? (dxC >= 0 ? "right" : "left") : (dyC >= 0 ? "bottom" : "top");
+          const toSide = Math.abs(dxC) >= Math.abs(dyC) ? (dxC >= 0 ? "left" : "right") : (dyC >= 0 ? "top" : "bottom");
+          const p1 = anchorPt(fr, fromSide);
+          const p2 = anchorPt(tr, toSide);
+          const dist = Math.max(46, Math.min(160, Math.hypot(p2.x - p1.x, p2.y - p1.y) * 0.42));
+          const c1x = p1.x + p1.nx * dist;
+          const c1y = p1.y + p1.ny * dist;
+          const c2x = p2.x + p2.nx * dist;
+          const c2y = p2.y + p2.ny * dist;
+          ref.pathEl.setAttribute("d", `M ${p1.x} ${p1.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`);
+          if (ref.textEl) {
+            ref.textEl.setAttribute("x", String((p1.x + p2.x) / 2));
+            ref.textEl.setAttribute("y", String((p1.y + p2.y) / 2 - 4));
+          }
+        }
+      };
+
+      const initEdges = () => {
+        edgeSvgRefs.length = 0;
         const be = session.birdseye;
         if (!svgEl || !be) return;
         while (svgEl.firstChild) svgEl.removeChild(svgEl.firstChild);
@@ -12576,94 +13026,107 @@
         defs.appendChild(marker);
         svgEl.appendChild(defs);
 
-        // Live node geometry lookup
-        const rects = new Map();
-        if (be.meta) rects.set("meta", { x: be.meta.x, y: be.meta.y, width: be.meta.width, height: be.meta.height });
-        for (const g of be.groups || []) {
-          rects.set(g.id, { x: g.x, y: g.y, width: g.width, height: g.height });
-          for (const c of g.cards || []) {
-            rects.set(c.id, { x: c.x, y: c.y, width: c.width, height: c.height });
-          }
-        }
-        for (const k of be.concepts || []) {
-          rects.set(k.id, { x: k.x, y: k.y, width: k.width, height: k.height });
-        }
-
-        const anchorPt = (r, side) => {
-          if (side === "left") return { x: r.x, y: r.y + r.height / 2, nx: -1, ny: 0 };
-          if (side === "right") return { x: r.x + r.width, y: r.y + r.height / 2, nx: 1, ny: 0 };
-          if (side === "top") return { x: r.x + r.width / 2, y: r.y, nx: 0, ny: -1 };
-          return { x: r.x + r.width / 2, y: r.y + r.height, nx: 0, ny: 1 };
-        };
-
+        rebuildLiveRectMap();
         for (const e of be.edges || []) {
-          const fr = rects.get(e.from);
-          const tr = rects.get(e.to);
-          if (!fr || !tr) continue;
-          const dxC = (tr.x + tr.width / 2) - (fr.x + fr.width / 2);
-          const dyC = (tr.y + tr.height / 2) - (fr.y + fr.height / 2);
-          const fromSide = Math.abs(dxC) >= Math.abs(dyC) ? (dxC >= 0 ? "right" : "left") : (dyC >= 0 ? "bottom" : "top");
-          const toSide = Math.abs(dxC) >= Math.abs(dyC) ? (dxC >= 0 ? "left" : "right") : (dyC >= 0 ? "top" : "bottom");
-          const p1 = anchorPt(fr, fromSide);
-          const p2 = anchorPt(tr, toSide);
-          const dist = Math.max(46, Math.min(160, Math.hypot(p2.x - p1.x, p2.y - p1.y) * 0.42));
-          const c1x = p1.x + p1.nx * dist;
-          const c1y = p1.y + p1.ny * dist;
-          const c2x = p2.x + p2.nx * dist;
-          const c2y = p2.y + p2.ny * dist;
+          if (!liveRectMap.has(e.from) || !liveRectMap.has(e.to)) continue;
+          const pathEl = doc.createElementNS(SVG_NS, "path");
+          pathEl.setAttribute("fill", "none");
+          pathEl.setAttribute("stroke", "#6366f1");
+          pathEl.setAttribute("stroke-opacity", "0.68");
+          pathEl.setAttribute("stroke-width", "2");
+          pathEl.setAttribute("marker-end", `url(#ms-be-arrow-${canonicalKey})`);
+          svgEl.appendChild(pathEl);
 
-          const path = doc.createElementNS(SVG_NS, "path");
-          path.setAttribute("d", `M ${p1.x} ${p1.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`);
-          path.setAttribute("fill", "none");
-          path.setAttribute("stroke", "#6366f1");
-          path.setAttribute("stroke-opacity", "0.68");
-          path.setAttribute("stroke-width", "2");
-          path.setAttribute("marker-end", `url(#ms-be-arrow-${canonicalKey})`);
-          svgEl.appendChild(path);
-
+          let textEl = null;
           if (e.label) {
-            const mx = (p1.x + p2.x) / 2;
-            const my = (p1.y + p2.y) / 2;
-            const txt = doc.createElementNS(SVG_NS, "text");
-            txt.setAttribute("x", String(mx));
-            txt.setAttribute("y", String(my - 4));
-            txt.setAttribute("text-anchor", "middle");
-            txt.setAttribute("font-size", "11");
-            txt.setAttribute("font-weight", "600");
-            txt.setAttribute("fill", "#4f46e5");
-            txt.textContent = e.label;
-            svgEl.appendChild(txt);
+            textEl = doc.createElementNS(SVG_NS, "text");
+            textEl.setAttribute("text-anchor", "middle");
+            textEl.setAttribute("font-size", "11");
+            textEl.setAttribute("font-weight", "600");
+            textEl.setAttribute("fill", "#4f46e5");
+            textEl.textContent = e.label;
+            svgEl.appendChild(textEl);
           }
+          edgeSvgRefs.push({ edge: e, pathEl, textEl });
         }
+        updateEdgesInPlace();
       };
 
-      const bindNodeDrag = (handleEl, onMoveDelta) => {
-        if (!handleEl) return;
+      // GPU-accelerated 60fps drag: uses translate3d inside rAF during drag, commits left/top on mouseup!
+      const bindGpuNodeDrag = (handleEl, targets) => {
+        if (!handleEl || !Array.isArray(targets) || !targets.length) return;
         handleEl.addEventListener("mousedown", (ev) => {
           if (ev.button !== 0) return;
           ev.preventDefault();
           ev.stopPropagation();
-          let lastX = ev.clientX;
-          let lastY = ev.clientY;
+          const startClientX = ev.clientX;
+          const startClientY = ev.clientY;
+          const startCoords = targets.map((t) => ({
+            id: t.id,
+            model: t.model,
+            el: t.el,
+            x0: Number(t.model.x) || 0,
+            y0: Number(t.model.y) || 0,
+          }));
+          let totalDx = 0;
+          let totalDy = 0;
           let moved = false;
-          const onMove = (mv) => {
-            const dx = (mv.clientX - lastX) / Math.max(0.2, binding.zoom);
-            const dy = (mv.clientY - lastY) / Math.max(0.2, binding.zoom);
-            if (!dx && !dy) return;
-            moved = true;
-            lastX = mv.clientX;
-            lastY = mv.clientY;
-            onMoveDelta(dx, dy);
-            redrawEdges();
+          let dragRaf = 0;
+
+          if (stageEl) stageEl.classList.add("is-dragging");
+
+          const paintDragFrame = () => {
+            dragRaf = 0;
+            const tx = `translate3d(${totalDx.toFixed(1)}px, ${totalDy.toFixed(1)}px, 0)`;
+            for (const sc of startCoords) {
+              sc.el.style.transform = tx;
+              const lr = liveRectMap.get(sc.id);
+              if (lr) {
+                lr.x = sc.x0 + totalDx;
+                lr.y = sc.y0 + totalDy;
+              }
+            }
+            updateEdgesInPlace();
           };
+
+          const onMove = (mv) => {
+            const z = Math.max(0.2, binding.zoom);
+            totalDx = (mv.clientX - startClientX) / z;
+            totalDy = (mv.clientY - startClientY) / z;
+            if (Math.abs(totalDx) < 0.5 && Math.abs(totalDy) < 0.5) return;
+            moved = true;
+            if (!dragRaf) dragRaf = rAF(paintDragFrame);
+          };
+
           const onUp = () => {
             win.removeEventListener("mousemove", onMove, true);
             win.removeEventListener("mouseup", onUp, true);
-            if (moved && session.birdseye) {
+            if (stageEl) stageEl.classList.remove("is-dragging");
+            if (!moved) return;
+            const rDx = Math.round(totalDx);
+            const rDy = Math.round(totalDy);
+            for (const sc of startCoords) {
+              sc.model.x = sc.x0 + rDx;
+              sc.model.y = sc.y0 + rDy;
+              sc.el.style.transform = "";
+              sc.el.style.left = `${sc.model.x}px`;
+              sc.el.style.top = `${sc.model.y}px`;
+              const lr = liveRectMap.get(sc.id);
+              if (lr) {
+                lr.x = sc.model.x;
+                lr.y = sc.model.y;
+              }
+            }
+            updateEdgesInPlace();
+            if (session.birdseye) {
               session.birdseye = copilotMod.computeBirdseyeCanvasLayout(session.birdseye, { preserveCustomCoords: true });
               this._persistPaperHistory(canonicalKey, session);
+              if (this.getConfig().birdseyeAttachCanvas) {
+                void this._saveOrUpdateBirdseyeAttachment(canonicalItem, session.birdseye).catch(() => {});
+              }
             }
           };
+
           win.addEventListener("mousemove", onMove, true);
           win.addEventListener("mouseup", onUp, true);
         });
@@ -12675,7 +13138,7 @@
         if (progEl) progEl.textContent = session.birdseyeProgress || "正在生成文献鸟瞰画布…";
         const tBox = root.querySelector("[data-ms-be-think]");
         if (!tBox) {
-          if (session.birdseyeReasoning) return false; // trigger full render to mount think box
+          if (session.birdseyeReasoning) return false;
           return true;
         }
         const lbl = tBox.querySelector(".ms-be-think-lbl");
@@ -12695,18 +13158,94 @@
       const render = () => {
         if (!root || !root.isConnected) return;
         while (root.firstChild) root.removeChild(root.firstChild);
-        domNodeMap.clear();
 
         const be = session.birdseye;
         const hasBe = Boolean(be && Array.isArray(be.groups) && be.groups.length);
         const totalCards = hasBe
           ? be.groups.reduce((acc, g) => acc + (Array.isArray(g.cards) ? g.cards.length : 0), 0) + (Array.isArray(be.concepts) ? be.concepts.length : 0)
           : 0;
+        const allRecords = this._listAllBirdseyeRecords();
 
         // ---- Top Toolbar ----
         const topbar = createHtmlEl(doc, "div", "ms-be-topbar");
         const topL = createHtmlEl(doc, "div", "ms-be-top-l");
         topL.appendChild(createMingSeekLogoSvg(doc, 19));
+
+        // Centralized Bird's-Eye Records Switcher Dropdown (view/search/open/delete ALL generated bird's-eye canvases!)
+        const recWrap = createHtmlEl(doc, "div", "ms-be-menu-wrap");
+        const recBtn = createHtmlEl(doc, "button", "ms-be-btn", `📚 记录 (${allRecords.length}) ▾`);
+        recBtn.type = "button";
+        recBtn.title = "查看全部已生成的文献鸟瞰记录，一键切换或删除";
+        recBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          binding.exportMenuOpen = false;
+          binding.recordsMenuOpen = !binding.recordsMenuOpen;
+          render();
+        });
+        recWrap.appendChild(recBtn);
+
+        if (binding.recordsMenuOpen) {
+          const rMenu = createHtmlEl(doc, "div", "ms-be-hist-menu");
+          rMenu.addEventListener("click", (ev) => ev.stopPropagation());
+          const rSearch = createHtmlEl(doc, "input", "ms-be-hist-search");
+          rSearch.type = "text";
+          rSearch.placeholder = "搜索已生成的文献鸟瞰…";
+          rSearch.value = binding.recordsQuery || "";
+          const rList = createHtmlEl(doc, "div", "ms-be-hist-list");
+
+          const fillRows = () => {
+            while (rList.firstChild) rList.removeChild(rList.firstChild);
+            const kw = String(binding.recordsQuery || "").trim().toLowerCase();
+            const filtered = allRecords.filter((rec) => !kw || String(rec.title || "").toLowerCase().includes(kw));
+            if (!filtered.length) {
+              const em = createHtmlEl(doc, "div", "ms-be-hist-meta", allRecords.length ? "无匹配记录" : "还没有生成过文献鸟瞰");
+              em.style.padding = "12px 8px";
+              em.style.textAlign = "center";
+              rList.appendChild(em);
+              return;
+            }
+            for (const rec of filtered) {
+              const row = createHtmlEl(doc, "div", rec.canonicalKey === canonicalKey ? "ms-be-hist-row is-cur" : "ms-be-hist-row");
+              const main = createHtmlEl(doc, "div", "ms-be-hist-main");
+              main.appendChild(createHtmlEl(doc, "div", "ms-be-hist-title", rec.title));
+              const dtStr = rec.generatedAt
+                ? new Date(rec.generatedAt).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+                : "";
+              main.appendChild(createHtmlEl(doc, "div", "ms-be-hist-meta", `${rec.groupCount} 分组 · ${rec.cardCount} 卡片${dtStr ? ` · ${dtStr}` : ""}`));
+              row.appendChild(main);
+
+              const delB = createHtmlEl(doc, "button", "ms-be-hist-del", "×");
+              delB.type = "button";
+              delB.title = "删除该条本地鸟瞰记录";
+              delB.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                void this.deleteBirdseyeRecord(rec.canonicalKey).then(() => render());
+              });
+              row.appendChild(delB);
+
+              row.addEventListener("click", () => {
+                binding.recordsMenuOpen = false;
+                if (rec.canonicalKey === canonicalKey) {
+                  render();
+                } else {
+                  render();
+                  void this._openBirdseyeByCanonicalKey(rec.canonicalKey, win);
+                }
+              });
+              rList.appendChild(row);
+            }
+          };
+
+          rSearch.addEventListener("input", () => {
+            binding.recordsQuery = rSearch.value;
+            fillRows();
+          });
+          rMenu.appendChild(rSearch);
+          rMenu.appendChild(rList);
+          fillRows();
+          recWrap.appendChild(rMenu);
+        }
+        topL.appendChild(recWrap);
 
         const titleBtn = createHtmlEl(doc, "button", "ms-be-title-btn", (be && be.meta && be.meta.title) || rawTitle);
         titleBtn.type = "button";
@@ -12793,6 +13332,7 @@
           obBtn.title = "可选：一键导出为 Obsidian Canvas (.canvas) 或 Markdown (.md)";
           obBtn.addEventListener("click", (ev) => {
             ev.stopPropagation();
+            binding.recordsMenuOpen = false;
             binding.exportMenuOpen = !binding.exportMenuOpen;
             render();
           });
@@ -12802,7 +13342,7 @@
             const menu = createHtmlEl(doc, "div", "ms-be-menu");
             const itemCanvas = createHtmlEl(doc, "button", "ms-be-menu-item");
             itemCanvas.type = "button";
-            itemCanvas.appendChild(createHtmlEl(doc, "span", "", "◆ 导出为 Obsidian Canvas（.canvas）"));
+            itemCanvas.appendChild(createHtmlEl(doc, "span", "", "◆ 导出为 Obsidian Canvas (.canvas)"));
             itemCanvas.appendChild(createHtmlEl(doc, "small", "", "保留彩色分组、连线、卡片布局与原文直跳"));
             itemCanvas.addEventListener("click", () => {
               binding.exportMenuOpen = false;
@@ -12816,7 +13356,7 @@
 
             const itemMd = createHtmlEl(doc, "button", "ms-be-menu-item");
             itemMd.type = "button";
-            itemMd.appendChild(createHtmlEl(doc, "span", "", "📄 导出为 Obsidian Markdown（.md）"));
+            itemMd.appendChild(createHtmlEl(doc, "span", "", "📄 导出为 Obsidian Markdown (.md)"));
             itemMd.appendChild(createHtmlEl(doc, "small", "", "含 YAML 属性（兼容 Dataview）与原文页码直跳"));
             itemMd.addEventListener("click", () => {
               binding.exportMenuOpen = false;
@@ -12849,8 +13389,9 @@
         // ---- Interactive Canvas Stage ----
         stageEl = createHtmlEl(doc, "div", "ms-be-stage");
         stageEl.addEventListener("click", () => {
-          if (binding.exportMenuOpen) {
+          if (binding.exportMenuOpen || binding.recordsMenuOpen) {
             binding.exportMenuOpen = false;
+            binding.recordsMenuOpen = false;
             render();
           }
         });
@@ -12918,7 +13459,6 @@
           return;
         }
 
-        // Non-blocking error banner if export/note failed while canvas is visible
         if (session.birdseyeError) {
           const errTop = createHtmlEl(doc, "div", "ms-be-err");
           errTop.style.position = "absolute";
@@ -12931,13 +13471,13 @@
           stageEl.appendChild(errTop);
         }
 
-        // ---- World container (pan + zoom transform) ----
+        // ---- World container (GPU translate3d + 1x1 overflow:visible SVG — zero 4000x4000 backing texture stall!) ----
         worldEl = createHtmlEl(doc, "div", "ms-be-world");
         const SVG_NS = "http://www.w3.org/2000/svg";
         svgEl = doc.createElementNS(SVG_NS, "svg");
         svgEl.setAttribute("class", "ms-be-edges");
-        svgEl.setAttribute("width", "4000");
-        svgEl.setAttribute("height", "4000");
+        svgEl.setAttribute("width", "1");
+        svgEl.setAttribute("height", "1");
         worldEl.appendChild(svgEl);
 
         // 1. Paper Meta Card
@@ -12979,12 +13519,7 @@
         mFoot.lastChild.style.fontSize = "10.5px";
         mFoot.lastChild.style.color = "#64748b";
         metaEl.appendChild(mFoot);
-        bindNodeDrag(mHdr, (dx, dy) => {
-          m.x = Math.round((m.x || 0) + dx);
-          m.y = Math.round((m.y || 0) + dy);
-          metaEl.style.left = `${m.x}px`;
-          metaEl.style.top = `${m.y}px`;
-        });
+        bindGpuNodeDrag(mHdr, [{ id: "meta", model: m, el: metaEl }]);
         worldEl.appendChild(metaEl);
 
         // 2. Colored Groups + Cards
@@ -13004,7 +13539,7 @@
           gEl.appendChild(gHdr);
           worldEl.appendChild(gEl);
 
-          const cardElsInGroup = [];
+          const groupDragTargets = [{ id: g.id, model: g, el: gEl }];
           for (const c of g.cards || []) {
             const cEl = createHtmlEl(doc, "div", "ms-be-card");
             cEl.style.left = `${c.x}px`;
@@ -13041,28 +13576,12 @@
             cFoot.appendChild(askBtn);
             cEl.appendChild(cFoot);
 
-            bindNodeDrag(cHdr, (dx, dy) => {
-              c.x = Math.round((c.x || 0) + dx);
-              c.y = Math.round((c.y || 0) + dy);
-              cEl.style.left = `${c.x}px`;
-              cEl.style.top = `${c.y}px`;
-            });
-            cardElsInGroup.push({ card: c, el: cEl });
+            bindGpuNodeDrag(cHdr, [{ id: c.id, model: c, el: cEl }]);
+            groupDragTargets.push({ id: c.id, model: c, el: cEl });
             worldEl.appendChild(cEl);
           }
 
-          bindNodeDrag(gHdr, (dx, dy) => {
-            g.x = Math.round((g.x || 0) + dx);
-            g.y = Math.round((g.y || 0) + dy);
-            gEl.style.left = `${g.x}px`;
-            gEl.style.top = `${g.y}px`;
-            for (const pair of cardElsInGroup) {
-              pair.card.x = Math.round((pair.card.x || 0) + dx);
-              pair.card.y = Math.round((pair.card.y || 0) + dy);
-              pair.el.style.left = `${pair.card.x}px`;
-              pair.el.style.top = `${pair.card.y}px`;
-            }
-          });
+          bindGpuNodeDrag(gHdr, groupDragTargets);
         });
 
         // 3. Side Concept / Term Cards
@@ -13102,18 +13621,13 @@
           kFoot.appendChild(kaBtn);
           kEl.appendChild(kFoot);
 
-          bindNodeDrag(kHdr, (dx, dy) => {
-            k.x = Math.round((k.x || 0) + dx);
-            k.y = Math.round((k.y || 0) + dy);
-            kEl.style.left = `${k.x}px`;
-            kEl.style.top = `${k.y}px`;
-          });
+          bindGpuNodeDrag(kHdr, [{ id: k.id, model: k, el: kEl }]);
           worldEl.appendChild(kEl);
         }
 
         stageEl.appendChild(worldEl);
 
-        // ---- Pan & Zoom listeners on Stage ----
+        // ---- 60fps rAF Pan & Normalized Wheel Zoom on Stage ----
         stageEl.addEventListener("mousedown", (ev) => {
           if (ev.button !== 0 && ev.button !== 1) return;
           if (ev.button === 0 && ev.target && typeof ev.target.closest === "function" && ev.target.closest(".ms-be-meta, .ms-be-card, .ms-be-concept, .ms-be-group-hdr, .ms-be-zoombar")) {
@@ -13128,7 +13642,7 @@
             binding.panY += mv.clientY - lastY;
             lastX = mv.clientX;
             lastY = mv.clientY;
-            applyTransform();
+            scheduleTransform();
           };
           const onUp = () => {
             stageEl.classList.remove("is-panning");
@@ -13140,7 +13654,6 @@
         });
 
         stageEl.addEventListener("wheel", (ev) => {
-          // Allow inner scrolling inside a card body when not holding Ctrl/Cmd and card overflows
           const inBody = ev.target && typeof ev.target.closest === "function" ? ev.target.closest(".ms-be-card-body") : null;
           if (inBody && !ev.ctrlKey && !ev.metaKey && inBody.scrollHeight > inBody.clientHeight + 2) {
             return;
@@ -13150,12 +13663,17 @@
           const mx = ev.clientX - rect.left;
           const my = ev.clientY - rect.top;
           const oldZoom = binding.zoom;
-          const factor = ev.deltaY < 0 ? 1.1 : 0.91;
+          // Normalize line-based vs pixel-based wheel deltas for smooth trackpad & mouse zooming
+          let dy = Number(ev.deltaY) || 0;
+          if (ev.deltaMode === 1) dy *= 28;
+          else if (ev.deltaMode === 2) dy *= 240;
+          const clamped = Math.max(-160, Math.min(160, dy));
+          const factor = Math.exp(-clamped * 0.0014);
           const nextZoom = Math.max(0.25, Math.min(2.0, oldZoom * factor));
           binding.panX = mx - ((mx - binding.panX) / oldZoom) * nextZoom;
           binding.panY = my - ((my - binding.panY) / oldZoom) * nextZoom;
           binding.zoom = nextZoom;
-          applyTransform();
+          scheduleTransform();
         }, { passive: false });
 
         // ---- Floating Zoom Controls ----
@@ -13166,7 +13684,7 @@
         zOut.addEventListener("click", (ev) => {
           ev.stopPropagation();
           binding.zoom = Math.max(0.25, binding.zoom * 0.88);
-          applyTransform();
+          scheduleTransform();
         });
         zoomValEl = createHtmlEl(doc, "span", "ms-be-zval", `${Math.round(binding.zoom * 100)}%`);
         const zIn = createHtmlEl(doc, "button", "ms-be-zbtn", "+");
@@ -13175,7 +13693,7 @@
         zIn.addEventListener("click", (ev) => {
           ev.stopPropagation();
           binding.zoom = Math.min(2.0, binding.zoom * 1.14);
-          applyTransform();
+          scheduleTransform();
         });
         const zFit = createHtmlEl(doc, "button", "ms-be-zbtn", "适应");
         zFit.type = "button";
@@ -13188,6 +13706,9 @@
           ev.stopPropagation();
           session.birdseye = copilotMod.computeBirdseyeCanvasLayout(session.birdseye, { preserveCustomCoords: false });
           this._persistPaperHistory(canonicalKey, session);
+          if (this.getConfig().birdseyeAttachCanvas) {
+            void this._saveOrUpdateBirdseyeAttachment(canonicalItem, session.birdseye).catch(() => {});
+          }
           binding.didAutoFit = false;
           render();
         });
@@ -13199,7 +13720,7 @@
         stageEl.appendChild(zbar);
 
         root.appendChild(stageEl);
-        redrawEdges();
+        initEdges();
 
         if (!binding.didAutoFit) {
           binding.didAutoFit = true;
@@ -13207,7 +13728,7 @@
           if (setTo) (win ? setTo.bind(win) : setTo)(() => fitToView(), 30);
           else fitToView();
         } else {
-          applyTransform();
+          applyTransformNow();
         }
       };
 
@@ -14886,7 +15407,8 @@
     _hasExistingPaperResult(canonicalItem, canonicalKey, taskType, { templateName = "" } = {}) {
       const sess = this._getCopilotSession(canonicalKey);
       if (taskType === "birdseye") {
-        return Boolean(sess && sess.birdseye && Array.isArray(sess.birdseye.groups) && sess.birdseye.groups.length);
+        if (sess && sess.birdseye && Array.isArray(sess.birdseye.groups) && sess.birdseye.groups.length) return true;
+        return Boolean(this._findBirdseyeCanvasAttachment(canonicalItem));
       }
       if (taskType === "outline") {
         return Boolean(sess && sess.outline && Array.isArray(sess.outline.sections) && sess.outline.sections.length);
@@ -17147,6 +17669,31 @@
             pop.appendChild(itemBtn);
           }
           pop.appendChild(createHtmlEl(doc, "div", "ms-mp-menu-sep"));
+          const beRecsCnt = this._listAllBirdseyeRecords().length;
+          const beHistItem = createHtmlEl(doc, "button", "ms-mp-menu-item");
+          beHistItem.type = "button";
+          beHistItem.dataset.msAct = "open-birdseye-history";
+          const bhiIco = createHtmlEl(doc, "span", "ms-mp-menu-ico");
+          bhiIco.appendChild(createSvgIcon(doc, [
+            { tag: "rect", x: 3, y: 3, width: 7, height: 7, rx: 1.5 },
+            { tag: "rect", x: 14, y: 3, width: 7, height: 7, rx: 1.5 },
+            { tag: "rect", x: 8.5, y: 14, width: 7, height: 7, rx: 1.5 },
+            { d: "M10 6.5h4M12 10v4" },
+          ], 15));
+          const bhiCopy = createHtmlEl(doc, "div", "ms-mp-menu-copy");
+          bhiCopy.appendChild(createHtmlEl(doc, "strong", "", `文献鸟瞰记录 (${beRecsCnt})`));
+          bhiCopy.appendChild(createHtmlEl(doc, "span", "", "集中查看、搜索并一键打开全部已生成的画布"));
+          beHistItem.appendChild(bhiIco);
+          beHistItem.appendChild(bhiCopy);
+          beHistItem.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            state.openMenu = "";
+            state.pickerOpen = false;
+            state.studioDrawer = "birdseyeHistory";
+            render();
+          });
+          pop.appendChild(beHistItem);
+
           const prefItem = createHtmlEl(doc, "button", "ms-mp-menu-item");
           prefItem.type = "button";
           prefItem.dataset.msAct = "open-prefs";
@@ -17449,10 +17996,13 @@
             });
             right.appendChild(aaBtn);
 
-            const beBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "鸟瞰");
+            const hasExistingBe = this._hasExistingPaperResult(state.singleItem, state.singleCanonicalKey, "birdseye");
+            const beBtn = createHtmlEl(doc, "button", hasExistingBe ? "ms-mp-mini-btn is-active" : "ms-mp-mini-btn", hasExistingBe ? "鸟瞰 ✓" : "鸟瞰");
             beBtn.type = "button";
             beBtn.dataset.msAct = "open-birdseye";
-            beBtn.title = "在 Zotero 新页签中打开或生成本文「文献鸟瞰」交互画布（无需 Obsidian）";
+            beBtn.title = hasExistingBe
+              ? "已生成本文「文献鸟瞰」画布（点击秒开，不重复消耗额度）"
+              : "在 Zotero 新页签中生成本文「文献鸟瞰」交互画布（无需 Obsidian）";
             beBtn.addEventListener("click", () => {
               void this.openBirdseyeCanvasForItem(state.singleItem, { hostWin, autoGenerate: true });
             });
@@ -17839,7 +18389,7 @@
         }
 
         // 2c. Inline Custom Prompts Manager & AI Reading Note Templates Drawer (merged from image-2!)
-        if (state.studioDrawer === "prompts" || state.studioDrawer === "templates") {
+        if (state.studioDrawer === "prompts" || state.studioDrawer === "templates" || state.studioDrawer === "birdseyeHistory") {
           const dWrap = createHtmlEl(doc, "div", "ms-mp-drawer-view");
           dWrap.dataset.msDrawer = state.studioDrawer;
           const ctxTypes = (copilotMod && copilotMod.PROMPT_CONTEXT_TYPES) || [];
@@ -17852,7 +18402,48 @@
             render();
           };
 
-          if (state.studioDrawer === "prompts") {
+          if (state.studioDrawer === "birdseyeHistory") {
+            const dHead = createHtmlEl(doc, "div", "ms-mp-drawer-head");
+            const beRecs = this._listAllBirdseyeRecords();
+            dHead.appendChild(createHtmlEl(doc, "div", "ms-mp-drawer-title", `全部文献鸟瞰记录 (${beRecs.length})`));
+            const backB = createHtmlEl(doc, "button", "ms-mp-mini-btn", "返回对话");
+            backB.type = "button";
+            backB.addEventListener("click", closeStudioDrawer);
+            dHead.appendChild(backB);
+            dWrap.appendChild(dHead);
+
+            const listEl = createHtmlEl(doc, "div", "ms-mp-drawer-list");
+            if (!beRecs.length) {
+              listEl.appendChild(createHtmlEl(doc, "div", "ms-mp-ctx-sub", "尚未生成过文献鸟瞰。右键任一论文点「明识 AI 文献鸟瞰」或点击单篇顶部「鸟瞰」即可生成。"));
+            } else {
+              for (const rec of beRecs) {
+                const card = createHtmlEl(doc, "div", "ms-mp-drawer-card");
+                const top = createHtmlEl(doc, "div", "ms-mp-drawer-card-top");
+                top.appendChild(createHtmlEl(doc, "strong", "", rec.title));
+                const tr = createHtmlEl(doc, "div", "ms-mp-ctx-right");
+                const openB = createHtmlEl(doc, "button", "ms-mp-mini-btn is-accent", "打开画布");
+                openB.type = "button";
+                openB.addEventListener("click", () => {
+                  void this._openBirdseyeByCanonicalKey(rec.canonicalKey, hostWin);
+                });
+                const delB = createHtmlEl(doc, "button", "ms-mp-mini-btn", "删除");
+                delB.type = "button";
+                delB.addEventListener("click", () => {
+                  void this.deleteBirdseyeRecord(rec.canonicalKey).then(() => render());
+                });
+                tr.appendChild(openB);
+                tr.appendChild(delB);
+                top.appendChild(tr);
+                card.appendChild(top);
+                const dtStr = rec.generatedAt
+                  ? new Date(rec.generatedAt).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+                  : "";
+                card.appendChild(createHtmlEl(doc, "div", "ms-mp-drawer-card-sub", `${rec.groupCount} 分组 · ${rec.cardCount} 卡片${rec.model ? ` · ${rec.model}` : ""}${dtStr ? ` · ${dtStr}` : ""}`));
+                listEl.appendChild(card);
+              }
+            }
+            dWrap.appendChild(listEl);
+          } else if (state.studioDrawer === "prompts") {
             const dHead = createHtmlEl(doc, "div", "ms-mp-drawer-head");
             dHead.appendChild(createHtmlEl(doc, "div", "ms-mp-drawer-title", "自定义快捷指令（单篇）"));
             const hr = createHtmlEl(doc, "div", "ms-mp-hdr-acts");
