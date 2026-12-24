@@ -14,7 +14,7 @@
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.8.0-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.8.4-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.8.6-mp-v1";
   const BATCH_PANEL_ID = "mingseek-batch-panel";
   const BATCH_STYLE_ID = "mingseek-batch-style";
   const BATCH_CSS_VERSION = "0.8.0-batch-v1";
@@ -1953,6 +1953,15 @@
         font-size: 11.5px;
         font-weight: 500;
         max-width: 240px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-attached-pill.is-jumpable {
+        cursor: pointer;
+        transition: background 0.14s, border-color 0.14s, box-shadow 0.14s;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-attached-pill.is-jumpable:hover {
+        background: rgba(37, 99, 235, 0.16);
+        border-color: rgba(37, 99, 235, 0.52);
+        box-shadow: 0 1px 4px rgba(37, 99, 235, 0.15);
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-attached-pill.is-green {
         border-color: rgba(16, 185, 129, 0.34);
@@ -8156,9 +8165,24 @@
     async navigateToPaperPage(canonicalItem, pageNumber, hostWin = null, { annotationKey = null, position = null, attachmentID = null } = {}) {
       const p = Math.max(1, Math.floor(Number(pageNumber) || 1));
       const targetWin = hostWin || getHostWindow();
+      let plainPosition = null;
+      if (position && typeof position === "object") {
+        try {
+          const rawPos = waiveXray(position);
+          const posPageIdx = Number.isInteger(rawPos.pageIndex) ? rawPos.pageIndex : (p - 1);
+          const rects = Array.isArray(rawPos.rects)
+            ? rawPos.rects
+                .map((r) => (Array.isArray(r) && r.length >= 4 ? [Number(r[0]), Number(r[1]), Number(r[2]), Number(r[3])] : null))
+                .filter(Boolean)
+            : [];
+          plainPosition = rects.length ? { pageIndex: posPageIdx, rects } : { pageIndex: posPageIdx };
+        } catch {
+          plainPosition = null;
+        }
+      }
       const location = annotationKey
         ? { annotationID: annotationKey }
-        : (position && typeof position === "object" ? { position } : { pageIndex: p - 1 });
+        : (plainPosition ? { pageIndex: plainPosition.pageIndex, position: plainPosition } : { pageIndex: p - 1 });
 
       try {
         // 1. Prefer an already open reader matching this attachment or paper
@@ -8174,7 +8198,11 @@
             try { targetWin.Zotero_Tabs.select(reader.tabID); } catch {}
           }
           if (typeof reader.navigate === "function") {
-            await reader.navigate(location);
+            try {
+              await reader.navigate(location);
+            } catch {
+              await reader.navigate({ pageIndex: p - 1 });
+            }
             return true;
           }
         }
@@ -8186,7 +8214,11 @@
           att = resolved ? resolved.attachment : null;
         }
         if (att && Zotero.Reader && typeof Zotero.Reader.open === "function") {
-          await Zotero.Reader.open(att.id, location, { window: targetWin });
+          try {
+            await Zotero.Reader.open(att.id, location, { window: targetWin });
+          } catch {
+            await Zotero.Reader.open(att.id, { pageIndex: p - 1 }, { window: targetWin });
+          }
           return true;
         }
       } catch (err) {
@@ -8197,6 +8229,58 @@
       toast.addDescription(`未找到可打开的本地 PDF 附件（目标：第 ${p} 页）。`);
       toast.startCloseTimer(3200);
       return false;
+    }
+
+    async _jumpToCollectedSnippet(canonicalItem, session, snip, hostWin = null) {
+      if (!canonicalItem || !snip) return false;
+      const targetWin = hostWin || getHostWindow();
+      const rawPos = snip.annotation && snip.annotation.position && typeof snip.annotation.position === "object"
+        ? snip.annotation.position
+        : null;
+      let pageNum = 0;
+      if (Number.isInteger(snip.pageIndex) && snip.pageIndex >= 0) {
+        pageNum = snip.pageIndex + 1;
+      } else if (rawPos && Number.isInteger(rawPos.pageIndex) && rawPos.pageIndex >= 0) {
+        pageNum = rawPos.pageIndex + 1;
+      } else {
+        const parsedLbl = parseInt(String(snip.pageLabel || ""), 10);
+        if (Number.isFinite(parsedLbl) && parsedLbl > 0) pageNum = parsedLbl;
+      }
+      if (pageNum <= 0 && !rawPos) return false;
+
+      const ok = await this.navigateToPaperPage(canonicalItem, pageNum || 1, targetWin, {
+        position: rawPos,
+        attachmentID: snip.attachmentID || null,
+      });
+      if (!ok) return false;
+
+      const focusAndCenter = () => {
+        try {
+          if (session) {
+            this._syncQuoteHighlightsForSession(canonicalItem, session, { focusSnippetId: snip.id || null });
+          }
+          const readers = this._findAllReadersForCanonicalTarget(canonicalItem);
+          for (const reader of readers) {
+            if (snip.attachmentID && reader && reader.itemID && reader.itemID !== snip.attachmentID) continue;
+            for (const pdfWin of this._getReaderPdfViewWindows(reader)) {
+              const focusEl = pdfWin && pdfWin.document && pdfWin.document.querySelector(".ms-quote-hl-rect.is-focus");
+              if (focusEl && typeof focusEl.scrollIntoView === "function") {
+                focusEl.scrollIntoView({ behavior: "smooth", block: "center" });
+                break;
+              }
+            }
+          }
+        } catch {}
+      };
+
+      focusAndCenter();
+      try {
+        const setTo = getWinGlobal("setTimeout", targetWin);
+        if (setTo) {
+          (targetWin ? setTo.bind(targetWin) : setTo)(focusAndCenter, 200);
+        }
+      } catch {}
+      return true;
     }
 
     async saveReplyAsPdfAnnotation({ snippet, question = "", answerMarkdown = "", canonicalItem = null } = {}) {
@@ -9196,13 +9280,30 @@
       while (dock.firstChild) dock.removeChild(dock.firstChild);
       dock.appendChild(createMingSeekLogoSvg(rDoc, 15));
 
-      const pageLabels = [];
-      for (const sn of list) {
-        const lbl = sn && sn.pageIndex >= 0 ? `P${sn.pageIndex + 1}` : (sn && sn.pageLabel ? `P${sn.pageLabel}` : "");
-        if (lbl && !pageLabels.includes(lbl)) pageLabels.push(lbl);
+      dock.appendChild(createHtmlEl(rDoc, "span", "ms-ac-txt", `已跨页收集 ${list.length} 段选区`));
+
+      const pagesWrap = createHtmlEl(rDoc, "span", "ms-ac-pages");
+      const maxJumpChips = 5;
+      list.slice(0, maxJumpChips).forEach((sn, idx) => {
+        const pTxt = sn && sn.pageIndex >= 0
+          ? `P${sn.pageIndex + 1}`
+          : (sn && sn.pageLabel ? `P${sn.pageLabel}` : `#${idx + 1}`);
+        const pBtn = createHtmlEl(rDoc, "button", "ms-ac-page", pTxt);
+        pBtn.type = "button";
+        const prev = String((sn && sn.text) || "").replace(/\s+/g, " ").slice(0, 80);
+        pBtn.title = `点击跳转到 ${pTxt}：${prev}`;
+        pBtn.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const hostWin = (reader && reader._window) || getHostWindow();
+          void this._jumpToCollectedSnippet(canonicalItem, session, sn, hostWin);
+        });
+        pagesWrap.appendChild(pBtn);
+      });
+      if (list.length > maxJumpChips) {
+        pagesWrap.appendChild(createHtmlEl(rDoc, "span", "ms-ac-txt", `+${list.length - maxJumpChips}`));
       }
-      const pSummary = pageLabels.length ? `（${pageLabels.slice(0, 5).join(" · ")}${pageLabels.length > 5 ? "…" : ""}）` : "";
-      dock.appendChild(createHtmlEl(rDoc, "span", "ms-ac-txt", `已跨页收集 ${list.length} 段选区${pSummary} · 继续按住 Alt 划选或`));
+      dock.appendChild(pagesWrap);
 
       const sendBtn = createHtmlEl(rDoc, "button", "ms-ac-btn is-primary", "发给 AI 提问");
       sendBtn.type = "button";
@@ -9976,6 +10077,28 @@
         #mingseek-alt-collector button.ms-ac-btn.is-ghost {
           background: rgba(255, 255, 255, 0.14);
           color: #e2e8f0;
+        }
+        #mingseek-alt-collector .ms-ac-pages {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          flex-wrap: nowrap;
+        }
+        #mingseek-alt-collector button.ms-ac-page {
+          appearance: none;
+          border: 1px solid rgba(147, 197, 253, 0.45);
+          border-radius: 999px;
+          padding: 2px 7px;
+          font-size: 11.5px;
+          font-weight: 600;
+          background: rgba(59, 130, 246, 0.22);
+          color: #dbeafe;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+        #mingseek-alt-collector button.ms-ac-page:hover {
+          background: rgba(59, 130, 246, 0.48);
+          color: #ffffff;
         }
         #mingseek-alt-collector button.ms-ac-btn.is-ghost:hover {
           background: rgba(255, 255, 255, 0.24);
@@ -16556,15 +16679,33 @@
         if (hasAnyActiveCap) {
           const attRow = createHtmlEl(doc, "div", "ms-mp-attached-row");
           singleSnippets.forEach((snip, sIdx) => {
-            const pLbl = snip.pageIndex >= 0 ? `P${snip.pageIndex + 1} ` : "";
+            const pNum = snip.pageIndex >= 0
+              ? snip.pageIndex + 1
+              : (snip.annotation && snip.annotation.position && Number.isInteger(snip.annotation.position.pageIndex)
+                ? snip.annotation.position.pageIndex + 1
+                : (parseInt(String(snip.pageLabel || ""), 10) || 0));
+            const pLbl = pNum > 0 ? `P${pNum} ` : "";
             const preview = String(snip.text || "").replace(/\s+/g, " ").slice(0, 18);
-            const sp = createHtmlEl(doc, "div", "ms-mp-attached-pill");
-            sp.title = snip.text || "";
+            const canJump = Boolean(state.singleItem && (pNum > 0 || (snip.annotation && snip.annotation.position)));
+            const sp = createHtmlEl(doc, "div", canJump ? "ms-mp-attached-pill is-jumpable" : "ms-mp-attached-pill");
+            sp.title = canJump
+              ? `点击跳转到第 ${pNum || 1} 页并高亮定位\n${snip.text || ""}`
+              : (snip.text || "");
             sp.appendChild(createHtmlEl(doc, "span", "", `📌 ${pLbl}${preview}${String(snip.text || "").length > 18 ? "…" : ""}`));
+            if (canJump) {
+              sp.addEventListener("click", (ev) => {
+                if (ev && ev.target && typeof ev.target.closest === "function" && ev.target.closest(".ms-mp-chip-x")) return;
+                ev.preventDefault();
+                ev.stopPropagation();
+                void this._jumpToCollectedSnippet(state.singleItem, singleSessForSnip, snip, hostWin);
+              });
+            }
             const sx = createHtmlEl(doc, "button", "ms-mp-chip-x", "×");
             sx.type = "button";
             sx.title = "移除该条划选引用";
-            sx.addEventListener("click", () => {
+            sx.addEventListener("click", (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
               singleSessForSnip.selectedSnippets = singleSnippets.filter((_, j) => j !== sIdx);
               singleSessForSnip.selectedText = copilotMod && typeof copilotMod.formatSelectedSnippetsForPrompt === "function"
                 ? copilotMod.formatSelectedSnippetsForPrompt(singleSessForSnip.selectedSnippets)
