@@ -2002,3 +2002,21 @@ test("v0.9.2 canvas 60fps perf (1x1 SVG, rAF, translate3d, no backdrop-filter) +
   assert.match(msSrc, /"鸟瞰 ✓"/);
   assert.match(msSrc, /"打开已有文献鸟瞰（画布）"/);
 });
+
+
+test("v0.9.3 birdseye/outline streaming ticks isolate updates and never re-render Unified Workspace popup", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  const start = msSrc.indexOf("    _notifyPanesForCanonicalKey(");
+  const end = msSrc.indexOf("    _registerTabSwitchObserver(", start);
+  assert.ok(start > 0 && end > start, "locate _notifyPanesForCanonicalKey bounds");
+  const body = msSrc.slice(start, end);
+
+  assert.match(body, /if \(!birdseyeReasoningOnly\)/, "birdseye ticks must skip legacy _paneBindings");
+  assert.match(body, /!outlineReasoningOnly && this\._birdseyeBindings/, "outline ticks must skip _birdseyeBindings");
+  const guardIdx = body.indexOf("if (birdseyeReasoningOnly || outlineReasoningOnly)");
+  const multiIdx = body.indexOf("const st = this._multiPaperState;");
+  assert.ok(guardIdx > 0 && multiIdx > guardIdx, "early return must guard _multiPaperState.render() from birdseye/outline ticks");
+});

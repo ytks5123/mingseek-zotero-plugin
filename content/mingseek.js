@@ -9691,28 +9691,30 @@
     }
 
     _notifyPanesForCanonicalKey(canonicalKey, { messagesOnly = false, reasoningOnly = false, bodyOnly = false, outlineReasoningOnly = false, birdseyeReasoningOnly = false } = {}) {
-      for (const binding of [...this._paneBindings]) {
-        if (!binding || !binding.body || !binding.body.isConnected) {
-          this._paneBindings.delete(binding);
-          continue;
-        }
-        if (binding.canonicalKey !== canonicalKey) continue;
-        if (reasoningOnly && typeof binding.patchLiveReasoning === "function" && binding.patchLiveReasoning()) {
-          continue;
-        }
-        if (bodyOnly && typeof binding.patchLiveBody === "function" && binding.patchLiveBody()) {
-          continue;
-        }
-        if (outlineReasoningOnly && typeof binding.patchLiveOutlineReasoning === "function" && binding.patchLiveOutlineReasoning()) {
-          continue;
-        }
-        if ((messagesOnly || reasoningOnly || bodyOnly) && typeof binding.renderMessages === "function") {
-          binding.renderMessages();
-        } else if (typeof binding.syncUi === "function") {
-          binding.syncUi();
+      if (!birdseyeReasoningOnly) {
+        for (const binding of [...this._paneBindings]) {
+          if (!binding || !binding.body || !binding.body.isConnected) {
+            this._paneBindings.delete(binding);
+            continue;
+          }
+          if (binding.canonicalKey !== canonicalKey) continue;
+          if (reasoningOnly && typeof binding.patchLiveReasoning === "function" && binding.patchLiveReasoning()) {
+            continue;
+          }
+          if (bodyOnly && typeof binding.patchLiveBody === "function" && binding.patchLiveBody()) {
+            continue;
+          }
+          if (outlineReasoningOnly && typeof binding.patchLiveOutlineReasoning === "function" && binding.patchLiveOutlineReasoning()) {
+            continue;
+          }
+          if ((messagesOnly || reasoningOnly || bodyOnly) && typeof binding.renderMessages === "function") {
+            binding.renderMessages();
+          } else if (typeof binding.syncUi === "function") {
+            binding.syncUi();
+          }
         }
       }
-      if (!messagesOnly && !reasoningOnly && !bodyOnly && this._birdseyeBindings) {
+      if (!messagesOnly && !reasoningOnly && !bodyOnly && !outlineReasoningOnly && this._birdseyeBindings) {
         for (const be of [...this._birdseyeBindings]) {
           if (!be || !be.root || !be.root.isConnected) {
             this._birdseyeBindings.delete(be);
@@ -9741,6 +9743,10 @@
             lo.render();
           }
         }
+      }
+      // Bird's-Eye & Left-Sidebar Outline/Annotate streaming ticks must NEVER re-render Unified Workspace (prevents floating popup flicker!)
+      if (birdseyeReasoningOnly || outlineReasoningOnly) {
+        return;
       }
       // Keep Unified Workspace synced when open in single-paper mode (or update running dot in background)
       const st = this._multiPaperState;
