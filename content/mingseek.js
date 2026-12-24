@@ -5745,7 +5745,7 @@
     return api;
   }
 
-  const BIRDSEYE_CSS_VERSION = "0.9.0-be-v1";
+  const BIRDSEYE_CSS_VERSION = "0.9.1-be-v1";
 
   function ensureBirdseyeCanvasStyles(doc) {
     if (!doc) return;
@@ -5885,40 +5885,66 @@
         position: absolute;
         right: 0;
         top: 34px;
-        min-width: 215px;
+        width: 286px;
         background: #ffffff;
         border: 1px solid #cbd5e1;
         border-radius: 10px;
         box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
-        padding: 5px;
+        padding: 6px;
         z-index: 60;
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        align-items: stretch;
+        gap: 4px;
+        box-sizing: border-box;
       }
-      button.ms-be-menu-item {
-        appearance: none;
-        border: none;
-        background: transparent;
-        border-radius: 7px;
-        padding: 7px 10px;
-        text-align: left;
-        font-size: 12px;
-        font-weight: 500;
-        color: #1e293b;
-        cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
+      .ms-be-root button.ms-be-menu-item {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        justify-content: flex-start !important;
+        flex: 0 0 auto !important;
+        width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 8px 10px !important;
+        box-sizing: border-box !important;
+        border: none !important;
+        background: transparent !important;
+        border-radius: 7px !important;
+        text-align: left !important;
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+        line-height: 1.4 !important;
+        color: #1e293b !important;
+        white-space: normal !important;
+        overflow: visible !important;
+        cursor: pointer !important;
+        gap: 3px !important;
       }
-      button.ms-be-menu-item:hover {
-        background: #f5f3ff;
-        color: #5b21b6;
+      .ms-be-root button.ms-be-menu-item:hover {
+        background: #f5f3ff !important;
+        color: #5b21b6 !important;
       }
-      button.ms-be-menu-item small {
-        font-size: 10.5px;
-        color: #64748b;
-        font-weight: 400;
+      .ms-be-root button.ms-be-menu-item > span {
+        display: block !important;
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+        line-height: 1.35 !important;
+        white-space: nowrap !important;
+      }
+      .ms-be-root button.ms-be-menu-item > small {
+        display: block !important;
+        font-size: 11px !important;
+        line-height: 1.4 !important;
+        color: #64748b !important;
+        font-weight: 400 !important;
+        white-space: normal !important;
+        word-break: break-word !important;
       }
       .ms-be-stage {
         flex: 1 1 auto;
@@ -6078,36 +6104,41 @@
         gap: 6px;
         background: rgba(248, 250, 252, 0.72);
       }
-      button.ms-be-chip-btn {
-        appearance: none;
-        border: 1px solid #dbeafe;
-        background: #eff6ff;
-        color: #1d4ed8;
-        border-radius: 999px;
-        padding: 2px 9px;
-        font-size: 11px;
-        font-weight: 700;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 3px;
+      .ms-be-root button.ms-be-chip-btn {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        height: auto !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        border: 1px solid #dbeafe !important;
+        background: #eff6ff !important;
+        color: #1d4ed8 !important;
+        border-radius: 999px !important;
+        padding: 3px 9px !important;
+        font-size: 11px !important;
+        line-height: 1.3 !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 3px !important;
         transition: background 0.12s, color 0.12s;
       }
-      button.ms-be-chip-btn:hover {
-        background: #2563eb;
-        border-color: #2563eb;
-        color: #ffffff;
+      .ms-be-root button.ms-be-chip-btn:hover {
+        background: #2563eb !important;
+        border-color: #2563eb !important;
+        color: #ffffff !important;
       }
-      button.ms-be-chip-btn.is-ask {
-        border-color: #e2e8f0;
-        background: #ffffff;
-        color: #475569;
-        font-weight: 600;
+      .ms-be-root button.ms-be-chip-btn.is-ask {
+        border-color: #e2e8f0 !important;
+        background: #ffffff !important;
+        color: #475569 !important;
+        font-weight: 600 !important;
       }
-      button.ms-be-chip-btn.is-ask:hover {
-        border-color: #93c5fd;
-        background: #eff6ff;
-        color: #1d4ed8;
+      .ms-be-root button.ms-be-chip-btn.is-ask:hover {
+        border-color: #93c5fd !important;
+        background: #eff6ff !important;
+        color: #1d4ed8 !important;
       }
       .ms-be-zoombar {
         position: absolute;
@@ -6233,8 +6264,9 @@
         button.ms-be-btn { background: #1e293b; border-color: #334155; color: #e2e8f0; }
         button.ms-be-btn:hover:not(:disabled) { background: #334155; color: #ffffff; }
         .ms-be-menu { background: #1e293b; border-color: #334155; }
-        button.ms-be-menu-item { color: #e2e8f0; }
-        button.ms-be-menu-item:hover { background: rgba(139, 92, 246, 0.24); color: #ddd6fe; }
+        .ms-be-root button.ms-be-menu-item { color: #e2e8f0 !important; }
+        .ms-be-root button.ms-be-menu-item > small { color: #94a3b8 !important; }
+        .ms-be-root button.ms-be-menu-item:hover { background: rgba(139, 92, 246, 0.24) !important; color: #ddd6fe !important; }
         .ms-be-stage { background-color: #0b1120; background-image: radial-gradient(#334155 1.1px, transparent 1.1px); }
         .ms-be-meta, .ms-be-card, .ms-be-concept { background: #1e293b; border-color: #334155; color: #f1f5f9; }
         .ms-be-card-title { color: #f8fafc; }
