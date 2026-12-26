@@ -2492,12 +2492,10 @@ test("v0.10.0 mingseek.js wiring guardrails: multi-birdseye canvas & PDF region 
   assert.match(msSrc, /data-ms-act|dataset\.msAct = "open-multi-birdseye"/);
   assert.match(msSrc, /state\.askMultiQuestion = /);
 
-  // PDF Region Crop wiring + reader toolbar + cleanup
-  assert.match(msSrc, /id = "mingseek-reader-toolbar-crop-btn"/);
+  // PDF Region Crop wiring + '+' menu entry + stale cleanup
   assert.match(msSrc, /_startPdfRegionScreenshotCapture\(/);
   assert.match(msSrc, /startPdfRegionScreenshotFromReader\(/);
   assert.match(msSrc, /startPdfRegionScreenshotForItem\(/);
-  assert.match(msSrc, /dataset\.msAct = "capture-region"/);
   assert.match(msSrc, /dataset\.msAttachOpt = "capture-region"/);
   assert.match(msSrc, /state\.attachImageAndFocus = /);
   assert.match(msSrc, /mingseek-reader-toolbar-crop-btn[\s\S]*_activeRegionCropCleanups/);
@@ -2630,4 +2628,15 @@ test("v0.10.6 multi-paper mode auto-syncs selected library items (with seq guard
   assert.match(msSrc, /state\.multiLoadSeq = seq/);
   assert.match(msSrc, /if \(!hasTurns && !isStreamingMulti && !cur\.pickerOpen && targets\.length >= 1 && typeof cur\.syncMultiPapersFromItems === "function"\)/);
   assert.match(msSrc, /else if \(md\.id === "multi" && !state\.papers\.length/);
+});
+
+test("v0.10.7 folds PDF region screenshot into '+' attachment menu only and removes redundant standalone & reader toolbar buttons", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  assert.match(msSrc, /dataset\.msAttachOpt = "capture-region"/);
+  assert.doesNotMatch(msSrc, /dataset\.msAct = "capture-region"/);
+  assert.doesNotMatch(msSrc, /cropBtn\.id = "mingseek-reader-toolbar-crop-btn"/);
+  assert.match(msSrc, /getElementById\("mingseek-reader-toolbar-crop-btn"\)/);
 });

@@ -9601,7 +9601,7 @@
       }
       if (!reader) {
         const toast = createProgressToast("明识 AI：请先打开 PDF 阅读器", this.iconUrl);
-        toast.addDescription("打开论文 PDF 后点击顶部「截图」图标即可拉框问图表或公式。");
+        toast.addDescription("打开论文 PDF 后可在输入框「+」菜单中点击「拉框截图问图表 / 公式」。");
         toast.startCloseTimer(3200);
         return false;
       }
@@ -12770,16 +12770,15 @@
 
     _injectReaderToolbarButton(reader, doc, append = null, { forceReplace = false } = {}) {
       if (!doc) return;
-      const existing = doc.getElementById("mingseek-reader-toolbar-ai-btn");
+      // v0.10.7: clean up any stale standalone crop toolbar button left by earlier versions
       const existingCrop = doc.getElementById("mingseek-reader-toolbar-crop-btn");
-      if (existing && existingCrop) {
+      if (existingCrop) {
+        try { if (existingCrop.parentNode) existingCrop.parentNode.removeChild(existingCrop); } catch {}
+      }
+      const existing = doc.getElementById("mingseek-reader-toolbar-ai-btn");
+      if (existing) {
         if (!forceReplace) return;
         try { if (existing.parentNode) existing.parentNode.removeChild(existing); } catch {}
-        try { if (existingCrop.parentNode) existingCrop.parentNode.removeChild(existingCrop); } catch {}
-      } else if (existing) {
-        try { if (existing.parentNode) existing.parentNode.removeChild(existing); } catch {}
-      } else if (existingCrop) {
-        try { if (existingCrop.parentNode) existingCrop.parentNode.removeChild(existingCrop); } catch {}
       }
 
       const btn = createHtmlEl(doc, "button", "toolbar-button");
@@ -12799,27 +12798,6 @@
         void this.openCopilotFromReader(reader);
       });
 
-      const cropBtn = createHtmlEl(doc, "button", "toolbar-button");
-      cropBtn.id = "mingseek-reader-toolbar-crop-btn";
-      cropBtn.type = "button";
-      cropBtn.title = "明识：拉框截图问图表 / 公式";
-      cropBtn.setAttribute("aria-label", "明识拉框截图问图表");
-      cropBtn.style.cssText =
-        "display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;" +
-        "padding:0;margin:0 2px;border-radius:5px;cursor:pointer;flex:0 0 auto;color:currentColor;";
-      cropBtn.appendChild(createSvgIcon(doc, [
-        { d: "M4 8V5a1 1 0 0 1 1-1h3" },
-        { d: "M16 4h3a1 1 0 0 1 1 1v3" },
-        { d: "M20 16v3a1 1 0 0 1-1 1h-3" },
-        { d: "M8 20H5a1 1 0 0 1-1-1v-3" },
-        { tag: "rect", x: 8, y: 8, width: 8, height: 8, rx: 1.5 },
-      ], 16));
-      cropBtn.addEventListener("click", (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        void this.startPdfRegionScreenshotFromReader(reader);
-      });
-
       this._readerToolbarButtons = this._readerToolbarButtons || new Set();
       // Place cleanly in top-left toolbar BEFORE #pageNumber so we sit right next to page arrows and never split pageNumber / numPages
       const startBar = doc.querySelector(".toolbar .start");
@@ -12827,16 +12805,12 @@
         const pageInput = doc.getElementById("pageNumber");
         if (pageInput && pageInput.parentNode === startBar) {
           startBar.insertBefore(btn, pageInput);
-          startBar.insertBefore(cropBtn, pageInput);
         } else {
           startBar.appendChild(btn);
-          startBar.appendChild(cropBtn);
         }
         this._readerToolbarButtons.add(btn);
-        this._readerToolbarButtons.add(cropBtn);
       } else if (typeof append === "function") {
         append(btn);
-        append(cropBtn);
       }
     }
 
@@ -24037,28 +24011,6 @@
           attWrap.appendChild(pop);
         }
         cLeft.appendChild(attWrap);
-
-        // Compact 1-click PDF Region Crop button in single mode
-        if (activeMode === "single" && state.singleItem) {
-          const cropQuickBtn = createHtmlEl(doc, "button", "ms-mp-cbtn");
-          cropQuickBtn.type = "button";
-          cropQuickBtn.dataset.msAct = "capture-region";
-          cropQuickBtn.disabled = streamingNow;
-          cropQuickBtn.title = "在 PDF 上拉框截取图表或公式直接问 AI";
-          cropQuickBtn.appendChild(createSvgIcon(doc, [
-            { d: "M4 8V5a1 1 0 0 1 1-1h3" },
-            { d: "M16 4h3a1 1 0 0 1 1 1v3" },
-            { d: "M20 16v3a1 1 0 0 1-1 1h-3" },
-            { d: "M8 20H5a1 1 0 0 1-1-1v-3" },
-            { tag: "rect", x: 8, y: 8, width: 8, height: 8, rx: 1.5 },
-          ], 15));
-          cropQuickBtn.addEventListener("click", (ev) => {
-            ev.stopPropagation();
-            state.openMenu = "";
-            void this.startPdfRegionScreenshotForItem(state.singleItem, hostWin);
-          });
-          cLeft.appendChild(cropQuickBtn);
-        }
 
         // '✨' Quick Presets Popover Menu -> attaches as Skill Pill into composer (never auto-sends!)
         if (activePresets.length > 0) {
