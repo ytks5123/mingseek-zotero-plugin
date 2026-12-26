@@ -11528,8 +11528,8 @@
       const scheduleSync = () => {
         const st = this._multiPaperState;
         if (!st || !st.visible || st.hostWin !== win) return;
-        if (st.contextMode !== "single" && st.contextMode !== "general") return;
-        if (st.contextMode === "single" && this._isReaderTabSelected(win)) return;
+        if (st.contextMode !== "single" && st.contextMode !== "multi" && st.contextMode !== "general") return;
+        if ((st.contextMode === "single" || st.contextMode === "multi") && this._isReaderTabSelected(win)) return;
         if (timerId && clearTo) {
           try { clearTo.call(win, timerId); } catch {}
           timerId = 0;
@@ -11549,6 +11549,35 @@
             } catch {}
             return;
           }
+          if (cur.contextMode === "multi") {
+            if (this._isReaderTabSelected(win)) return;
+            try {
+              const zp = (win && win.ZoteroPane) || Zotero.getActiveZoteroPane();
+              const sel = zp && typeof zp.getSelectedItems === "function" ? (zp.getSelectedItems() || []) : [];
+              const targets = [];
+              const seen = new Set();
+              for (const it of sel) {
+                if (!it || (typeof it.isNote === "function" && it.isNote())) continue;
+                const t = this._resolveCanonicalTarget(it);
+                if (!t || !t.canonicalItem || seen.has(t.canonicalKey)) continue;
+                if (typeof t.canonicalItem.isNote === "function" && t.canonicalItem.isNote()) continue;
+                if (typeof t.canonicalItem.isRegularItem === "function" && !t.canonicalItem.isRegularItem() && t.canonicalItem.attachmentContentType !== "application/pdf") continue;
+                seen.add(t.canonicalKey);
+                targets.push(t);
+              }
+              const selSig = targets.map((t) => t.canonicalKey).join("|");
+              if (selSig === (cur.lastMultiSelSig || "")) return;
+              cur.lastMultiSelSig = selSig;
+              const isStreamingMulti = Boolean(cur.modeStreaming && cur.modeStreaming.multi);
+              const hasTurns = Array.isArray(cur.turns) && cur.turns.length > 0;
+              if (!hasTurns && !isStreamingMulti && !cur.pickerOpen && targets.length >= 1 && typeof cur.syncMultiPapersFromItems === "function") {
+                void cur.syncMultiPapersFromItems(targets.map((t) => t.canonicalItem));
+              } else if (typeof cur.render === "function") {
+                cur.render();
+              }
+            } catch {}
+            return;
+          }
           if (cur.contextMode !== "single" || this._isReaderTabSelected(win)) return;
           try {
             const zp = (win && win.ZoteroPane) || Zotero.getActiveZoteroPane();
@@ -11563,7 +11592,7 @@
           } catch {}
         };
         if (setTo) {
-          try { timerId = setTo.call(win, run, 85); } catch { run(); }
+          try { timerId = setTo.call(win, run, 110); } catch { run(); }
         } else {
           run();
         }
@@ -11582,7 +11611,8 @@
       };
       const onKeyUp = (ev) => {
         const k = ev && ev.key;
-        if ((k === "ArrowUp" || k === "ArrowDown" || k === "Home" || k === "End" || k === "PageUp" || k === "PageDown") && isFromItemTree(ev)) {
+        const isSelectAll = (ev && (ev.ctrlKey || ev.metaKey) && (k === "a" || k === "A"));
+        if ((isSelectAll || k === "ArrowUp" || k === "ArrowDown" || k === "Home" || k === "End" || k === "PageUp" || k === "PageDown" || k === "Shift") && isFromItemTree(ev)) {
           scheduleSync();
         }
       };
@@ -20534,6 +20564,18 @@
           } catch {}
           return;
         }
+        if (state.contextMode === "multi") {
+          if (!this._isReaderTabSelected(hostWin) && (!state.turns || !state.turns.length) && !(state.modeStreaming && state.modeStreaming.multi) && !state.pickerOpen) {
+            try {
+              const zp = (hostWin && hostWin.ZoteroPane) || Zotero.getActiveZoteroPane();
+              const sel = zp && typeof zp.getSelectedItems === "function" ? (zp.getSelectedItems() || []) : [];
+              if (sel.length >= 1 && (!state.papers || !state.papers.length) && typeof state.syncMultiPapersFromItems === "function") {
+                await state.syncMultiPapersFromItems(sel);
+              }
+            } catch {}
+          }
+          return;
+        }
         // Independent side dock stays smoothly pinned across ALL tabs — only auto-follow single-paper context!
         if (state.contextMode !== "single") return;
         try {
@@ -20851,6 +20893,60 @@
           state.title = state.packed.title;
         }
       };
+
+      const syncMultiPapersFromItems = async (rawItems = []) => {
+        if (state.modeStreaming && state.modeStreaming.multi) return;
+        const targets = [];
+        const seen = new Set();
+        for (const it of (Array.isArray(rawItems) ? rawItems : [])) {
+          if (!it || (typeof it.isNote === "function" && it.isNote())) continue;
+          const t = this._resolveCanonicalTarget(it);
+          if (!t || !t.canonicalItem || seen.has(t.canonicalKey)) continue;
+          if (typeof t.canonicalItem.isNote === "function" && t.canonicalItem.isNote()) continue;
+          if (typeof t.canonicalItem.isRegularItem === "function" && !t.canonicalItem.isRegularItem() && t.canonicalItem.attachmentContentType !== "application/pdf") continue;
+          seen.add(t.canonicalKey);
+          targets.push(t);
+          if (targets.length >= maxItems) break;
+        }
+        if (!targets.length) return;
+
+        const nextKeys = targets.map((t) => t.canonicalKey);
+        const curKeys = (state.papers || []).map((p) => p.canonicalKey);
+        if (nextKeys.length === curKeys.length && nextKeys.every((k, i) => k === curKeys[i])) {
+          return;
+        }
+
+        const seq = (Number(state.multiLoadSeq) || 0) + 1;
+        state.multiLoadSeq = seq;
+        state.loadingTargetCount = targets.length;
+        state.loadingContext = true;
+        if (state.contextMode === "multi") render();
+
+        const cacheByKey = new Map();
+        for (const p of (state.papers || [])) {
+          if (p && p.canonicalKey) cacheByKey.set(p.canonicalKey, p);
+        }
+
+        const nextPapers = [];
+        for (const t of targets) {
+          if (state.multiLoadSeq !== seq) return;
+          if (cacheByKey.has(t.canonicalKey)) {
+            nextPapers.push(cacheByKey.get(t.canonicalKey));
+          } else {
+            const entry = await this._resolveMultiPaperEntry(t.canonicalItem);
+            if (state.multiLoadSeq !== seq) return;
+            if (entry) nextPapers.push(entry);
+          }
+        }
+        if (state.multiLoadSeq !== seq) return;
+        state.papers = nextPapers;
+        state.lastMultiSelSig = nextPapers.map((p) => p.canonicalKey).join("|");
+        rebuildPackedContext();
+        state.loadingContext = false;
+        state.loadingTargetCount = 0;
+        if (state.contextMode === "multi") render();
+      };
+      state.syncMultiPapersFromItems = syncMultiPapersFromItems;
 
       const loadSinglePaper = async (itemObj) => {
         const target = this._resolveCanonicalTarget(itemObj);
@@ -21763,6 +21859,12 @@
                 await loadSinglePaper(state.papers[0].canonicalItem);
                 return;
               }
+            } else if (md.id === "multi" && !state.papers.length && !(state.modeStreaming && state.modeStreaming.multi)) {
+              const selT = getCurrentSelectedRegularTargets();
+              if (selT.length) {
+                await syncMultiPapersFromItems(selT.map((x) => x.canonicalItem));
+                return;
+              }
             } else if (md.id === "radar" && !state.radarPapers.length) {
               await loadRadarScope();
               return;
@@ -22294,10 +22396,10 @@
           const outlineCnt = state.papers.filter((p) => p.outline).length;
           const charsK = state.packed ? (state.packed.totalChars / 1000).toFixed(1) : "0";
           const sumLabel = state.loadingContext
-            ? `正在提取 ${state.papers.length || rawTargets.length} 篇上下文…`
+            ? `正在提取 ${state.loadingTargetCount || state.papers.length || rawTargets.length || 1} 篇上下文…`
             : (state.papers.length
               ? `已选 ${state.papers.length} 篇文献 · ${charsK}k 字`
-              : "尚未选择文献");
+              : "尚未选择文献（在左侧选中即可自动同步）");
           const sumSpan = createHtmlEl(doc, "span", "ms-mp-ctx-text", sumLabel);
           sumSpan.title = outlineCnt
             ? `已复用 ${outlineCnt} 篇 AI 大纲 · 点击回答中 [文献# P页码] 直跳原文`
@@ -22319,12 +22421,16 @@
             });
             right.appendChild(mBeBtn);
           }
-          if (selTargets.length >= 2) {
+          if (selTargets.length >= 1) {
             const curSet = new Set(state.papers.map((x) => x.canonicalKey));
-            if (selTargets.some((t) => !curSet.has(t.canonicalKey))) {
+            const selSet = new Set(selTargets.map((t) => t.canonicalKey));
+            const differs = selTargets.length !== state.papers.length
+              || selTargets.some((t) => !curSet.has(t.canonicalKey))
+              || state.papers.some((p) => !selSet.has(p.canonicalKey));
+            if (differs && (activeTurns.length > 0 || !state.papers.length)) {
               const syncBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn is-accent", `↻ 载入选定(${selTargets.length})`);
               syncBtn.type = "button";
-              syncBtn.disabled = streamingNow;
+              syncBtn.disabled = streamingNow || state.loadingContext;
               syncBtn.addEventListener("click", () => void this.openMultiPaperStudioForItems(selTargets.map((x) => x.canonicalItem), hostWin, { contextMode: "multi" }));
               right.appendChild(syncBtn);
             }

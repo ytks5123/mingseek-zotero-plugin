@@ -2619,3 +2619,15 @@ test("v0.10.4 Bird's-Eye collision-aware edge routing, dual-rail concept placeme
   assert.match(msSrc, /ms-be-edge-pill-bg/);
   assert.match(msSrc, /连线:悬停/);
 });
+
+test("v0.10.6 multi-paper mode auto-syncs selected library items (with seq guard, reuse cache & non-destructive active chat protection)", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  assert.match(msSrc, /const syncMultiPapersFromItems = async \(rawItems = \[\]\) =>/);
+  assert.match(msSrc, /state\.syncMultiPapersFromItems = syncMultiPapersFromItems/);
+  assert.match(msSrc, /state\.multiLoadSeq = seq/);
+  assert.match(msSrc, /if \(!hasTurns && !isStreamingMulti && !cur\.pickerOpen && targets\.length >= 1 && typeof cur\.syncMultiPapersFromItems === "function"\)/);
+  assert.match(msSrc, /else if \(md\.id === "multi" && !state\.papers\.length/);
+});
