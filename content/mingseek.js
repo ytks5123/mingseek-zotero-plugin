@@ -14,7 +14,8 @@
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.8.0-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.8.6-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.10.1-mp-v1";
+  const SIDE_DOCK_SHELL_ID = "mingseek-side-dock-shell";
   const BATCH_PANEL_ID = "mingseek-batch-panel";
   const BATCH_STYLE_ID = "mingseek-batch-style";
   const BATCH_CSS_VERSION = "0.8.0-batch-v1";
@@ -945,7 +946,90 @@
         z-index: 1 !important;
         flex: 1 1 0 !important;
       }
-      /* Native Zotero Right Sidebar docking (pushes PDF/library cleanly left, resizable via Zotero native splitter!) */
+      /* Independent MingSeek Flex Side Dock (sits cleanly beside #tabs-deck, pushes PDF/library left without Zotero's built-in item pane!) */
+      #${SIDE_DOCK_SHELL_ID} {
+        display: none;
+        flex: 0 0 auto;
+        flex-direction: row;
+        align-items: stretch;
+        align-self: stretch;
+        position: relative;
+        width: 440px;
+        min-width: 340px;
+        max-width: 72vw;
+        height: 100%;
+        min-height: 0;
+        background: var(--material-sidepane, #f8fafc);
+        border-left: 1px solid var(--color-panedivider, rgba(15, 23, 42, 0.12));
+        box-sizing: border-box;
+        z-index: 15;
+        overflow: hidden;
+        -moz-window-dragging: no-drag !important;
+      }
+      #${SIDE_DOCK_SHELL_ID}.is-open {
+        display: flex;
+      }
+      #${SIDE_DOCK_SHELL_ID} .ms-side-dock-resizer {
+        flex: 0 0 6px;
+        width: 6px;
+        margin-left: -1px;
+        cursor: ew-resize;
+        background: transparent;
+        position: relative;
+        z-index: 30;
+        user-select: none;
+        -moz-user-select: none;
+        transition: background 0.14s;
+      }
+      #${SIDE_DOCK_SHELL_ID} .ms-side-dock-resizer::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 2px;
+        width: 2px;
+        height: 36px;
+        transform: translateY(-50%);
+        border-radius: 999px;
+        background: rgba(100, 116, 139, 0.22);
+        transition: background 0.14s, height 0.14s;
+      }
+      #${SIDE_DOCK_SHELL_ID} .ms-side-dock-resizer:hover,
+      #${SIDE_DOCK_SHELL_ID}.is-resizing .ms-side-dock-resizer {
+        background: rgba(37, 99, 235, 0.14);
+      }
+      #${SIDE_DOCK_SHELL_ID} .ms-side-dock-resizer:hover::after,
+      #${SIDE_DOCK_SHELL_ID}.is-resizing .ms-side-dock-resizer::after {
+        background: #2563eb;
+        height: 56px;
+      }
+      #${SIDE_DOCK_SHELL_ID} .ms-side-dock-host {
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 0;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      #${MULTI_STUDIO_ROOT_ID}.is-side-dock {
+        position: relative !important;
+        top: auto !important;
+        left: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        width: 100% !important;
+        height: 100% !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        max-width: none !important;
+        max-height: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        z-index: 1 !important;
+        flex: 1 1 0 !important;
+      }
+      /* Native Zotero Right Sidebar docking (legacy fallback) */
       #${MULTI_STUDIO_ROOT_ID}.is-sidebar {
         position: relative !important;
         top: auto !important;
@@ -6944,6 +7028,7 @@
       this._localConfigureRegistered = false;
       this._protocolHandlerRegistered = false;
       this._shortcutCleanups = new Map();
+      this._selectionFollowCleanups = new Map();
       this._readerKeyCleanups = new Map();
       this._altHeldState = { held: false, lastAltMouseUpAt: 0 };
       this._lastShortcutToggleAt = 0;
@@ -7515,6 +7600,7 @@
       } catch {}
       this._initNoteEditorMonitor(win);
       this._installWindowShortcuts(win);
+      this._installSelectionFollowMonitor(win);
       this._injectedWindows.add(win);
       if (doc.getElementById("mingseek-itemmenu")) return;
       const itemMenu = doc.getElementById("zotero-itemmenu");
@@ -7680,11 +7766,12 @@
           if (b && b.parentNode) b.parentNode.removeChild(b);
         }
       } catch {}
-      for (const id of ["mingseek-toolbar-ai-btn", "mingseek-itemmenu", "mingseek-collection-multi-item", "mingseek-collection-batch-item", "mingseek-collection-organize-item", ORGANIZE_PANEL_ID, ORGANIZE_STYLE_ID, BATCH_PANEL_ID, BATCH_STYLE_ID, MULTI_STUDIO_BACKDROP_ID, MULTI_STUDIO_ROOT_ID, MULTI_STUDIO_STYLE_ID, COPILOT_STYLE_ID, TOAST_STACK_ID, TOAST_STYLE_ID, IMG_HOVER_POP_ID, IMG_LIGHTBOX_ID]) {
+      for (const id of ["mingseek-toolbar-ai-btn", "mingseek-itemmenu", "mingseek-collection-multi-item", "mingseek-collection-batch-item", "mingseek-collection-organize-item", SIDE_DOCK_SHELL_ID, ORGANIZE_PANEL_ID, ORGANIZE_STYLE_ID, BATCH_PANEL_ID, BATCH_STYLE_ID, MULTI_STUDIO_BACKDROP_ID, MULTI_STUDIO_ROOT_ID, MULTI_STUDIO_STYLE_ID, COPILOT_STYLE_ID, TOAST_STACK_ID, TOAST_STYLE_ID, IMG_HOVER_POP_ID, IMG_LIGHTBOX_ID]) {
         const el = win.document.getElementById(id);
         if (el && el.parentNode) el.parentNode.removeChild(el);
       }
       this._uninstallWindowShortcuts(win);
+      this._uninstallSelectionFollowMonitor(win);
       this._injectedWindows.delete(win);
     }
 
@@ -11252,6 +11339,220 @@
       body.appendChild(box);
     }
 
+    _findIndependentSideDockParent(doc) {
+      if (!doc) return null;
+      // Primary: #tabs-deck parent <hbox> inside #zotero-pane-stack (sits right below tab bar, parallel to #tabs-deck and #zotero-context-pane!)
+      const tabsDeck = doc.getElementById("tabs-deck");
+      if (tabsDeck && tabsDeck.parentNode) {
+        return { parent: tabsDeck.parentNode, tabsDeck };
+      }
+      // Fallback: top-level horizontal #browser <hbox> containing #appcontent
+      const browserBox = doc.getElementById("browser");
+      if (browserBox) {
+        return { parent: browserBox, tabsDeck: doc.getElementById("appcontent") || null };
+      }
+      return null;
+    }
+
+    _notifyLayoutResizeForDock(hostWin) {
+      const win = getHostWindow(hostWin);
+      if (!win) return;
+      const fire = () => {
+        try {
+          const EvCtor = getWinGlobal("Event", win);
+          if (EvCtor) win.dispatchEvent(new EvCtor("resize"));
+        } catch {}
+        try {
+          const ZTabs = win.Zotero_Tabs;
+          const sid = ZTabs && ZTabs.selectedID;
+          const reader = sid && Zotero.Reader && typeof Zotero.Reader.getByTabID === "function"
+            ? Zotero.Reader.getByTabID(sid)
+            : null;
+          if (reader) {
+            for (const pWin of this._getReaderPdfViewWindows(reader)) {
+              try {
+                const pEv = pWin && pWin.Event;
+                if (pEv) pWin.dispatchEvent(new pEv("resize"));
+              } catch {}
+            }
+          }
+        } catch {}
+      };
+      const rAF = getWinGlobal("requestAnimationFrame", win);
+      if (rAF) {
+        try { rAF.call(win, fire); return; } catch {}
+      }
+      const setTo = getWinGlobal("setTimeout", win);
+      if (setTo) {
+        try { setTo.call(win, fire, 24); return; } catch {}
+      }
+      fire();
+    }
+
+    _ensureIndependentSideDock(hostWin, onWidthChange = null) {
+      const win = getHostWindow(hostWin);
+      const doc = win && win.document;
+      if (!doc) return null;
+      const found = this._findIndependentSideDockParent(doc);
+      if (!found || !found.parent) return null;
+      const { parent, tabsDeck } = found;
+
+      let shell = doc.getElementById(SIDE_DOCK_SHELL_ID);
+      if (!shell) {
+        shell = createHtmlEl(doc, "div");
+        shell.id = SIDE_DOCK_SHELL_ID;
+        const resizer = createHtmlEl(doc, "div", "ms-side-dock-resizer");
+        resizer.title = "左右拖动调整明识侧边栏宽度 · 双击恢复默认宽度";
+        const host = createHtmlEl(doc, "div", "ms-side-dock-host");
+        shell.appendChild(resizer);
+        shell.appendChild(host);
+        parent.appendChild(shell);
+
+        const applyWidth = (nextW, persist = false) => {
+          const curVw = Number(win.innerWidth) || (doc.documentElement && doc.documentElement.clientWidth) || 1280;
+          const maxW = Math.max(400, Math.round(curVw * 0.72));
+          const clamped = Math.max(340, Math.min(maxW, Math.round(Number(nextW) || 440)));
+          shell.style.width = `${clamped}px`;
+          if (this._multiPaperState) {
+            this._multiPaperState.dockWidth = clamped;
+          }
+          const stRoot = doc.getElementById(MULTI_STUDIO_ROOT_ID);
+          if (stRoot) stRoot.classList.toggle("is-narrow", clamped < 540);
+          if (typeof onWidthChange === "function") onWidthChange(clamped);
+          if (persist) {
+            try { setPref("studioDockWidth", clamped); } catch {}
+          }
+          return clamped;
+        };
+
+        resizer.addEventListener("dblclick", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          applyWidth(440, true);
+          this._notifyLayoutResizeForDock(win);
+        });
+
+        resizer.addEventListener("mousedown", (ev) => {
+          if (ev.button !== 0) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          const startX = ev.clientX;
+          const origW = Math.round(shell.getBoundingClientRect().width || Number(this._multiPaperState && this._multiPaperState.dockWidth) || 440);
+          const ctxPane = doc.getElementById("zotero-context-pane");
+          const prevDeckPe = tabsDeck ? tabsDeck.style.pointerEvents : "";
+          const prevCtxPe = ctxPane ? ctxPane.style.pointerEvents : "";
+          shell.classList.add("is-resizing");
+          if (tabsDeck) tabsDeck.style.pointerEvents = "none";
+          if (ctxPane) ctxPane.style.pointerEvents = "none";
+
+          const onMove = (mv) => {
+            applyWidth(origW - (mv.clientX - startX), false);
+          };
+          const onUp = () => {
+            try {
+              shell.classList.remove("is-resizing");
+              if (tabsDeck) tabsDeck.style.pointerEvents = prevDeckPe;
+              if (ctxPane) ctxPane.style.pointerEvents = prevCtxPe;
+              win.removeEventListener("mousemove", onMove, true);
+              win.removeEventListener("mouseup", onUp, true);
+              const finalW = Math.round(shell.getBoundingClientRect().width || origW);
+              applyWidth(finalW, true);
+              this._notifyLayoutResizeForDock(win);
+            } catch {}
+          };
+          win.addEventListener("mousemove", onMove, true);
+          win.addEventListener("mouseup", onUp, true);
+        });
+      } else if (shell.parentNode !== parent) {
+        parent.appendChild(shell);
+      }
+
+      const host = shell.querySelector(".ms-side-dock-host");
+      if (!host) return null;
+      return { shell, host, parent, tabsDeck };
+    }
+
+    _installSelectionFollowMonitor(win) {
+      if (!win || !win.document) return;
+      if (!this._selectionFollowCleanups) this._selectionFollowCleanups = new Map();
+      if (this._selectionFollowCleanups.has(win)) return;
+      const doc = win.document;
+      const setTo = getWinGlobal("setTimeout", win);
+      const clearTo = getWinGlobal("clearTimeout", win);
+      let timerId = 0;
+
+      const scheduleSync = () => {
+        const st = this._multiPaperState;
+        if (!st || !st.visible || st.hostWin !== win || st.contextMode !== "single") return;
+        if (this._isReaderTabSelected(win)) return;
+        if (timerId && clearTo) {
+          try { clearTo.call(win, timerId); } catch {}
+          timerId = 0;
+        }
+        const run = () => {
+          timerId = 0;
+          const cur = this._multiPaperState;
+          if (!cur || !cur.visible || cur.hostWin !== win || cur.contextMode !== "single") return;
+          if (this._isReaderTabSelected(win)) return;
+          try {
+            const zp = (win && win.ZoteroPane) || Zotero.getActiveZoteroPane();
+            const sel = zp && typeof zp.getSelectedItems === "function" ? (zp.getSelectedItems() || []) : [];
+            if (sel.length !== 1) return;
+            const target = this._resolveCanonicalTarget(sel[0]);
+            if (!target || !target.canonicalItem) return;
+            if (typeof target.canonicalItem.isNote === "function" && target.canonicalItem.isNote()) return;
+            if (target.canonicalKey && target.canonicalKey !== cur.singleCanonicalKey && typeof cur.loadSinglePaper === "function") {
+              void cur.loadSinglePaper(target.canonicalItem);
+            }
+          } catch {}
+        };
+        if (setTo) {
+          try { timerId = setTo.call(win, run, 85); } catch { run(); }
+        } else {
+          run();
+        }
+      };
+
+      const isFromItemTree = (ev) => {
+        const t = ev && ev.target;
+        if (!t || typeof t.closest !== "function") return false;
+        return Boolean(t.closest("#zotero-items-tree, .virtualized-table, item-tree"));
+      };
+      const onSelect = (ev) => {
+        if (isFromItemTree(ev)) scheduleSync();
+      };
+      const onMouseUp = (ev) => {
+        if (ev && ev.button === 0 && isFromItemTree(ev)) scheduleSync();
+      };
+      const onKeyUp = (ev) => {
+        const k = ev && ev.key;
+        if ((k === "ArrowUp" || k === "ArrowDown" || k === "Home" || k === "End" || k === "PageUp" || k === "PageDown") && isFromItemTree(ev)) {
+          scheduleSync();
+        }
+      };
+
+      doc.addEventListener("select", onSelect, true);
+      doc.addEventListener("mouseup", onMouseUp, true);
+      doc.addEventListener("keyup", onKeyUp, true);
+      this._selectionFollowCleanups.set(win, () => {
+        if (timerId && clearTo) {
+          try { clearTo.call(win, timerId); } catch {}
+        }
+        try { doc.removeEventListener("select", onSelect, true); } catch {}
+        try { doc.removeEventListener("mouseup", onMouseUp, true); } catch {}
+        try { doc.removeEventListener("keyup", onKeyUp, true); } catch {}
+      });
+    }
+
+    _uninstallSelectionFollowMonitor(win) {
+      if (!this._selectionFollowCleanups || !win) return;
+      const fn = this._selectionFollowCleanups.get(win);
+      if (typeof fn === "function") {
+        try { fn(); } catch {}
+      }
+      this._selectionFollowCleanups.delete(win);
+    }
+
     _registerTabSwitchObserver() {
       if (this._tabNotifierID || !Zotero.Notifier || typeof Zotero.Notifier.registerObserver !== "function") return;
       try {
@@ -11283,7 +11584,7 @@
               }
               if (event === "select") {
                 const st = self._multiPaperState;
-                if (st && st.visible && st.viewMode === "dock" && typeof st.syncSidebarHostForActiveTab === "function") {
+                if (st && st.visible && typeof st.syncSidebarHostForActiveTab === "function") {
                   if (setTo) {
                     try { setTo.call(win, () => void st.syncSidebarHostForActiveTab(), 60); } catch {}
                   } else {
@@ -17591,10 +17892,6 @@
           }
           return;
         }
-        if (st.viewMode === "dock" && st.mountedInSidebar && this._isNativeSidebarCollapsed(hostWin)) {
-          if (typeof st.showWorkspace === "function") await st.showWorkspace();
-          return;
-        }
         if (typeof st.hideWorkspace === "function") {
           st.hideWorkspace();
           return;
@@ -19577,17 +19874,18 @@
           viewMode: prevViewMode,
           visible: true,
           floatRect: savedRect,
-          dockWidth: Math.max(360, Number(getPref("studioDockWidth", 480)) || 480),
+          dockWidth: Math.max(340, Number(getPref("studioDockWidth", 440)) || 440),
           tabID: prevTabID,
           tabContainer: prevTabContainer,
           prevTabID: "zotero-pane",
-          // Single-paper mode (shares live _getCopilotSession(singleCanonicalKey) across sidebar / float / tab!)
+          // Single-paper mode (shares live _getCopilotSession(singleCanonicalKey) across side-dock / float / tab!)
           singleCanonicalKey: "",
           singleItem: null,
           singleLoading: false,
           singleScopeMode: "full",
           singleRangeStart: 1,
           singleRangeEnd: 3,
+          mountedInSideDock: false,
           mountedInSidebar: false,
           sidebarHostBody: null,
           studioDrawer: "",
@@ -19670,9 +19968,13 @@
               if (oldRoot && oldRoot.parentNode) oldRoot.parentNode.removeChild(oldRoot);
               const oldBd = oldDoc.getElementById(MULTI_STUDIO_BACKDROP_ID);
               if (oldBd && oldBd.parentNode) oldBd.parentNode.removeChild(oldBd);
+              const oldShell = oldDoc.getElementById(SIDE_DOCK_SHELL_ID);
+              if (oldShell) oldShell.classList.remove("is-open");
             }
             this._syncToolbarLogoState(oldWin, false);
+            this._notifyLayoutResizeForDock(oldWin);
           } catch {}
+          st.mountedInSideDock = false;
           st.mountedInSidebar = false;
           st.sidebarHostBody = null;
           st.tabID = null;
@@ -19737,13 +20039,20 @@
 
       const detachFromSidebarToDoc = () => {
         const oldBody = state.sidebarHostBody;
+        const wasSideDock = Boolean(state.mountedInSideDock);
+        state.mountedInSideDock = false;
         state.mountedInSidebar = false;
         state.sidebarHostBody = null;
+        const shell = doc.getElementById(SIDE_DOCK_SHELL_ID);
+        if (shell) shell.classList.remove("is-open");
         if (root.parentNode !== (doc.documentElement || doc.body)) {
           (doc.documentElement || doc.body).appendChild(root);
         }
         if (oldBody && oldBody.isConnected) {
           this._renderSidebarPlaceholder(oldBody, hostWin);
+        }
+        if (wasSideDock) {
+          this._notifyLayoutResizeForDock(hostWin);
         }
       };
 
@@ -19751,6 +20060,19 @@
         const curVw = Number(hostWin.innerWidth) || (doc.documentElement && doc.documentElement.clientWidth) || 1280;
         const curVh = Number(hostWin.innerHeight) || (doc.documentElement && doc.documentElement.clientHeight) || 800;
         if (state.viewMode === "dock") {
+          if (state.mountedInSideDock) {
+            const shell = doc.getElementById(SIDE_DOCK_SHELL_ID);
+            const maxDock = Math.max(400, Math.round(curVw * 0.72));
+            const dw = Math.max(340, Math.min(maxDock, Math.round(Number(state.dockWidth) || 440)));
+            state.dockWidth = dw;
+            if (shell) shell.style.width = `${dw}px`;
+            root.style.left = "";
+            root.style.top = "";
+            root.style.height = "";
+            root.style.width = "";
+            root.classList.toggle("is-narrow", dw < 540);
+            return;
+          }
           if (state.mountedInSidebar) {
             root.style.left = "";
             root.style.top = "";
@@ -19761,7 +20083,7 @@
             return;
           }
           const maxDock = Math.max(360, curVw - 24);
-          const dw = Math.max(360, Math.min(maxDock, Math.round(Number(state.dockWidth) || 480)));
+          const dw = Math.max(360, Math.min(maxDock, Math.round(Number(state.dockWidth) || 440)));
           state.dockWidth = dw;
           root.style.left = "";
           root.style.top = "";
@@ -19823,31 +20145,34 @@
         return true;
       };
 
-      const dockIntoNativeSidebar = async ({ forceBody = null, preferCtx = null } = {}) => {
+      const dockIntoIndependentSideDock = async () => {
         if (state.tabID) closeNativeTabKeepRoot();
-        const wantCtx = preferCtx !== null ? Boolean(preferCtx) : this._isReaderTabSelected(hostWin);
-        if (!forceBody) {
-          try {
-            await this._revealCopilotSectionInWindow(hostWin, { preferContextPane: wantCtx });
-          } catch {}
-        }
-        let body = (forceBody && forceBody.isConnected) ? forceBody : null;
-        if (!body) {
-          const h = this._findPreferredSidebarHost(hostWin, { preferContextPane: wantCtx });
-          body = h && h.body ? h.body : null;
-        }
-        if (!body) {
-          const setTo = getWinGlobal("setTimeout", hostWin);
-          if (setTo) {
-            await new Promise((r) => (hostWin ? setTo.bind(hostWin) : setTo)(r, 140));
-            const h2 = this._findPreferredSidebarHost(hostWin, { preferContextPane: wantCtx });
-            body = h2 && h2.body ? h2.body : null;
+        const dockInfo = this._ensureIndependentSideDock(hostWin);
+        if (dockInfo && dockInfo.shell && dockInfo.host) {
+          const { shell, host } = dockInfo;
+          while (host.firstChild && host.firstChild !== root) {
+            host.removeChild(host.firstChild);
           }
+          if (root.parentNode !== host) {
+            host.appendChild(root);
+          }
+          const curVw = Number(hostWin.innerWidth) || (doc.documentElement && doc.documentElement.clientWidth) || 1280;
+          const maxDock = Math.max(400, Math.round(curVw * 0.72));
+          const dw = Math.max(340, Math.min(maxDock, Math.round(Number(state.dockWidth) || 440)));
+          state.dockWidth = dw;
+          shell.style.width = `${dw}px`;
+          shell.classList.add("is-open");
+          state.viewMode = "dock";
+          state.mountedInSideDock = true;
+          state.mountedInSidebar = false;
+          state.sidebarHostBody = null;
+          state.visible = true;
+          try { setPref("studioViewMode", "dock"); } catch {}
+          render();
+          this._notifyLayoutResizeForDock(hostWin);
+          return true;
         }
-        if (body && body.isConnected) {
-          return mountIntoSidebarBody(body);
-        }
-        // Fallback when Zotero has no selected item/sidebar section (e.g., empty library): fixed right dock
+        // Fallback when #tabs-deck / #browser unavailable: fixed right dock
         detachFromSidebarToDoc();
         state.viewMode = "dock";
         state.visible = true;
@@ -19856,28 +20181,47 @@
         return false;
       };
 
-      const syncSidebarHostForActiveTab = async () => {
-        if (!state.visible || state.viewMode !== "dock") return;
-        const wantCtx = this._isReaderTabSelected(hostWin);
-        const preferred = this._findPreferredSidebarHost(hostWin, { preferContextPane: wantCtx });
-        if (preferred && preferred.body && preferred.body.isConnected) {
-          if (root.parentNode !== preferred.body) {
-            mountIntoSidebarBody(preferred.body);
-          }
-          if (state.contextMode === "single" && preferred.item && preferred.canonicalKey && preferred.canonicalKey !== state.singleCanonicalKey) {
-            await loadSinglePaper(preferred.item);
-          }
-        }
+      const dockIntoNativeSidebar = async () => {
+        return dockIntoIndependentSideDock();
       };
 
-      const setViewMode = async (nextMode, { preferCtx = null, forceBody = null } = {}) => {
+      const syncSidebarHostForActiveTab = async () => {
+        if (!state.visible) return;
+        // Independent side dock stays smoothly pinned across ALL tabs — only auto-follow single-paper context!
+        if (state.contextMode !== "single") return;
+        try {
+          if (this._isReaderTabSelected(hostWin)) {
+            const ZTabs = getZTabs();
+            const sid = ZTabs && ZTabs.selectedID;
+            const reader = sid && Zotero.Reader && typeof Zotero.Reader.getByTabID === "function"
+              ? Zotero.Reader.getByTabID(sid)
+              : null;
+            const att = reader && reader.itemID && Zotero.Items ? Zotero.Items.get(reader.itemID) : null;
+            const target = this._resolveCanonicalTarget(att);
+            if (target && target.canonicalItem && target.canonicalKey !== state.singleCanonicalKey) {
+              await loadSinglePaper(target.canonicalItem);
+            }
+          } else {
+            const zp = (hostWin && hostWin.ZoteroPane) || Zotero.getActiveZoteroPane();
+            const sel = zp && typeof zp.getSelectedItems === "function" ? (zp.getSelectedItems() || []) : [];
+            if (sel.length === 1) {
+              const target = this._resolveCanonicalTarget(sel[0]);
+              if (target && target.canonicalItem && !(typeof target.canonicalItem.isNote === "function" && target.canonicalItem.isNote()) && target.canonicalKey !== state.singleCanonicalKey) {
+                await loadSinglePaper(target.canonicalItem);
+              }
+            }
+          }
+        } catch {}
+      };
+
+      const setViewMode = async (nextMode) => {
         const target = ["float", "tab", "dock"].includes(nextMode) ? nextMode : "dock";
         const ZTabs = getZTabs();
         if (target === "dock") {
-          await dockIntoNativeSidebar({ forceBody, preferCtx });
+          await dockIntoIndependentSideDock();
           return;
         }
-        if (state.mountedInSidebar) {
+        if (state.mountedInSideDock || state.mountedInSidebar) {
           detachFromSidebarToDoc();
         }
         if (target === "tab") {
@@ -19962,16 +20306,16 @@
       };
 
       const hideWorkspace = () => {
-        if (state.viewMode === "dock" && state.mountedInSidebar) {
-          this._collapseNativeSidebarInWindow(hostWin);
-          this._syncToolbarLogoState(hostWin, false);
-          return;
-        }
         if (state.tabID) closeNativeTabKeepRoot();
+        const shell = doc.getElementById(SIDE_DOCK_SHELL_ID);
+        const wasSideDock = Boolean(shell && shell.classList.contains("is-open"));
+        if (shell) shell.classList.remove("is-open");
         state.visible = false;
         root.className = "";
         this._syncToolbarLogoState(hostWin, false);
-        refreshInactiveSidebarPlaceholders();
+        if (wasSideDock) {
+          this._notifyLayoutResizeForDock(hostWin);
+        }
       };
 
       const showWorkspace = async () => {
@@ -19979,7 +20323,7 @@
         if (state.viewMode === "tab") {
           await setViewMode("tab");
         } else if (state.viewMode === "dock") {
-          await dockIntoNativeSidebar();
+          await dockIntoIndependentSideDock();
         } else {
           render();
         }
@@ -20014,7 +20358,7 @@
         // Prevent floating/fixed-dock drags from bubbling to Zotero's frameless titlebar drag/unmaximize handler
         root.addEventListener("mousedown", (ev) => {
           closeSelCtxMenu();
-          if (state.viewMode === "float" || (state.viewMode === "dock" && !state.mountedInSidebar)) {
+          if (state.viewMode === "float" || (state.viewMode === "dock" && !state.mountedInSideDock && !state.mountedInSidebar)) {
             ev.stopPropagation();
           }
           if (state.openMenu && (!ev.target || !ev.target.closest || !ev.target.closest(".ms-mp-popover, .ms-mp-menu-trigger"))) {
@@ -20032,7 +20376,7 @@
           }
         });
         root.addEventListener("dblclick", (ev) => {
-          if (state.viewMode === "float" || (state.viewMode === "dock" && !state.mountedInSidebar)) {
+          if (state.viewMode === "float" || (state.viewMode === "dock" && !state.mountedInSideDock && !state.mountedInSidebar)) {
             ev.stopPropagation();
           }
         });
@@ -20134,7 +20478,7 @@
             } else if (state.pickerOpen) {
               state.pickerOpen = false;
               if (typeof state.render === "function") state.render();
-            } else if (state.viewMode !== "tab" && !state.mountedInSidebar) {
+            } else if (state.viewMode !== "tab" && !state.mountedInSideDock && !state.mountedInSidebar) {
               hideWorkspace();
             }
           }
@@ -20143,7 +20487,7 @@
         if (RO) {
           try {
             const ro = new RO((entries) => {
-              if (!state.visible || !state.mountedInSidebar) return;
+              if (!state.visible || (!state.mountedInSideDock && !state.mountedInSidebar)) return;
               const entry = entries && entries[0];
               const w = entry && entry.contentRect ? entry.contentRect.width : root.getBoundingClientRect().width;
               if (w > 0) root.classList.toggle("is-narrow", w < 540);
@@ -20972,7 +21316,7 @@
         const vmCls = state.viewMode === "tab"
           ? "is-open is-tab"
           : (state.viewMode === "dock"
-            ? (state.mountedInSidebar ? "is-open is-sidebar" : "is-open is-docked")
+            ? (state.mountedInSideDock ? "is-open is-side-dock" : (state.mountedInSidebar ? "is-open is-sidebar" : "is-open is-docked"))
             : "is-open is-float");
         root.className = vmCls;
         applyFloatRect();
@@ -23616,14 +23960,13 @@
         });
       };
 
-      // Mount into target viewMode (native Zotero right sidebar when viewMode === "dock"!)
+      // Mount into target viewMode (independent MingSeek Flex Side Dock when viewMode === "dock"!)
       if (state.viewMode === "dock") {
-        await dockIntoNativeSidebar({ forceBody: targetSidebarBody, preferCtx: preferContextPane });
+        await dockIntoIndependentSideDock();
       } else if (state.viewMode === "tab") {
         await setViewMode("tab");
       } else {
-        if (state.mountedInSidebar) detachFromSidebarToDoc();
-        refreshInactiveSidebarPlaceholders();
+        if (state.mountedInSideDock || state.mountedInSidebar) detachFromSidebarToDoc();
       }
 
       // Hydrate initial context according to active mode
@@ -23726,7 +24069,7 @@
       for (const win of Zotero.getMainWindows()) {
         this.attachToWindow(win);
       }
-      this._registerCopilotItemPane();
+      // v0.10.1: Independent MingSeek Flex Side Dock replaces native Zotero right-sidebar section cleanly!
       this._registerReaderSelectionListener();
       this._registerReaderToolbarListener();
       this._registerAnnotationDeletionObserver();
@@ -23735,13 +24078,6 @@
       this._registerOneClickLocalConfigureEndpoint();
       this._registerOneClickProtocolHandler();
       void this._ensurePersistedHistoryLoaded();
-      for (const win of Zotero.getMainWindows()) {
-        this._syncSidenavIconsInWindow(win);
-        const setTo = getWinGlobal("setTimeout", win);
-        if (setTo) {
-          try { setTo.call(win, () => this._syncSidenavIconsInWindow(win), 300); } catch {}
-        }
-      }
       this.ensurePollerRunning();
     }
 
@@ -23909,6 +24245,12 @@
           try { if (typeof fn === "function") fn(); } catch {}
         }
         this._shortcutCleanups.clear();
+      }
+      if (this._selectionFollowCleanups) {
+        for (const fn of this._selectionFollowCleanups.values()) {
+          try { if (typeof fn === "function") fn(); } catch {}
+        }
+        this._selectionFollowCleanups.clear();
       }
       if (this._readerKeyCleanups) {
         for (const fn of this._readerKeyCleanups.values()) {

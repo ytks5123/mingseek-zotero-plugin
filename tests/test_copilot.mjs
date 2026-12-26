@@ -1540,7 +1540,7 @@ test("v0.8.4 float resize z-index beats header/dock, Zotero 11 multi-library-tab
   const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
 
   // 1. Float resize handles z-index strictly > header (40) & dock (35) and CSS version bumped
-  assert.match(msSrc, /MULTI_STUDIO_CSS_VERSION = "(?:0\.8\.[4-9]|0\.9|[1-9]\.)/);
+  assert.match(msSrc, /MULTI_STUDIO_CSS_VERSION = "(?:0\.8\.[4-9]|0\.9|0\.1\d|[1-9]\.)/);
   assert.match(msSrc, /\.ms-mp-rsz\s*\{[\s\S]*?z-index:\s*50;/);
   assert.match(msSrc, /\.ms-mp-rsz-se\s*\{[\s\S]*?z-index:\s*55;/);
 
@@ -1719,7 +1719,7 @@ test("v0.8.6 collected snippet pills and Alt-collector page chips jump to corres
   const nodePath = require("node:path");
   const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
 
-  assert.match(msSrc, /MULTI_STUDIO_CSS_VERSION = "0\.8\.6-mp-v1"/);
+  assert.match(msSrc, /MULTI_STUDIO_CSS_VERSION = "0\.(?:8\.6|10\.1)-mp-v1"/);
   assert.match(msSrc, /\.ms-mp-attached-pill\.is-jumpable/);
   assert.match(msSrc, /async _jumpToCollectedSnippet\(canonicalItem,\s*session,\s*snip,\s*hostWin = null\)/);
   assert.match(msSrc, /_syncQuoteHighlightsForSession\(canonicalItem,\s*session,\s*\{\s*focusSnippetId:\s*snip\.id \|\| null\s*\}\)/);
@@ -2501,4 +2501,27 @@ test("v0.10.0 mingseek.js wiring guardrails: multi-birdseye canvas & PDF region 
   assert.match(msSrc, /dataset\.msAttachOpt = "capture-region"/);
   assert.match(msSrc, /state\.attachImageAndFocus = /);
   assert.match(msSrc, /mingseek-reader-toolbar-crop-btn[\s\S]*_activeRegionCropCleanups/);
+});
+
+test("v0.10.1 independent Flex Side Dock: zero Zotero item-pane dependency, pushes #tabs-deck, resizer & auto-follow cleanup", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  assert.match(msSrc, /const SIDE_DOCK_SHELL_ID = "mingseek-side-dock-shell"/);
+  assert.match(msSrc, /_findIndependentSideDockParent\(doc\)/);
+  assert.match(msSrc, /_ensureIndependentSideDock\(hostWin/);
+  assert.match(msSrc, /const dockIntoIndependentSideDock = async \(\) =>/);
+  assert.match(msSrc, /is-side-dock/);
+  assert.match(msSrc, /ms-side-dock-resizer/);
+  assert.match(msSrc, /_installSelectionFollowMonitor\(win\)/);
+  assert.match(msSrc, /_uninstallSelectionFollowMonitor\(win\)/);
+  assert.match(msSrc, /detachFromWindow[\s\S]*SIDE_DOCK_SHELL_ID/);
+
+  // startup() must NOT register duplicate collapsible section inside Zotero's built-in item pane!
+  const stStart = msSrc.indexOf("    startup() {");
+  const stEnd = msSrc.indexOf("    shutdown() {", stStart);
+  assert.ok(stStart > 0 && stEnd > stStart);
+  const startupBlock = msSrc.slice(stStart, stEnd);
+  assert.equal(startupBlock.includes("this._registerCopilotItemPane()"), false, "startup must not inject duplicate section into Zotero built-in sidebar");
 });
