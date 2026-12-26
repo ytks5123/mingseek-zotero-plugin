@@ -11485,8 +11485,9 @@
 
       const scheduleSync = () => {
         const st = this._multiPaperState;
-        if (!st || !st.visible || st.hostWin !== win || st.contextMode !== "single") return;
-        if (this._isReaderTabSelected(win)) return;
+        if (!st || !st.visible || st.hostWin !== win) return;
+        if (st.contextMode !== "single" && st.contextMode !== "general") return;
+        if (st.contextMode === "single" && this._isReaderTabSelected(win)) return;
         if (timerId && clearTo) {
           try { clearTo.call(win, timerId); } catch {}
           timerId = 0;
@@ -11494,8 +11495,19 @@
         const run = () => {
           timerId = 0;
           const cur = this._multiPaperState;
-          if (!cur || !cur.visible || cur.hostWin !== win || cur.contextMode !== "single") return;
-          if (this._isReaderTabSelected(win)) return;
+          if (!cur || !cur.visible || cur.hostWin !== win) return;
+          if (cur.contextMode === "general") {
+            try {
+              const live = this._getActiveNoteContext(win);
+              const sig = live ? `${live.noteKey || ""}|${live.noteTitle || ""}` : "";
+              if (sig !== (cur.lastGeneralNoteSig || "") && typeof cur.render === "function") {
+                cur.lastGeneralNoteSig = sig;
+                cur.render();
+              }
+            } catch {}
+            return;
+          }
+          if (cur.contextMode !== "single" || this._isReaderTabSelected(win)) return;
           try {
             const zp = (win && win.ZoteroPane) || Zotero.getActiveZoteroPane();
             const sel = zp && typeof zp.getSelectedItems === "function" ? (zp.getSelectedItems() || []) : [];
@@ -11863,6 +11875,81 @@
       }
     }
 
+    _isNoteEditorTrulyVisible(el, ownerWin = null, preferredWin = null) {
+      if (!el || !el.isConnected) return false;
+      try {
+        const doc = el.ownerDocument;
+        const win = ownerWin || (doc && doc.defaultView) || null;
+        if (!win || win.closed) return false;
+
+        // If editor lives inside a different main Zotero window (not a standalone popup note window), ignore it
+        if (preferredWin && win !== preferredWin) {
+          const wType = win.document && win.document.documentElement
+            ? String(win.document.documentElement.getAttribute("windowtype") || "")
+            : "";
+          if (wType === "navigator:browser") return false;
+        }
+
+        const rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+        if (!rect || !(rect.width > 40) || !(rect.height > 40)) return false;
+        const vw = Number(win.innerWidth) || (doc && doc.documentElement && doc.documentElement.clientWidth) || 0;
+        const vh = Number(win.innerHeight) || (doc && doc.documentElement && doc.documentElement.clientHeight) || 0;
+        if (vw > 0 && vh > 0 && (rect.right <= 2 || rect.bottom <= 2 || rect.left >= vw - 2 || rect.top >= vh - 2)) {
+          return false;
+        }
+
+        // Walk up full ancestor chain (including shadow hosts) to catch Zotero's visually-hidden background tabs (#tabs-deck) & collapsed panes!
+        let cur = el;
+        let guard = 0;
+        while (cur && guard < 80) {
+          guard += 1;
+          if (cur.nodeType === 1) {
+            if (cur.hidden === true || cur.collapsed === true) return false;
+            if (typeof cur.getAttribute === "function") {
+              const colAttr = cur.getAttribute("collapsed");
+              if (colAttr === "true" || cur.hasAttribute("hidden")) return false;
+            }
+            if (typeof win.getComputedStyle === "function") {
+              const cs = win.getComputedStyle(cur);
+              if (cs) {
+                if (cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse") return false;
+                if (cs.opacity !== "" && Number(cs.opacity) === 0) return false;
+              }
+            }
+            const tagLow = cur.tagName ? String(cur.tagName).toLowerCase() : "";
+            if (cur.id === "zotero-context-pane" || tagLow === "item-pane" || tagLow === "context-pane") {
+              const pr = typeof cur.getBoundingClientRect === "function" ? cur.getBoundingClientRect() : null;
+              if (!pr || !(pr.width > 40) || !(pr.height > 40)) return false;
+            }
+            const parent = cur.parentElement;
+            if (parent) {
+              const pTag = parent.tagName ? String(parent.tagName).toLowerCase() : "";
+              // CRITICAL: Zotero #tabs-deck hides inactive tabs via `-moz-subtree-hidden-only-visually: 1` (keeping non-zero getBoundingClientRect!)
+              if (parent.id === "tabs-deck" && (!cur.classList || !cur.classList.contains("deck-selected"))) {
+                return false;
+              }
+              if (pTag === "deck") {
+                if (parent.selectedPanel && cur !== parent.selectedPanel) return false;
+                if (!parent.selectedPanel && cur.classList && parent.querySelector(".deck-selected") && !cur.classList.contains("deck-selected")) {
+                  return false;
+                }
+              }
+            }
+          }
+          if (cur.parentElement) {
+            cur = cur.parentElement;
+          } else if (cur.parentNode && cur.parentNode.host) {
+            cur = cur.parentNode.host;
+          } else {
+            break;
+          }
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
     _inspectNoteEditorCandidate(inst, fallbackWin = null) {
       if (!inst || !this._isWrapperAlive(inst)) return null;
       let iframeWin = null;
@@ -11897,12 +11984,16 @@
       let isVisible = false;
       try {
         const fe = iframeWin && iframeWin.frameElement;
-        if (fe && fe.isConnected && typeof fe.getBoundingClientRect === "function") {
-          const fr = fe.getBoundingClientRect();
-          isVisible = Boolean(fr && fr.width > 40 && fr.height > 40);
-        } else if (pmEl && typeof pmEl.getBoundingClientRect === "function") {
-          const pr = pmEl.getBoundingClientRect();
-          isVisible = Boolean(pr && pr.width > 40 && pr.height > 40);
+        if (fe && fe.isConnected) {
+          const outerWin = (fe.ownerDocument && fe.ownerDocument.defaultView) || fallbackWin;
+          isVisible = this._isNoteEditorTrulyVisible(fe, outerWin, fallbackWin);
+          if (isVisible && pmEl && typeof pmEl.getBoundingClientRect === "function") {
+            const pr = pmEl.getBoundingClientRect();
+            if (!pr || !(pr.width > 30) || !(pr.height > 30)) isVisible = false;
+          }
+        } else if (pmEl) {
+          const ownWin = (pmEl.ownerDocument && pmEl.ownerDocument.defaultView) || fallbackWin;
+          isVisible = this._isNoteEditorTrulyVisible(pmEl, ownWin, fallbackWin);
         }
       } catch {}
       return { instance: inst, iframeWin, iframeDoc, pmEl, noteItem, hasFocus, isVisible };
@@ -11945,11 +12036,7 @@
             } else if (node.tagName && String(node.tagName).toLowerCase() === "iframe") {
               pushRef(this._inspectNoteEditorCandidate({ _iframeWindow: node.contentWindow, _item: node._item || null }, w));
             } else if (node.classList && node.classList.contains("ProseMirror")) {
-              let inlineVis = false;
-              try {
-                const pr = node.getBoundingClientRect();
-                inlineVis = Boolean(pr && pr.width > 40 && pr.height > 40);
-              } catch {}
+              const inlineVis = this._isNoteEditorTrulyVisible(node, w, preferredWin || w);
               pushRef({
                 instance: null,
                 iframeWin: w,
@@ -20280,6 +20367,18 @@
 
       const syncSidebarHostForActiveTab = async () => {
         if (!state.visible) return;
+        // General mode: refresh note-writing bar immediately when switching between tabs with/without a visible note!
+        if (state.contextMode === "general") {
+          try {
+            const live = this._getActiveNoteContext(hostWin);
+            const sig = live ? `${live.noteKey || ""}|${live.noteTitle || ""}` : "";
+            if (sig !== (state.lastGeneralNoteSig || "")) {
+              state.lastGeneralNoteSig = sig;
+              render();
+            }
+          } catch {}
+          return;
+        }
         // Independent side dock stays smoothly pinned across ALL tabs — only auto-follow single-paper context!
         if (state.contextMode !== "single") return;
         try {
@@ -22160,8 +22259,11 @@
           pBar.appendChild(sumRow);
           root.appendChild(pBar);
         }
-        // General mode: sleek 1-line Note AI Writing Context Bar ONLY when a Zotero Note Editor is open
+        // General mode: sleek 1-line Note AI Writing Context Bar ONLY when a Zotero Note Editor is truly visible on screen
         const liveNoteCtx = this._getActiveNoteContext(hostWin);
+        if (activeMode === "general") {
+          state.lastGeneralNoteSig = liveNoteCtx ? `${liveNoteCtx.noteKey || ""}|${liveNoteCtx.noteTitle || ""}` : "";
+        }
         if (activeMode === "general" && liveNoteCtx) {
           const pBar = createHtmlEl(doc, "div", "ms-mp-papers-bar");
           const sumRow = createHtmlEl(doc, "div", "ms-mp-ctx-summary");

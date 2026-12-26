@@ -2539,3 +2539,15 @@ test("v0.10.2 left sidebar outline/auto-annotate async hydration, click cleanup 
   assert.match(msSrc, /openLeftOutlineForItem\(state\.singleItem,\s*\{\s*hostWin,\s*autoGenerate:\s*true/);
   assert.match(msSrc, /targetCanonKey = `\$\{canonicalItem\.libraryID \|\| 1\}:\$\{canonicalItem\.key \|\| canonicalItem\.id\}`/);
 });
+
+test("v0.10.3 note auto-link only triggers when note editor is truly visible (excludes inactive #tabs-deck tabs & collapsed panes)", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  assert.match(msSrc, /_isNoteEditorTrulyVisible\(el,\s*ownerWin = null,\s*preferredWin = null\)/);
+  assert.match(msSrc, /parent\.id === "tabs-deck" && \(!cur\.classList \|\| !cur\.classList\.contains\("deck-selected"\)\)/);
+  assert.match(msSrc, /pTag === "deck"/);
+  assert.match(msSrc, /cur\.id === "zotero-context-pane" \|\| tagLow === "item-pane"/);
+  assert.match(msSrc, /state\.lastGeneralNoteSig/);
+});
