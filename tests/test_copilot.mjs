@@ -2239,3 +2239,20 @@ test("v0.9.4 mingseek.js wiring guardrails: item/collection menus, MenuManager f
   assert.match(msSrc, /async undoLastOrganize\(/);
   assert.match(msSrc, /childItems\.length === 0 && childCols\.length === 0 && typeof col\.eraseTx === "function"/);
 });
+
+
+test("v0.9.5 organizer uses cfg.apiToken (not cfg.token) and keeps config UI minimalist with collapsed advanced options", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+  const start = msSrc.indexOf("    async openOrganizePanelForItems(");
+  const end = msSrc.indexOf("    async openMultiPaperStudioForItems(", start);
+  assert.ok(start > 0 && end > start);
+  const block = msSrc.slice(start, end);
+
+  assert.match(block, /if\s*\(!cfg\.apiToken\)/, "must check cfg.apiToken");
+  assert.equal(block.includes("cfg.token"), false, "must never read undefined cfg.token");
+  assert.match(block, /showAdvanced:\s*false/, "advanced options default collapsed");
+  assert.equal(block.includes("安全说明："), false, "verbose safety paragraph removed");
+  assert.equal(block.includes("每批"), false, "verbose footer billing note removed");
+});
