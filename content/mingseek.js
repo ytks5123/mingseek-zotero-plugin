@@ -11035,14 +11035,9 @@
         note.parentID = canonicalItem.parentItemID;
       }
       note.setNote(html);
-      try {
-        note.addTag("明识AI笔记");
-      } catch {
-        // ignore tag error
-      }
       await note.saveTx();
       const toast = createProgressToast("明识 AI：已保存为 Zotero 笔记", this.iconUrl);
-      toast.addDescription(`已添加到「${String(title || "当前文献").slice(0, 26)}」下，标签：明识AI笔记`);
+      toast.addDescription(`已添加到「${String(title || "当前文献").slice(0, 26)}」下`);
       toast.startCloseTimer(3500);
       return note;
     }
@@ -11070,12 +11065,9 @@
         note.parentID = canonicalItem.parentItemID;
       }
       note.setNote(html);
-      try {
-        note.addTag("明识AI精读");
-      } catch {}
       await note.saveTx();
       const toast = createProgressToast(`明识 AI：已写入「${templateName}」笔记`, this.iconUrl);
-      toast.addDescription(`已自动保存为「${String(title || "当前文献").slice(0, 24)}」的子笔记（标签：明识AI精读）`);
+      toast.addDescription(`已自动保存为「${String(title || "当前文献").slice(0, 24)}」的子笔记`);
       toast.startCloseTimer(4200);
       return note;
     }
@@ -11101,12 +11093,9 @@
         note.parentID = canonicalItem.parentItemID;
       }
       note.setNote(html);
-      try {
-        note.addTag("明识AI大纲");
-      } catch {}
       await note.saveTx();
       const toast = createProgressToast("明识 AI：已保存大纲笔记", this.iconUrl);
-      toast.addDescription(`已添加到「${String(title || "当前文献").slice(0, 24)}」下（标签：明识AI大纲）`);
+      toast.addDescription(`已添加到「${String(title || "当前文献").slice(0, 24)}」下`);
       toast.startCloseTimer(3800);
       return note;
     }
@@ -13427,7 +13416,6 @@
         note.parentID = canonicalItem.parentItemID;
       }
       note.setNote(html);
-      note.addTag("明识 AI 标注评价");
       await note.saveTx();
       return note;
     }
@@ -13777,12 +13765,6 @@
           file: tempPath,
           title: displayTitle,
         });
-        if (imported) {
-          try {
-            imported.addTag("明识文献鸟瞰");
-            await imported.saveTx({ skipSelect: true });
-          } catch {}
-        }
         return imported;
       } finally {
         try { await IOUtilsRef.remove(tempPath, { ignoreAbsent: true }); } catch {}
@@ -13947,7 +13929,6 @@
         note.parentID = canonicalItem.parentItemID;
       }
       note.setNote(html);
-      note.addTag("明识文献鸟瞰");
       await note.saveTx();
       return note;
     }
@@ -15255,7 +15236,6 @@
       const note = new Zotero.Item("note");
       note.libraryID = libID;
       note.setNote(html);
-      note.addTag("明识多篇文献鸟瞰");
       if (col && col.libraryID === libID && typeof note.addToCollection === "function") {
         try { note.addToCollection(col.id); } catch {}
       }
@@ -17869,7 +17849,6 @@
       const note = new Zotero.Item("note");
       note.libraryID = (srcPapers[0] && srcPapers[0].libraryID) || Zotero.Libraries.userLibraryID;
       note.setNote(html);
-      try { note.addTag(activeMode === "radar" ? "明识AI分类快筛" : (activeMode === "general" ? "明识AI笔记" : "明识AI多文献综述")); } catch {}
       try {
         const win = hostWin || getHostWindow();
         const zp = (win && win.ZoteroPane) || Zotero.getActiveZoteroPane();

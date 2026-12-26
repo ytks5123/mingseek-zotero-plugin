@@ -2656,3 +2656,21 @@ test("v0.10.9 slims '+' attachment menu to 4 clean items (removes clipboard text
   assert.doesNotMatch(msSrc, /"附带剪贴板文本"/);
   assert.doesNotMatch(msSrc, /"截取当前 PDF 页图"/);
 });
+
+test("v0.10.10 stops adding clutter MingSeek AI/Bird's-Eye note tags (only keeps translation tag & user-confirmed organizer tags)", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  assert.doesNotMatch(msSrc, /\.addTag\("明识AI笔记"\)/);
+  assert.doesNotMatch(msSrc, /\.addTag\("明识AI精读"\)/);
+  assert.doesNotMatch(msSrc, /\.addTag\("明识AI大纲"\)/);
+  assert.doesNotMatch(msSrc, /\.addTag\("明识 AI 标注评价"\)/);
+  assert.doesNotMatch(msSrc, /\.addTag\("明识文献鸟瞰"\)/);
+  assert.doesNotMatch(msSrc, /\.addTag\("明识多篇文献鸟瞰"\)/);
+  assert.doesNotMatch(msSrc, /明识AI分类快筛/);
+  assert.doesNotMatch(msSrc, /明识AI多文献综述/);
+  assert.match(msSrc, /parent\.addTag\(record\.tagName\)/);
+  assert.match(msSrc, /item\.addTag\(tag\)/);
+  assert.match(msSrc, /title\.startsWith\("\[明识鸟瞰\]"\)/);
+});
