@@ -1549,11 +1549,6 @@ test("v0.8.4 float resize z-index beats header/dock, Zotero 11 multi-library-tab
   assert.match(msSrc, /ZTabs\.isLibraryTab\(sid\)/);
   assert.match(msSrc, /querySelectorAll\("#zotero-items-toolbar, \.zotero-items-toolbar"\)/);
   assert.match(msSrc, /st\.hostWin && hostWin && st\.hostWin !== hostWin/);
-
-  // 3. Note insert button clarity + visible-editor-only guard
-  assert.match(msSrc, /visibleOnly = true/);
-  assert.match(msSrc, /"插入当前笔记"/);
-  assert.match(msSrc, /已插入《\$\{shortNoteTitle\}》 ✓/);
 });
 
 
@@ -2538,16 +2533,22 @@ test("v0.10.2 left sidebar outline/auto-annotate async hydration, click cleanup 
   assert.match(msSrc, /targetCanonKey = `\$\{canonicalItem\.libraryID \|\| 1\}:\$\{canonicalItem\.key \|\| canonicalItem\.id\}`/);
 });
 
-test("v0.10.3 note auto-link only triggers when note editor is truly visible (excludes inactive #tabs-deck tabs & collapsed panes)", () => {
+test("v0.10.8 completely removes note-editor AI writing / insert-into-active-note / auto-link while keeping stale trigger cleanup & Save-as-Note", () => {
   const nodeFs = require("node:fs");
   const nodePath = require("node:path");
   const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
 
-  assert.match(msSrc, /_isNoteEditorTrulyVisible\(el,\s*ownerWin = null,\s*preferredWin = null\)/);
-  assert.match(msSrc, /parent\.id === "tabs-deck" && \(!cur\.classList \|\| !cur\.classList\.contains\("deck-selected"\)\)/);
-  assert.match(msSrc, /pTag === "deck"/);
-  assert.match(msSrc, /cur\.id === "zotero-context-pane" \|\| tagLow === "item-pane"/);
-  assert.match(msSrc, /state\.lastGeneralNoteSig/);
+  assert.doesNotMatch(msSrc, /dataset\.msAct = "note-insert"/);
+  assert.doesNotMatch(msSrc, /dataset\.msAct = "note-replace"/);
+  assert.doesNotMatch(msSrc, /dataset\.msAct = "toggle-note-link"/);
+  assert.doesNotMatch(msSrc, /"插入当前笔记"/);
+  assert.doesNotMatch(msSrc, /btn\.id = "mingseek-note-ai-trigger"/);
+  assert.doesNotMatch(msSrc, /openNoteWritingAssistant\(/);
+  assert.doesNotMatch(msSrc, /applyMarkdownToActiveNote\(/);
+  assert.match(msSrc, /_cleanupStaleNoteAiTriggers\(/);
+  assert.match(msSrc, /getElementById\("mingseek-note-ai-trigger"\)/);
+  assert.match(msSrc, /"存笔记"/);
+  assert.match(msSrc, /"存全篇"/);
 });
 
 test("v0.10.4 Bird's-Eye collision-aware edge routing, dual-rail concept placement & bottom-layer SVG + hover highlight guardrails", () => {

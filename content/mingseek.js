@@ -7641,7 +7641,7 @@
           }, 1200);
         }
       } catch {}
-      this._initNoteEditorMonitor(win);
+      this._cleanupStaleNoteAiTriggers(win);
       this._installWindowShortcuts(win);
       this._installSelectionFollowMonitor(win);
       this._injectedWindows.add(win);
@@ -11528,8 +11528,8 @@
       const scheduleSync = () => {
         const st = this._multiPaperState;
         if (!st || !st.visible || st.hostWin !== win) return;
-        if (st.contextMode !== "single" && st.contextMode !== "multi" && st.contextMode !== "general") return;
-        if ((st.contextMode === "single" || st.contextMode === "multi") && this._isReaderTabSelected(win)) return;
+        if (st.contextMode !== "single" && st.contextMode !== "multi") return;
+        if (this._isReaderTabSelected(win)) return;
         if (timerId && clearTo) {
           try { clearTo.call(win, timerId); } catch {}
           timerId = 0;
@@ -11538,17 +11538,6 @@
           timerId = 0;
           const cur = this._multiPaperState;
           if (!cur || !cur.visible || cur.hostWin !== win) return;
-          if (cur.contextMode === "general") {
-            try {
-              const live = this._getActiveNoteContext(win);
-              const sig = live ? `${live.noteKey || ""}|${live.noteTitle || ""}` : "";
-              if (sig !== (cur.lastGeneralNoteSig || "") && typeof cur.render === "function") {
-                cur.lastGeneralNoteSig = sig;
-                cur.render();
-              }
-            } catch {}
-            return;
-          }
           if (cur.contextMode === "multi") {
             if (this._isReaderTabSelected(win)) return;
             try {
@@ -11947,148 +11936,25 @@
       }
     }
 
-    _isNoteEditorTrulyVisible(el, ownerWin = null, preferredWin = null) {
-      if (!el || !el.isConnected) return false;
-      try {
-        const doc = el.ownerDocument;
-        const win = ownerWin || (doc && doc.defaultView) || null;
-        if (!win || win.closed) return false;
-
-        // If editor lives inside a different main Zotero window (not a standalone popup note window), ignore it
-        if (preferredWin && win !== preferredWin) {
-          const wType = win.document && win.document.documentElement
-            ? String(win.document.documentElement.getAttribute("windowtype") || "")
-            : "";
-          if (wType === "navigator:browser") return false;
-        }
-
-        const rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
-        if (!rect || !(rect.width > 40) || !(rect.height > 40)) return false;
-        const vw = Number(win.innerWidth) || (doc && doc.documentElement && doc.documentElement.clientWidth) || 0;
-        const vh = Number(win.innerHeight) || (doc && doc.documentElement && doc.documentElement.clientHeight) || 0;
-        if (vw > 0 && vh > 0 && (rect.right <= 2 || rect.bottom <= 2 || rect.left >= vw - 2 || rect.top >= vh - 2)) {
-          return false;
-        }
-
-        // Walk up full ancestor chain (including shadow hosts) to catch Zotero's visually-hidden background tabs (#tabs-deck) & collapsed panes!
-        let cur = el;
-        let guard = 0;
-        while (cur && guard < 80) {
-          guard += 1;
-          if (cur.nodeType === 1) {
-            if (cur.hidden === true || cur.collapsed === true) return false;
-            if (typeof cur.getAttribute === "function") {
-              const colAttr = cur.getAttribute("collapsed");
-              if (colAttr === "true" || cur.hasAttribute("hidden")) return false;
-            }
-            if (typeof win.getComputedStyle === "function") {
-              const cs = win.getComputedStyle(cur);
-              if (cs) {
-                if (cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse") return false;
-                if (cs.opacity !== "" && Number(cs.opacity) === 0) return false;
-              }
-            }
-            const tagLow = cur.tagName ? String(cur.tagName).toLowerCase() : "";
-            if (cur.id === "zotero-context-pane" || tagLow === "item-pane" || tagLow === "context-pane") {
-              const pr = typeof cur.getBoundingClientRect === "function" ? cur.getBoundingClientRect() : null;
-              if (!pr || !(pr.width > 40) || !(pr.height > 40)) return false;
-            }
-            const parent = cur.parentElement;
-            if (parent) {
-              const pTag = parent.tagName ? String(parent.tagName).toLowerCase() : "";
-              // CRITICAL: Zotero #tabs-deck hides inactive tabs via `-moz-subtree-hidden-only-visually: 1` (keeping non-zero getBoundingClientRect!)
-              if (parent.id === "tabs-deck" && (!cur.classList || !cur.classList.contains("deck-selected"))) {
-                return false;
-              }
-              if (pTag === "deck") {
-                if (parent.selectedPanel && cur !== parent.selectedPanel) return false;
-                if (!parent.selectedPanel && cur.classList && parent.querySelector(".deck-selected") && !cur.classList.contains("deck-selected")) {
-                  return false;
-                }
-              }
-            }
-          }
-          if (cur.parentElement) {
-            cur = cur.parentElement;
-          } else if (cur.parentNode && cur.parentNode.host) {
-            cur = cur.parentNode.host;
-          } else {
-            break;
-          }
-        }
-        return true;
-      } catch {
-        return false;
-      }
-    }
-
-    _inspectNoteEditorCandidate(inst, fallbackWin = null) {
-      if (!inst || !this._isWrapperAlive(inst)) return null;
-      let iframeWin = null;
-      let iframeDoc = null;
-      try {
-        iframeWin = inst._iframeWindow || inst.iframeWindow || (inst.contentWindow ? inst.contentWindow : null);
-        if (iframeWin && this._isWrapperAlive(iframeWin)) {
-          iframeDoc = iframeWin.document;
-        }
-      } catch {
-        iframeWin = null;
-        iframeDoc = null;
-      }
-      if (!iframeDoc && inst.ownerDocument) {
-        iframeDoc = inst.ownerDocument;
-        iframeWin = iframeDoc.defaultView || fallbackWin;
-      }
-      if (!iframeDoc || !this._isWrapperAlive(iframeDoc)) return null;
-      let pmEl = null;
-      try {
-        pmEl = iframeDoc.querySelector('.ProseMirror[contenteditable="true"], .ProseMirror, [contenteditable="true"]');
-      } catch {}
-      if (!pmEl || !pmEl.isConnected) return null;
-      let noteItem = null;
-      try {
-        noteItem = inst._item || inst.item || (inst.noteID && Zotero.Items ? Zotero.Items.get(inst.noteID) : null) || null;
-      } catch {}
-      let hasFocus = false;
-      try {
-        hasFocus = Boolean(iframeDoc.hasFocus && iframeDoc.hasFocus());
-      } catch {}
-      let isVisible = false;
-      try {
-        const fe = iframeWin && iframeWin.frameElement;
-        if (fe && fe.isConnected) {
-          const outerWin = (fe.ownerDocument && fe.ownerDocument.defaultView) || fallbackWin;
-          isVisible = this._isNoteEditorTrulyVisible(fe, outerWin, fallbackWin);
-          if (isVisible && pmEl && typeof pmEl.getBoundingClientRect === "function") {
-            const pr = pmEl.getBoundingClientRect();
-            if (!pr || !(pr.width > 30) || !(pr.height > 30)) isVisible = false;
-          }
-        } else if (pmEl) {
-          const ownWin = (pmEl.ownerDocument && pmEl.ownerDocument.defaultView) || fallbackWin;
-          isVisible = this._isNoteEditorTrulyVisible(pmEl, ownWin, fallbackWin);
-        }
-      } catch {}
-      return { instance: inst, iframeWin, iframeDoc, pmEl, noteItem, hasFocus, isVisible };
-    }
-
-    _findAllNoteEditors(preferredWin = null) {
-      const out = [];
-      const seenPm = new Set();
-      const pushRef = (ref) => {
-        if (!ref || !ref.pmEl || seenPm.has(ref.pmEl)) return;
-        seenPm.add(ref.pmEl);
-        out.push(ref);
+    _cleanupStaleNoteAiTriggers(preferredWin = null) {
+      const stripFromDoc = (d) => {
+        try {
+          if (!d || !this._isWrapperAlive(d)) return;
+          const btn = d.getElementById("mingseek-note-ai-trigger");
+          if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
+        } catch {}
       };
-
       try {
         const instances = (Zotero.Notes && Array.isArray(Zotero.Notes._editorInstances))
           ? Zotero.Notes._editorInstances
           : [];
         for (const inst of instances) {
-          pushRef(this._inspectNoteEditorCandidate(inst, preferredWin));
+          if (!inst || !this._isWrapperAlive(inst)) continue;
+          const iw = inst._iframeWindow || inst.iframeWindow || (inst.contentWindow ? inst.contentWindow : null);
+          if (iw && this._isWrapperAlive(iw)) stripFromDoc(iw.document);
+          else if (inst.ownerDocument) stripFromDoc(inst.ownerDocument);
         }
       } catch {}
-
       try {
         const wins = [];
         const hw = getHostWindow(preferredWin);
@@ -12101,356 +11967,17 @@
         for (const w of wins) {
           const d = w && w.document;
           if (!d) continue;
-          const nodes = d.querySelectorAll('note-editor, zotero-note-editor, iframe[src*="note-editor"], iframe.note-editor-iframe, .ProseMirror[contenteditable="true"]');
-          for (const node of nodes) {
-            if (node._editorInstance) {
-              pushRef(this._inspectNoteEditorCandidate(node._editorInstance, w));
-            } else if (node.tagName && String(node.tagName).toLowerCase() === "iframe") {
-              pushRef(this._inspectNoteEditorCandidate({ _iframeWindow: node.contentWindow, _item: node._item || null }, w));
-            } else if (node.classList && node.classList.contains("ProseMirror")) {
-              const inlineVis = this._isNoteEditorTrulyVisible(node, w, preferredWin || w);
-              pushRef({
-                instance: null,
-                iframeWin: w,
-                iframeDoc: d,
-                pmEl: node,
-                noteItem: node._zoteroNoteItem || null,
-                hasFocus: Boolean(d.activeElement && (d.activeElement === node || node.contains(d.activeElement))),
-                isVisible: inlineVis,
-              });
-            }
-          }
-        }
-      } catch {}
-
-      return out;
-    }
-
-    _findActiveNoteEditor(preferredWin = null, { visibleOnly = true } = {}) {
-      const rawAll = this._findAllNoteEditors(preferredWin);
-      const all = visibleOnly ? rawAll.filter((r) => r && r.isVisible) : rawAll;
-      if (!all.length) return null;
-      const focused = all.find((r) => r.hasFocus);
-      if (focused) return focused;
-
-      // Prefer last interacted note editor if still connected
-      if (this._lastNoteContext && this._lastNoteContext.pmEl && this._lastNoteContext.pmEl.isConnected) {
-        const matchLast = all.find((r) => r.pmEl === this._lastNoteContext.pmEl);
-        if (matchLast) return matchLast;
-      }
-
-      // Prefer note editor matching currently selected Zotero item
-      try {
-        const win = getHostWindow(preferredWin);
-        const zp = (win && win.ZoteroPane) || (Zotero.getActiveZoteroPane && Zotero.getActiveZoteroPane());
-        const sel = zp && typeof zp.getSelectedItems === "function" ? zp.getSelectedItems() : [];
-        const selNote = sel.find((it) => it && typeof it.isNote === "function" && it.isNote());
-        if (selNote) {
-          const byId = all.find((r) => r.noteItem && r.noteItem.id === selNote.id);
-          if (byId) return byId;
-        }
-      } catch {}
-
-      return all[all.length - 1];
-    }
-
-    _snapshotNoteEditorContext(editorRef, { preferLiveSelection = true } = {}) {
-      if (!editorRef || !editorRef.pmEl || !editorRef.pmEl.isConnected) return null;
-      const { iframeWin, iframeDoc, pmEl, noteItem } = editorRef;
-      let selectedText = "";
-      let savedRange = null;
-      if (preferLiveSelection) {
-        try {
-          const sel = (iframeWin && iframeWin.getSelection ? iframeWin.getSelection() : null)
-            || (iframeDoc && iframeDoc.getSelection ? iframeDoc.getSelection() : null);
-          if (sel && sel.rangeCount > 0) {
-            const r = sel.getRangeAt(0);
-            if (r && (pmEl.contains(r.commonAncestorContainer) || r.commonAncestorContainer === pmEl)) {
-              savedRange = r.cloneRange();
-              selectedText = String(sel.toString() || "").trim();
-            }
-          }
-        } catch {}
-      }
-
-      // Preserve last cached selection for the exact same note editor if focus moved into MingSeek AI panel
-      const prev = this._lastNoteContext;
-      const sameEditor = Boolean(prev && prev.pmEl === pmEl);
-      if (!selectedText && sameEditor && prev.selectedText && prev.savedRange) {
-        try {
-          if (pmEl.contains(prev.savedRange.commonAncestorContainer) || prev.savedRange.commonAncestorContainer === pmEl) {
-            selectedText = prev.selectedText;
-            if (!savedRange) savedRange = prev.savedRange.cloneRange();
-          }
-        } catch {}
-      }
-      if (!savedRange && sameEditor && prev.savedRange) {
-        try {
-          if (pmEl.contains(prev.savedRange.commonAncestorContainer) || prev.savedRange.commonAncestorContainer === pmEl) {
-            savedRange = prev.savedRange.cloneRange();
-          }
-        } catch {}
-      }
-
-      let noteText = "";
-      try {
-        noteText = String(pmEl.innerText || pmEl.textContent || "").trim();
-      } catch {}
-      if (!noteText && noteItem && typeof noteItem.getNote === "function" && this._copilotModule) {
-        try { noteText = this._copilotModule.stripNoteHtmlToText(noteItem.getNote()); } catch {}
-      }
-
-      let noteTitle = "";
-      try {
-        if (noteItem && typeof noteItem.getNoteTitle === "function") noteTitle = String(noteItem.getNoteTitle() || "").trim();
-      } catch {}
-      if (!noteTitle && noteText) {
-        noteTitle = noteText.split(/\r?\n/)[0].trim().slice(0, 48);
-      }
-      if (!noteTitle) noteTitle = "当前笔记";
-
-      let parentPaperTitle = "";
-      let parentPaperMeta = "";
-      try {
-        if (noteItem && noteItem.parentItemID && Zotero.Items) {
-          const parent = Zotero.Items.get(noteItem.parentItemID);
-          if (parent && parent.isRegularItem && parent.isRegularItem()) {
-            parentPaperTitle = String(parent.getField("title") || "").trim();
-            const abs = String(parent.getField("abstractNote") || "").trim();
-            if (abs) parentPaperMeta = `关联论文摘要：${abs.slice(0, 700)}`;
-          }
-        }
-      } catch {}
-
-      const snap = {
-        editorRef,
-        pmEl,
-        noteItem,
-        noteItemID: (noteItem && noteItem.id) || null,
-        noteTitle,
-        noteText,
-        selectedText,
-        savedRange,
-        parentPaperTitle,
-        parentPaperMeta,
-        updatedAt: Date.now(),
-      };
-      if (selectedText || savedRange || editorRef.hasFocus || !this._lastNoteContext) {
-        this._lastNoteContext = snap;
-      }
-      return snap;
-    }
-
-    _getActiveNoteContext(preferredWin = null) {
-      this._scanAndHookNoteEditors(preferredWin);
-      const editorRef = this._findActiveNoteEditor(preferredWin);
-      if (!editorRef) return null;
-      return this._snapshotNoteEditorContext(editorRef, { preferLiveSelection: true });
-    }
-
-    _hookNoteEditorInstance(editorRef, hostWin = null) {
-      if (!editorRef || !editorRef.iframeDoc || !editorRef.pmEl) return;
-      if (!this._noteHookedDocs) this._noteHookedDocs = new WeakSet();
-      if (this._noteHookedDocs.has(editorRef.iframeDoc)) return;
-      this._noteHookedDocs.add(editorRef.iframeDoc);
-
-      const { iframeDoc, pmEl } = editorRef;
-      const syncSel = () => {
-        try {
-          this._snapshotNoteEditorContext(editorRef, { preferLiveSelection: true });
-        } catch {}
-      };
-      try {
-        iframeDoc.addEventListener("selectionchange", syncSel);
-        pmEl.addEventListener("mouseup", syncSel);
-        pmEl.addEventListener("keyup", syncSel);
-      } catch {}
-
-      // Inject sleek inline "✨ 明识 AI" writing assistant trigger button inside Note Editor toolbar
-      try {
-        if (iframeDoc.getElementById("mingseek-note-ai-trigger")) return;
-        const toolbar =
-          iframeDoc.querySelector(".editor-toolbar, .toolbar, [role='toolbar']")
-          || (pmEl.parentElement && pmEl.parentElement.parentElement);
-        if (!toolbar) return;
-        const btn = createHtmlEl(iframeDoc, "button", "mingseek-note-ai-btn");
-        btn.id = "mingseek-note-ai-trigger";
-        btn.type = "button";
-        btn.title = "打开明识 AI 笔记写作助手（支持润色 / 扩写 / 翻译 / 续写并直接替换或插入）";
-        btn.style.cssText =
-          "display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;margin-left:6px;" +
-          "border-radius:6px;border:1px solid rgba(37,99,235,0.28);background:rgba(37,99,235,0.08);" +
-          "color:#1d4ed8;font-size:11.5px;font-weight:600;cursor:pointer;vertical-align:middle;";
-        btn.appendChild(createMingSeekLogoSvg(iframeDoc, 13));
-        btn.appendChild(iframeDoc.createTextNode("AI 写作"));
-        btn.addEventListener("mousedown", (ev) => {
-          ev.preventDefault(); // preserve ProseMirror selection before opening AI studio!
-          syncSel();
-        });
-        btn.addEventListener("click", (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          syncSel();
-          void this.openNoteWritingAssistant(hostWin || getHostWindow());
-        });
-        toolbar.appendChild(btn);
-      } catch (err) {
-        log(`Inject note AI button skipped: ${err}`);
-      }
-    }
-
-    _scanAndHookNoteEditors(preferredWin = null) {
-      try {
-        const all = this._findAllNoteEditors(preferredWin);
-        for (const ref of all) {
-          this._hookNoteEditorInstance(ref, preferredWin);
-        }
-      } catch {}
-    }
-
-    _initNoteEditorMonitor(win) {
-      if (!win || !win.document) return;
-      this._scanAndHookNoteEditors(win);
-      if (this._noteSelectionListenerAttached) return;
-      this._noteSelectionListenerAttached = true;
-      try {
-        const onSelectOrClick = () => {
-          const setTo = getWinGlobal("setTimeout", win);
-          if (setTo) {
-            (win ? setTo.bind(win) : setTo)(() => this._scanAndHookNoteEditors(win), 180);
-          } else {
-            this._scanAndHookNoteEditors(win);
-          }
-        };
-        win.document.addEventListener("click", onSelectOrClick, true);
-      } catch {}
-    }
-
-    async openNoteWritingAssistant(hostWin = null) {
-      const win = getHostWindow(hostWin);
-      this._scanAndHookNoteEditors(win);
-      const curState = this._multiPaperState;
-      const keepView = curState && curState.visible && (curState.viewMode === "float" || curState.viewMode === "tab")
-        ? curState.viewMode
-        : "dock";
-      await this.openMultiPaperStudioForItems([], win, {
-        contextMode: "general",
-        preferViewMode: keepView,
-      });
-      if (this._multiPaperState) {
-        this._multiPaperState.noteLinkEnabled = true;
-        if (typeof this._multiPaperState.render === "function") this._multiPaperState.render();
-        if (typeof this._multiPaperState.focusTextarea === "function") this._multiPaperState.focusTextarea();
-      }
-    }
-
-    async applyMarkdownToActiveNote({ mode = "insert", markdown = "", hostWin = null } = {}) {
-      const copilotMod = this._copilotModule;
-      const cleanMd = String(markdown || "").trim();
-      if (!cleanMd) throw new Error("回答内容为空，无法写入笔记");
-      const html = copilotMod && typeof copilotMod.buildNoteInsertHtml === "function"
-        ? copilotMod.buildNoteInsertHtml(cleanMd)
-        : `<p>${cleanMd}</p>`;
-      const plain = copilotMod && typeof copilotMod.formatCitationsPlain === "function"
-        ? copilotMod.formatCitationsPlain(cleanMd)
-        : cleanMd;
-
-      const ctx = this._getActiveNoteContext(hostWin) || this._lastNoteContext;
-      const editorRef = (ctx && ctx.editorRef) || this._findActiveNoteEditor(hostWin);
-      const pmEl = editorRef && editorRef.pmEl && editorRef.pmEl.isConnected ? editorRef.pmEl : null;
-
-      if (pmEl && editorRef.iframeDoc) {
-        const { iframeWin, iframeDoc } = editorRef;
-        const beforeHtml = pmEl.innerHTML;
-        const restoreRange = () => {
-          try {
-            pmEl.focus();
-            const sel = (iframeWin && iframeWin.getSelection ? iframeWin.getSelection() : null)
-              || (iframeDoc && iframeDoc.getSelection ? iframeDoc.getSelection() : null);
-            if (!sel) return;
-            if (ctx && ctx.savedRange) {
-              const r = ctx.savedRange.cloneRange();
-              if (pmEl.contains(r.commonAncestorContainer) || r.commonAncestorContainer === pmEl) {
-                if (mode === "insert") r.collapse(false);
-                sel.removeAllRanges();
-                sel.addRange(r);
-                return;
+          stripFromDoc(d);
+          const iframes = d.querySelectorAll('iframe[src*="note-editor"], iframe.note-editor-iframe');
+          for (const fr of iframes) {
+            try {
+              if (fr && fr.contentWindow && this._isWrapperAlive(fr.contentWindow)) {
+                stripFromDoc(fr.contentWindow.document);
               }
-            }
-            if (sel.rangeCount === 0 || !pmEl.contains(sel.getRangeAt(0).commonAncestorContainer)) {
-              const endRange = iframeDoc.createRange();
-              endRange.selectNodeContents(pmEl);
-              endRange.collapse(false);
-              sel.removeAllRanges();
-              sel.addRange(endRange);
-            } else if (mode === "insert") {
-              const curR = sel.getRangeAt(0).cloneRange();
-              curR.collapse(false);
-              sel.removeAllRanges();
-              sel.addRange(curR);
-            }
-          } catch {}
-        };
-
-        // Tier 1: Synthetic ClipboardEvent("paste") directly into Zotero's ProseMirror editor (preserves schema + Undo + auto-save!)
-        try {
-          restoreRange();
-          const DTCtor = (iframeWin && iframeWin.DataTransfer) || getWinGlobal("DataTransfer", hostWin);
-          const PasteCtor = (iframeWin && iframeWin.ClipboardEvent) || getWinGlobal("ClipboardEvent", hostWin);
-          if (DTCtor && PasteCtor) {
-            const dt = new DTCtor();
-            dt.setData("text/html", html);
-            dt.setData("text/plain", plain);
-            const ev = new PasteCtor("paste", { bubbles: true, cancelable: true, clipboardData: dt });
-            pmEl.dispatchEvent(ev);
+            } catch {}
           }
-        } catch (pasteErr) {
-          log(`Note Tier-1 synthetic paste skipped: ${pasteErr}`);
         }
-
-        if (pmEl.innerHTML !== beforeHtml) {
-          this._snapshotNoteEditorContext(editorRef, { preferLiveSelection: true });
-          return { applied: true, method: "prosemirror_paste" };
-        }
-
-        // Tier 2: execCommand("insertHTML") -> ProseMirror DOMObserver ingests into Transaction + Undo stack!
-        try {
-          restoreRange();
-          if (typeof iframeDoc.execCommand === "function") {
-            iframeDoc.execCommand("insertHTML", false, html);
-            if (pmEl.innerHTML === beforeHtml) {
-              iframeDoc.execCommand("insertText", false, plain);
-            }
-          }
-        } catch (execErr) {
-          log(`Note Tier-2 execCommand skipped: ${execErr}`);
-        }
-
-        if (pmEl.innerHTML !== beforeHtml) {
-          this._snapshotNoteEditorContext(editorRef, { preferLiveSelection: true });
-          return { applied: true, method: "execCommand" };
-        }
-      }
-
-      // Tier 3: Direct Zotero Note item HTML update fallback
-      const noteItem = (ctx && ctx.noteItem) || (editorRef && editorRef.noteItem) || null;
-      if (noteItem && typeof noteItem.getNote === "function" && typeof noteItem.setNote === "function") {
-        const curHtml = String(noteItem.getNote() || "");
-        let nextHtml = curHtml;
-        if (mode === "replace" && ctx && ctx.selectedText && curHtml.includes(ctx.selectedText)) {
-          nextHtml = curHtml.replace(ctx.selectedText, html);
-        } else if (curHtml.includes("</div>")) {
-          const idx = curHtml.lastIndexOf("</div>");
-          nextHtml = `${curHtml.slice(0, idx)}\n${html}\n${curHtml.slice(idx)}`;
-        } else {
-          nextHtml = `${curHtml}\n${html}`;
-        }
-        noteItem.setNote(nextHtml);
-        await noteItem.saveTx();
-        return { applied: true, method: "note_item_save" };
-      }
-
-      throw new Error("未检测到可写入的 Zotero 笔记编辑器，请先打开一篇笔记后再试。");
+      } catch {}
     }
 
     _registerCopilotItemPane() {
@@ -20250,9 +19777,8 @@
           radarPacked: null,
           radarTurns: [],
           radarLoading: false,
-          // General mode & Note AI Writing link (v0.8.0)
+          // General mode
           generalTurns: prevGeneralTurns,
-          noteLinkEnabled: true,
           // Context capsules (Step 2)
           includeAnnotations: false,
           includeNotes: false,
@@ -20327,7 +19853,6 @@
         if (typeof st.singleErrorKey !== "string") st.singleErrorKey = "";
         if (!st.modeDrafts) st.modeDrafts = { single: "", multi: "", radar: "", general: "" };
         if (!st.modeSkills) st.modeSkills = { single: null, multi: null, radar: null, general: null };
-        if (typeof st.noteLinkEnabled !== "boolean") st.noteLinkEnabled = true;
         st.visible = true;
         st.contextMode = desiredMode;
         if (["dock", "float", "tab"].includes(preferViewMode)) st.viewMode = preferViewMode;
@@ -20526,18 +20051,6 @@
 
       const syncSidebarHostForActiveTab = async () => {
         if (!state.visible) return;
-        // General mode: refresh note-writing bar immediately when switching between tabs with/without a visible note!
-        if (state.contextMode === "general") {
-          try {
-            const live = this._getActiveNoteContext(hostWin);
-            const sig = live ? `${live.noteKey || ""}|${live.noteTitle || ""}` : "";
-            if (sig !== (state.lastGeneralNoteSig || "")) {
-              state.lastGeneralNoteSig = sig;
-              render();
-            }
-          } catch {}
-          return;
-        }
         if (state.contextMode === "multi") {
           if (!this._isReaderTabSelected(hostWin) && (!state.turns || !state.turns.length) && !(state.modeStreaming && state.modeStreaming.multi) && !state.pickerOpen) {
             try {
@@ -21567,25 +21080,8 @@
             reqMeta = packed.metadata;
             reqContext = packed.contextText;
             targetTurns = state.radarTurns;
-          } else {
-            const activeNoteCtx = state.noteLinkEnabled ? this._getActiveNoteContext(hostWin) : null;
-            if (activeNoteCtx && copilotMod && typeof copilotMod.buildNoteWritingContext === "function") {
-              const builtNote = copilotMod.buildNoteWritingContext({
-                noteTitle: activeNoteCtx.noteTitle,
-                noteText: activeNoteCtx.noteText,
-                selectedText: activeNoteCtx.selectedText,
-                parentPaperTitle: activeNoteCtx.parentPaperTitle,
-                parentPaperMeta: activeNoteCtx.parentPaperMeta,
-              });
-              reqTitle = builtNote.title;
-              reqMeta = builtNote.metadata;
-              reqContext = [builtNote.contextText, extrasText].filter(Boolean).join("\n\n");
-              if (builtNote.selectedText) {
-                extrasText = [builtNote.selectedText, extrasText].filter(Boolean).join("\n\n").slice(0, 3950);
-              }
-            } else if (extrasText) {
-              reqContext = extrasText;
-            }
+          } else if (extrasText) {
+            reqContext = extrasText;
           }
 
           const historyBefore = targetTurns
@@ -22501,48 +21997,6 @@
           pBar.appendChild(sumRow);
           root.appendChild(pBar);
         }
-        // General mode: sleek 1-line Note AI Writing Context Bar ONLY when a Zotero Note Editor is truly visible on screen
-        const liveNoteCtx = this._getActiveNoteContext(hostWin);
-        if (activeMode === "general") {
-          state.lastGeneralNoteSig = liveNoteCtx ? `${liveNoteCtx.noteKey || ""}|${liveNoteCtx.noteTitle || ""}` : "";
-        }
-        if (activeMode === "general" && liveNoteCtx) {
-          const pBar = createHtmlEl(doc, "div", "ms-mp-papers-bar");
-          const sumRow = createHtmlEl(doc, "div", "ms-mp-ctx-summary");
-          const left = createHtmlEl(doc, "div", "ms-mp-ctx-left");
-          left.appendChild(createSvgIcon(doc, [
-            { d: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" },
-          ], 14));
-          left.appendChild(createHtmlEl(doc, "span", "ms-mp-ctx-text", `笔记写作：${liveNoteCtx.noteTitle}`));
-          const selBadgeTxt = liveNoteCtx.selectedText
-            ? `已选 ${liveNoteCtx.selectedText.length} 字`
-            : "光标就绪";
-          left.appendChild(createHtmlEl(doc, "span", liveNoteCtx.selectedText ? "ms-mp-scope-pill" : "ms-mp-ctx-sub", selBadgeTxt));
-
-          const right = createHtmlEl(doc, "div", "ms-mp-ctx-right");
-          const refNoteBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "↻ 选区");
-          refNoteBtn.type = "button";
-          refNoteBtn.title = "刷新当前 Zotero 笔记的选中内容与光标位置";
-          refNoteBtn.addEventListener("click", () => {
-            this._getActiveNoteContext(hostWin);
-            render();
-          });
-          right.appendChild(refNoteBtn);
-
-          const linkBtn = createHtmlEl(doc, "button", state.noteLinkEnabled ? "ms-mp-mini-btn is-active" : "ms-mp-mini-btn", state.noteLinkEnabled ? "已关联笔记" : "自由对话");
-          linkBtn.type = "button";
-          linkBtn.dataset.msAct = "toggle-note-link";
-          linkBtn.title = state.noteLinkEnabled ? "点击暂时断开笔记上下文，切回纯自由对话" : "点击关联当前打开的 Zotero 笔记作为上下文";
-          linkBtn.addEventListener("click", () => {
-            state.noteLinkEnabled = !state.noteLinkEnabled;
-            render();
-          });
-          right.appendChild(linkBtn);
-          sumRow.appendChild(left);
-          sumRow.appendChild(right);
-          pBar.appendChild(sumRow);
-          root.appendChild(pBar);
-        }
 
         // 2b. Built-in In-Modal Library Paper Picker view
         if (state.pickerOpen) {
@@ -23122,9 +22576,6 @@
 
         const presetsByMode = () => {
           if (activeMode === "general") {
-            if (liveNoteCtx && state.noteLinkEnabled && copilotMod && Array.isArray(copilotMod.NOTE_WRITING_PRESETS)) {
-              return copilotMod.NOTE_WRITING_PRESETS;
-            }
             return (copilotMod && copilotMod.GENERAL_CHAT_PRESETS) || [];
           }
           if (activeMode === "radar") return (copilotMod && copilotMod.RADAR_PRESETS) || [];
@@ -23420,65 +22871,6 @@
                 }
               });
               acts.appendChild(saveBtn);
-
-              // Feature 2: Direct Zotero Note Editor Insert / Replace actions whenever a note editor is open!
-              if (liveNoteCtx) {
-                const insBtn = createHtmlEl(doc, "button", "ms-mp-msg-btn");
-                insBtn.type = "button";
-                insBtn.dataset.msAct = "note-insert";
-                insBtn.disabled = streamingNow;
-                const shortNoteTitle = liveNoteCtx.noteTitle.length > 10 ? `${liveNoteCtx.noteTitle.slice(0, 10)}…` : liveNoteCtx.noteTitle;
-                insBtn.title = `插入到正在编辑的笔记《${liveNoteCtx.noteTitle}》光标处（支持 Ctrl+Z 撤销）`;
-                insBtn.appendChild(createSvgIcon(doc, [
-                  { d: "M12 5v14M5 12h14" },
-                ], 13));
-                const insLbl = createHtmlEl(doc, "span", "", "插入当前笔记");
-                insBtn.appendChild(insLbl);
-                insBtn.addEventListener("click", async () => {
-                  insBtn.disabled = true;
-                  try {
-                    await this.applyMarkdownToActiveNote({ mode: "insert", markdown: turn.content, hostWin });
-                    insLbl.textContent = `已插入《${shortNoteTitle}》 ✓`;
-                    insBtn.classList.add("is-done");
-                  } catch (nErr) {
-                    setModeError(activeMode, (nErr && nErr.message) || "插入笔记失败");
-                    render();
-                  } finally {
-                    insBtn.disabled = false;
-                  }
-                });
-                acts.appendChild(insBtn);
-
-                if (liveNoteCtx.selectedText) {
-                  const repBtn = createHtmlEl(doc, "button", "ms-mp-msg-btn");
-                  repBtn.type = "button";
-                  repBtn.dataset.msAct = "note-replace";
-                  repBtn.disabled = streamingNow;
-                  repBtn.title = `用本条 AI 回答直接替换笔记「${liveNoteCtx.noteTitle}」中选中的文字（支持 Ctrl+Z 撤销）`;
-                  repBtn.appendChild(createSvgIcon(doc, [
-                    { d: "M17 1l4 4-4 4" },
-                    { d: "M3 11V9a4 4 0 0 1 4-4h14" },
-                    { d: "M7 23l-4-4 4-4" },
-                    { d: "M21 13v2a4 4 0 0 1-4 4H3" },
-                  ], 12));
-                  const repLbl = createHtmlEl(doc, "span", "", "替换选区");
-                  repBtn.appendChild(repLbl);
-                  repBtn.addEventListener("click", async () => {
-                    repBtn.disabled = true;
-                    try {
-                      await this.applyMarkdownToActiveNote({ mode: "replace", markdown: turn.content, hostWin });
-                      repLbl.textContent = `已替换《${shortNoteTitle}》 ✓`;
-                      repBtn.classList.add("is-done");
-                    } catch (nErr) {
-                      setModeError(activeMode, (nErr && nErr.message) || "替换选区失败");
-                      render();
-                    } finally {
-                      repBtn.disabled = false;
-                    }
-                  });
-                  acts.appendChild(repBtn);
-                }
-              }
 
               // PDF write-back annotation button for selection-anchored answers in Single mode!
               if (
@@ -24124,8 +23516,7 @@
 
         const syncSend = () => {
           const hasUserPayload = Boolean(ta.value.trim() || state.attachedImage || state.clipboardText || singleSnippets.length > 0);
-          const hasLinkedNoteInput = Boolean(activeMode === "general" && liveNoteCtx && state.noteLinkEnabled && (liveNoteCtx.selectedText || liveNoteCtx.noteText));
-          const canRunSkillAlone = Boolean(activeSkill && (activeMode !== "general" || hasLinkedNoteInput));
+          const canRunSkillAlone = Boolean(activeSkill && activeMode !== "general");
           const canSendPayload = hasUserPayload || canRunSkillAlone;
           const ready = (activeMode === "general")
             || (activeMode === "single" && Boolean(state.singleItem) && !state.singleLoading)
@@ -24153,8 +23544,7 @@
           let overrideScopeMode = null;
 
           if (skill) {
-            const noteHasInput = Boolean(activeMode === "general" && liveNoteCtx && state.noteLinkEnabled && (liveNoteCtx.selectedText || liveNoteCtx.noteText));
-            if (activeMode === "general" && !rawUserText && !state.attachedImage && !state.clipboardText && !noteHasInput) {
+            if (activeMode === "general" && !rawUserText && !state.attachedImage && !state.clipboardText) {
               focusStudioTextarea();
               return;
             }
@@ -24659,10 +24049,7 @@
         this._registeredMenuIDs = [];
       }
       try {
-        for (const ref of this._findAllNoteEditors()) {
-          const btn = ref && ref.iframeDoc && ref.iframeDoc.getElementById("mingseek-note-ai-trigger");
-          if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
-        }
+        this._cleanupStaleNoteAiTriggers();
       } catch {}
       if (this._batchState && this._batchState.abortController) {
         try { this._batchState.abortController.abort(); } catch {}
