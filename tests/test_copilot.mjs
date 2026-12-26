@@ -2525,3 +2525,17 @@ test("v0.10.1 independent Flex Side Dock: zero Zotero item-pane dependency, push
   const startupBlock = msSrc.slice(stStart, stEnd);
   assert.equal(startupBlock.includes("this._registerCopilotItemPane()"), false, "startup must not inject duplicate section into Zotero built-in sidebar");
 });
+
+test("v0.10.2 left sidebar outline/auto-annotate async hydration, click cleanup on reload & autoGenerate trigger", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  assert.match(msSrc, /async _openReaderLeftSidebarPanel\(reader, mode/);
+  assert.match(msSrc, /waiveXray\(reader\._internalReader\)/);
+  assert.match(msSrc, /attributes:\s*true,\s*attributeFilter:\s*\["class"\]/);
+  assert.match(msSrc, /this\._leftOutlineClickCleanups/);
+  assert.match(msSrc, /openLeftAutoAnnotateForItem\(state\.singleItem,\s*\{\s*hostWin,\s*autoGenerate:\s*true/);
+  assert.match(msSrc, /openLeftOutlineForItem\(state\.singleItem,\s*\{\s*hostWin,\s*autoGenerate:\s*true/);
+  assert.match(msSrc, /targetCanonKey = `\$\{canonicalItem\.libraryID \|\| 1\}:\$\{canonicalItem\.key \|\| canonicalItem\.id\}`/);
+});

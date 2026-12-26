@@ -7014,6 +7014,7 @@
       this._tabNotifierID = null;
       this._leftOutlineBindings = new Set();
       this._leftOutlineObservers = new Map();
+      this._leftOutlineClickCleanups = new Map();
       this._multiPaperState = null;
       this._organizeState = null;
       this._lastOrganizeUndo = null;
@@ -8891,6 +8892,7 @@
         const targetWin = hostWin || getHostWindow();
         const selectedTabID = targetWin && targetWin.Zotero_Tabs ? targetWin.Zotero_Tabs.selectedID : null;
 
+        const targetCanonKey = `${canonicalItem.libraryID || 1}:${canonicalItem.key || canonicalItem.id}`;
         let fallbackMatch = null;
         for (const r of readers) {
           if (!r || !r.itemID) continue;
@@ -8898,7 +8900,7 @@
           const rTarget = rAtt ? this._resolveCanonicalTarget(rAtt) : null;
           const matched =
             attIds.has(r.itemID) ||
-            (rTarget && rTarget.canonicalKey && canonicalItem.key && rTarget.canonicalKey === canonicalItem.key);
+            (rTarget && rTarget.canonicalKey && rTarget.canonicalKey === targetCanonKey);
           if (!matched) continue;
           if (selectedTabID && r.tabID === selectedTabID) {
             return r;
@@ -12947,6 +12949,83 @@
       }
     }
 
+    async _openReaderLeftSidebarPanel(reader, mode, { hostWin = null } = {}) {
+      if (!reader) return null;
+      const win = hostWin || (reader && reader._window) || getHostWindow();
+      const setTo = getWinGlobal("setTimeout", win);
+      const waitMs = (ms) => new Promise((r) => {
+        if (setTo) (win ? setTo.bind(win) : setTo)(r, ms);
+        else r();
+      });
+
+      try {
+        const tabId = reader.tabID || reader._tabID;
+        if (tabId && win && win.Zotero_Tabs && typeof win.Zotero_Tabs.select === "function") {
+          win.Zotero_Tabs.select(tabId);
+        }
+      } catch {}
+
+      const forceOpenOutlineSidebar = () => {
+        try {
+          if (typeof reader.toggleSidebar === "function") reader.toggleSidebar(true);
+        } catch {}
+        try {
+          const ir = waiveXray(reader._internalReader) || reader._internalReader;
+          if (ir) {
+            if (typeof ir.toggleSidebar === "function") ir.toggleSidebar(true);
+            if (typeof ir.setSidebarView === "function") ir.setSidebarView("outline");
+          }
+        } catch {}
+        try {
+          const rDocNow = reader._iframeWindow && reader._iframeWindow.document;
+          if (!rDocNow) return;
+          if (!rDocNow.getElementById("sidebarContainer")) {
+            const sbToggle = rDocNow.querySelector("#sidebarToggle, button.toolbar-button.sidebar, .toolbar .start button[data-l10n-id*='sidebar']");
+            if (sbToggle && typeof sbToggle.click === "function") sbToggle.click();
+          }
+          const outlineTabBtn = rDocNow.getElementById("viewOutline")
+            || rDocNow.querySelector('button[aria-controls="outlineView"]');
+          if (outlineTabBtn && outlineTabBtn.getAttribute("aria-selected") !== "true" && typeof outlineTabBtn.click === "function") {
+            outlineTabBtn.click();
+          }
+        } catch {}
+      };
+
+      forceOpenOutlineSidebar();
+
+      let rDoc = null;
+      let mounted = false;
+      for (let attempt = 0; attempt < 30; attempt += 1) {
+        rDoc = reader._iframeWindow && reader._iframeWindow.document;
+        if (rDoc) {
+          const ov = rDoc.getElementById("outlineView");
+          const wrapper = ov && ov.parentElement;
+          const isHidden = Boolean(wrapper && wrapper.classList && wrapper.classList.contains("hidden"));
+          if (ov && wrapper && !isHidden) {
+            this._setupReaderLeftOutline(reader, rDoc);
+            mounted = this._mountLeftOutlineInDoc(reader, rDoc);
+            if (mounted) break;
+          } else if (attempt === 2 || attempt === 6 || attempt === 12) {
+            forceOpenOutlineSidebar();
+          }
+        }
+        await waitMs(45);
+      }
+
+      if (rDoc && !mounted) {
+        this._setupReaderLeftOutline(reader, rDoc);
+        this._mountLeftOutlineInDoc(reader, rDoc);
+      }
+
+      for (const lo of [...this._leftOutlineBindings]) {
+        if (lo && (lo.reader === reader || (rDoc && lo.rDoc === rDoc)) && lo.pane && lo.pane.isConnected) {
+          lo.setMode(mode);
+          return lo;
+        }
+      }
+      return null;
+    }
+
     async openLeftOutlineForItem(item, { hostWin = null, autoGenerate = false, openReaderIfClosed = true } = {}) {
       const target = this._resolveCanonicalTarget(item);
       if (!target) return false;
@@ -12958,10 +13037,10 @@
           if (resolved && resolved.attachment && Zotero.Reader && typeof Zotero.Reader.open === "function") {
             await Zotero.Reader.open(resolved.attachment.id, {}, { window: win });
             const setTo = getWinGlobal("setTimeout", win);
-            for (let i = 0; i < 12; i += 1) {
+            for (let i = 0; i < 16; i += 1) {
               reader = this._findReaderForCanonicalTarget(target.canonicalItem, win);
               const rDoc = reader && reader._iframeWindow && reader._iframeWindow.document;
-              if (reader && rDoc && rDoc.getElementById("outlineView")) break;
+              if (reader && rDoc && rDoc.body) break;
               if (setTo) await new Promise((r) => (win ? setTo.bind(win) : setTo)(r, 150));
             }
           }
@@ -12969,36 +13048,25 @@
           log(`openLeftOutlineForItem open PDF failed: ${err}`);
         }
       }
-      if (!reader) return false;
-
-      try {
-        if (reader.tabID && win && win.Zotero_Tabs && typeof win.Zotero_Tabs.select === "function") {
-          win.Zotero_Tabs.select(reader.tabID);
-        }
-        const ir = reader._internalReader;
-        if (ir) {
-          if (typeof ir.toggleSidebar === "function") ir.toggleSidebar(true);
-          if (typeof ir.setSidebarView === "function") ir.setSidebarView("outline");
-        }
-      } catch (err) {
-        log(`openLeftOutlineForItem switch sidebar failed: ${err}`);
+      if (!reader) {
+        const toast = createProgressToast("明识 AI 大纲：请先关联 PDF 附件", this.iconUrl);
+        toast.addDescription("当前文献没有可打开的 PDF 附件，无法在阅读器左侧显示大纲。");
+        toast.startCloseTimer(3200);
+        return false;
       }
 
-      const rDoc = reader._iframeWindow && reader._iframeWindow.document;
-      if (!rDoc) return false;
-      this._setupReaderLeftOutline(reader, rDoc);
-
-      for (const lo of [...this._leftOutlineBindings]) {
-        if (lo && lo.reader === reader && lo.pane && lo.pane.isConnected) {
-          lo.setMode("ai");
-          if (autoGenerate) {
-            const sess = this._getCopilotSession(target.canonicalKey);
-            if (!sess.outline && !sess.outlineStreaming) {
-              void this.generateAiOutlineForPaper(target.canonicalItem, { hostWin: win, reader });
-            }
+      const lo = await this._openReaderLeftSidebarPanel(reader, "ai", { hostWin: win });
+      if (lo) {
+        if (autoGenerate) {
+          const sess = this._getCopilotSession(target.canonicalKey);
+          if (!sess.outline && !sess.outlineStreaming) {
+            void this.generateAiOutlineForPaper(target.canonicalItem, { hostWin: win, reader });
           }
-          return true;
         }
+        return true;
+      }
+      if (autoGenerate) {
+        void this.generateAiOutlineForPaper(target.canonicalItem, { hostWin: win, reader });
       }
       return false;
     }
@@ -16552,10 +16620,10 @@
           if (resolved && resolved.attachment && Zotero.Reader && typeof Zotero.Reader.open === "function") {
             await Zotero.Reader.open(resolved.attachment.id, {}, { window: win });
             const setTo = getWinGlobal("setTimeout", win);
-            for (let i = 0; i < 12; i += 1) {
+            for (let i = 0; i < 16; i += 1) {
               reader = this._findReaderForCanonicalTarget(target.canonicalItem, win);
               const rDoc = reader && reader._iframeWindow && reader._iframeWindow.document;
-              if (reader && rDoc && rDoc.getElementById("outlineView")) break;
+              if (reader && rDoc && rDoc.body) break;
               if (setTo) await new Promise((r) => (win ? setTo.bind(win) : setTo)(r, 150));
             }
           }
@@ -16566,37 +16634,28 @@
       if (!reader) {
         if (autoGenerate) {
           void this.generateAutoAnnotationsForPaper(target.canonicalItem, { hostWin: win, saveSummaryNote: false });
+          return true;
         }
+        const toast = createProgressToast("明识 AI 自动标注：请先关联 PDF 附件", this.iconUrl);
+        toast.addDescription("当前文献没有可打开的 PDF 附件，无法执行 AI 自动标注。");
+        toast.startCloseTimer(3200);
         return false;
       }
 
-      try {
-        if (reader.tabID && win && win.Zotero_Tabs && typeof win.Zotero_Tabs.select === "function") {
-          win.Zotero_Tabs.select(reader.tabID);
-        }
-        const ir = reader._internalReader;
-        if (ir) {
-          if (typeof ir.toggleSidebar === "function") ir.toggleSidebar(true);
-          if (typeof ir.setSidebarView === "function") ir.setSidebarView("outline");
-        }
-      } catch (err) {
-        log(`openLeftAutoAnnotateForItem switch sidebar failed: ${err}`);
-      }
-
-      const rDoc = reader._iframeWindow && reader._iframeWindow.document;
-      if (!rDoc) return false;
-      this._setupReaderLeftOutline(reader, rDoc);
-
-      for (const lo of [...this._leftOutlineBindings]) {
-        if (lo && lo.reader === reader && lo.pane && lo.pane.isConnected) {
-          lo.setMode("annotate");
-          if (autoGenerate) {
-            const sess = this._getCopilotSession(target.canonicalKey);
-            if (!sess.autoAnnotations && !sess.autoAnnotateStreaming) {
-              void this.generateAutoAnnotationsForPaper(target.canonicalItem, { hostWin: win, reader });
-            }
+      const lo = await this._openReaderLeftSidebarPanel(reader, "annotate", { hostWin: win });
+      if (lo) {
+        if (autoGenerate) {
+          const sess = this._getCopilotSession(target.canonicalKey);
+          if (!sess.autoAnnotations && !sess.autoAnnotateStreaming) {
+            void this.generateAutoAnnotationsForPaper(target.canonicalItem, { hostWin: win, reader });
           }
-          return true;
+        }
+        return true;
+      }
+      if (autoGenerate) {
+        const sess = this._getCopilotSession(target.canonicalKey);
+        if (!sess.autoAnnotations && !sess.autoAnnotateStreaming) {
+          void this.generateAutoAnnotationsForPaper(target.canonicalItem, { hostWin: win, reader });
         }
       }
       return false;
@@ -16610,6 +16669,23 @@
         this._mountLeftOutlineInDoc(reader, rDoc);
 
         const hostWin = (reader && reader._window) || getHostWindow();
+        const setTo = getWinGlobal("setTimeout", hostWin);
+        if (setTo) {
+          // Delayed retries catch React async <Sidebar> hydration after renderToolbar or plugin hot-reload
+          for (const delayMs of [180, 700]) {
+            (hostWin ? setTo.bind(hostWin) : setTo)(() => {
+              try {
+                const ov = rDoc.getElementById("outlineView");
+                const sw = rDoc.getElementById("mingseek-lo-switcher");
+                if (ov && (!sw || !sw.isConnected || sw.parentElement !== ov.parentElement)) {
+                  ensureLeftOutlineStyles(rDoc);
+                  this._mountLeftOutlineInDoc(reader, rDoc);
+                }
+              } catch {}
+            }, delayMs);
+          }
+        }
+
         if (!this._leftOutlineObservers.has(rDoc)) {
           // CRITICAL: Must prefer chrome-realm MutationObserver (getWinGlobal) over content-compartment rDoc.defaultView.MutationObserver!
           // In Firefox/Gecko XPConnect, content-compartment MutationObserver fails to invoke chrome callbacks.
@@ -16618,7 +16694,6 @@
           const observeRoot = rDoc.body || rDoc.documentElement;
           if (MO && observeRoot) {
             let scheduled = false;
-            const setTo = getWinGlobal("setTimeout", hostWin);
             const ensureMounted = () => {
               scheduled = false;
               try {
@@ -16648,7 +16723,7 @@
                 ensureMounted();
               }
             });
-            obs.observe(observeRoot, { childList: true, subtree: true });
+            obs.observe(observeRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
             this._leftOutlineObservers.set(rDoc, obs);
             try {
               if (rDoc.defaultView && typeof rDoc.defaultView.addEventListener === "function") {
@@ -16661,17 +16736,11 @@
           }
         }
 
-        // Belt-and-suspenders: also re-check right after sidebar toggle / outline tab clicks
-        const rootEl = rDoc.documentElement;
-        if (rootEl && !rootEl.dataset.msLoClickBound) {
-          rootEl.dataset.msLoClickBound = "1";
-          const setTo = getWinGlobal("setTimeout", hostWin);
-          rDoc.addEventListener("click", () => {
-            if (!setTo) {
-              try { this._mountLeftOutlineInDoc(reader, rDoc); } catch {}
-              return;
-            }
-            (hostWin ? setTo.bind(hostWin) : setTo)(() => {
+        // Belt-and-suspenders: cleanly tracked per-instance click listener (properly removed on plugin reload!)
+        if (!this._leftOutlineClickCleanups) this._leftOutlineClickCleanups = new Map();
+        if (!this._leftOutlineClickCleanups.has(rDoc)) {
+          const onReaderClick = () => {
+            const checkNow = () => {
               try {
                 const ov = rDoc.getElementById("outlineView");
                 const sw = rDoc.getElementById("mingseek-lo-switcher");
@@ -16680,8 +16749,32 @@
                   this._mountLeftOutlineInDoc(reader, rDoc);
                 }
               } catch {}
-            }, 60);
-          }, true);
+            };
+            if (!setTo) {
+              checkNow();
+              return;
+            }
+            (hostWin ? setTo.bind(hostWin) : setTo)(checkNow, 60);
+            (hostWin ? setTo.bind(hostWin) : setTo)(checkNow, 220);
+          };
+          rDoc.addEventListener("click", onReaderClick, true);
+          const cleanupClick = () => {
+            try { rDoc.removeEventListener("click", onReaderClick, true); } catch {}
+            try {
+              if (rDoc.documentElement && rDoc.documentElement.dataset) {
+                delete rDoc.documentElement.dataset.msLoClickBound;
+              }
+            } catch {}
+          };
+          this._leftOutlineClickCleanups.set(rDoc, cleanupClick);
+          try {
+            if (rDoc.defaultView && typeof rDoc.defaultView.addEventListener === "function") {
+              rDoc.defaultView.addEventListener("unload", () => {
+                cleanupClick();
+                this._leftOutlineClickCleanups.delete(rDoc);
+              }, { once: true });
+            }
+          } catch {}
         }
       } catch (err) {
         log(`_setupReaderLeftOutline skipped: ${err}`);
@@ -21866,21 +21959,27 @@
 
           const right = createHtmlEl(doc, "div", "ms-mp-ctx-right");
           if (state.singleItem) {
-            const olBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "大纲");
+            const hasExistingOl = this._hasExistingPaperResult(state.singleItem, state.singleCanonicalKey, "outline");
+            const olBtn = createHtmlEl(doc, "button", hasExistingOl ? "ms-mp-mini-btn is-active" : "ms-mp-mini-btn", hasExistingOl ? "大纲 ✓" : "大纲");
             olBtn.type = "button";
             olBtn.dataset.msAct = "open-outline";
-            olBtn.title = "在 PDF 左侧目录栏打开或生成本文 AI 大纲";
+            olBtn.title = hasExistingOl
+              ? "已生成本文 AI 大纲（点击在 PDF 左侧栏秒开）"
+              : "在 PDF 左侧栏打开并自动生成本文 AI 大纲";
             olBtn.addEventListener("click", () => {
-              void this.openLeftOutlineForItem(state.singleItem, { hostWin, autoGenerate: false, openReaderIfClosed: true });
+              void this.openLeftOutlineForItem(state.singleItem, { hostWin, autoGenerate: true, openReaderIfClosed: true });
             });
             right.appendChild(olBtn);
 
-            const aaBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "标注");
+            const hasExistingAa = this._hasExistingPaperResult(state.singleItem, state.singleCanonicalKey, "annotate");
+            const aaBtn = createHtmlEl(doc, "button", hasExistingAa ? "ms-mp-mini-btn is-active" : "ms-mp-mini-btn", hasExistingAa ? "标注 ✓" : "标注");
             aaBtn.type = "button";
             aaBtn.dataset.msAct = "open-auto-annotate";
-            aaBtn.title = "在 PDF 左侧栏一键 AI 自动标注重点与生成文献评价";
+            aaBtn.title = hasExistingAa
+              ? "已生成本文 AI 自动标注与评价（点击在 PDF 左侧栏秒开）"
+              : "在 PDF 左侧栏一键触发 AI 自动标注重点与生成文献评价";
             aaBtn.addEventListener("click", () => {
-              void this.openLeftAutoAnnotateForItem(state.singleItem, { hostWin, autoGenerate: false, openReaderIfClosed: true });
+              void this.openLeftAutoAnnotateForItem(state.singleItem, { hostWin, autoGenerate: true, openReaderIfClosed: true });
             });
             right.appendChild(aaBtn);
 
@@ -24187,6 +24286,12 @@
           try { obs.disconnect(); } catch {}
         }
         this._leftOutlineObservers.clear();
+      }
+      if (this._leftOutlineClickCleanups) {
+        for (const fn of this._leftOutlineClickCleanups.values()) {
+          try { if (typeof fn === "function") fn(); } catch {}
+        }
+        this._leftOutlineClickCleanups.clear();
       }
       if (this._birdseyeTabs) {
         for (const rec of [...this._birdseyeTabs.values()]) {
