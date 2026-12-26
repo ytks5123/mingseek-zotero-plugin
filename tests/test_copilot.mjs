@@ -2674,3 +2674,17 @@ test("v0.10.10 stops adding clutter MingSeek AI/Bird's-Eye note tags (only keeps
   assert.match(msSrc, /item\.addTag\(tag\)/);
   assert.match(msSrc, /title\.startsWith\("\[明识鸟瞰\]"\)/);
 });
+
+test("v0.10.11 renames '分类快筛' tab and copy cleanly to '知识库'", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+  const cpSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/copilot.js", import.meta.url).pathname), "utf8");
+
+  assert.match(msSrc, /id: "radar",\s*\n\s*label: "知识库"/);
+  assert.match(msSrc, /radar: "明识 AI 知识库"/);
+  assert.doesNotMatch(msSrc, /分类快筛/);
+  assert.doesNotMatch(msSrc, /文库快筛/);
+  assert.doesNotMatch(cpSrc, /文库快筛/);
+  assert.doesNotMatch(cpSrc, /快筛雷达/);
+});

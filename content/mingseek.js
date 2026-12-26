@@ -7839,7 +7839,7 @@
 
     _refreshAllToolbarButtonTooltips() {
       const tipSuffix = this._getToggleShortcutTip();
-      const mainTip = `明识 AI 工作台${tipSuffix}（点击呼出 / 隐藏 · 单篇 / 多文献 / 分类快筛 / 通用对话）`;
+      const mainTip = `明识 AI 工作台${tipSuffix}（点击呼出 / 隐藏 · 单篇 / 多文献 / 知识库 / 通用对话）`;
       const readerTip = `明识 AI 研读${tipSuffix}（点击展开右侧对话）`;
       try {
         for (const win of this._injectedWindows) {
@@ -17500,7 +17500,7 @@
       if (!toolbars.length) return;
 
       const isXul = typeof doc.createXULElement === "function";
-      const tip = `明识 AI 工作台${this._getToggleShortcutTip()}（点击呼出 / 隐藏 · 单篇 / 多文献 / 分类快筛 / 通用对话）`;
+      const tip = `明识 AI 工作台${this._getToggleShortcutTip()}（点击呼出 / 隐藏 · 单篇 / 多文献 / 知识库 / 通用对话）`;
       const isActiveNow = Boolean(this._multiPaperState && this._multiPaperState.visible && (!this._multiPaperState.hostWin || this._multiPaperState.hostWin === win));
       for (const tb of toolbars) {
         if (tb.querySelector(".mingseek-toolbar-ai-btn, #mingseek-toolbar-ai-btn")) continue;
@@ -17806,7 +17806,7 @@
         await this.openMultiPaperStudioForItems([], hostWin, {
           contextMode: "radar",
           radarScope: "collection",
-          customTitle: `分类快筛：${col.name || "当前分类"}`,
+          customTitle: `知识库：${col.name || "当前分类"}`,
         });
         return;
       }
@@ -17838,7 +17838,7 @@
       const doneTurns = (srcTurns || []).filter((t) => !t.pending && String(t.content || "").trim());
       if (!doneTurns.length) throw new Error("暂无可保存的内容");
       const noteTitle = activeMode === "radar"
-        ? (state.radarPacked && state.radarPacked.title) || "分类快筛综述"
+        ? (state.radarPacked && state.radarPacked.title) || "知识库综述"
         : (activeMode === "general" ? "明识 AI 通用学术笔记" : (state.title || `多文献对比综述（${srcPapers.length} 篇）`));
       const html = this._copilotModule.buildMultiPaperReviewNoteHtml({
         title: noteTitle,
@@ -20655,7 +20655,7 @@
           return;
         }
         if (mode === "multi" && !state.papers.length) {
-          setModeError("multi", "请先点「+ 添加」选择至少 1 篇文献，或切换到「单篇 / 分类快筛 / 通用」模式。");
+          setModeError("multi", "请先点「+ 添加」选择至少 1 篇文献，或切换到「单篇 / 知识库 / 通用」模式。");
           render();
           return;
         }
@@ -21054,7 +21054,7 @@
             reqContext = packed.contextText;
             targetTurns = state.turns;
           } else if (mode === "radar") {
-            const packed = state.radarPacked || { title: "文库快筛", metadata: "", contextText: "" };
+            const packed = state.radarPacked || { title: "知识库", metadata: "", contextText: "" };
             reqTitle = packed.title;
             reqMeta = packed.metadata;
             reqContext = packed.contextText;
@@ -21257,10 +21257,9 @@
           },
           {
             id: "radar",
-            narrowPrefix: "分类",
-            label: "快筛",
-            tipTitle: "分类 / 文库题录快筛",
-            tipDesc: "快速扫描当前分类或全库（最多 120 篇题录与摘要），聚类选题、筛出必读文献并一键拉入多文献深读。",
+            label: "知识库",
+            tipTitle: "个人文献知识库",
+            tipDesc: "基于当前分类或全部文库（最多 120 篇题录与摘要）快速查论文、聚类选题、挑必读文献并一键拉入多文献深读。",
           },
           {
             id: "general",
@@ -22641,13 +22640,13 @@
           const titleMap = {
             single: state.singleItem ? `单篇深度研读` : "选择一篇论文开始精读",
             multi: `跨文献深度对比与综述（${state.papers.length} 篇）`,
-            radar: `文库 / 分类题录快筛雷达（${state.radarPapers.length} 篇）`,
+            radar: `个人文献知识库（${state.radarPapers.length} 篇）`,
             general: "明识 AI 通用学术助手",
           };
           const subMap = {
-            single: "无需打开 PDF 即可直接通读全文，支持附带你的高亮批注、子笔记、剪贴板与截图，聊天历史与 PDF 右侧栏实时互通。",
+            single: "无需打开 PDF 即可直接通读全文，支持附带你的高亮批注、子笔记与截图，聊天历史与 PDF 右侧栏实时互通。",
             multi: "自动生成多列对比表、撰写 Related Work、拆解方法公式与找研究空白；每条结论附 [文献# P页码] 点击直跳对应论文。",
-            radar: "秒读整个分类或全库多达 120 篇题录与摘要，快速聚类选题、挑选必读论文，并可一键把提及论文拉入多文献深读。",
+            radar: "直接向当前分类或全部文库提问（覆盖多达 120 篇题录与摘要），快速查找相关论文、聚类选题、挑选必读文献，并可一键拉入多文献深读。",
             general: "不绑定任何论文，随时润色学术英文、中英专业互译、拆解公式代码，点击下方指令会挂载到输入框，填好内容后按 Enter 发送。",
           };
           wel.appendChild(createHtmlEl(doc, "h3", "", titleMap[activeMode] || titleMap.multi));
@@ -22731,7 +22730,7 @@
             const aEl = createHtmlEl(doc, "div", "ms-mp-ai-msg");
             const aHead = createHtmlEl(doc, "div", "ms-mp-ai-head");
             aHead.appendChild(createMingSeekLogoSvg(doc, 16));
-            const headNames = { single: "明识 AI 单篇研读", multi: "明识 AI 多文献综述", radar: "明识 AI 分类快筛", general: "明识 AI 通用助手" };
+            const headNames = { single: "明识 AI 单篇研读", multi: "明识 AI 多文献综述", radar: "明识 AI 知识库", general: "明识 AI 通用助手" };
             aHead.appendChild(createHtmlEl(doc, "span", "", headNames[activeMode] || "明识 AI"));
             if (turn.templateName) aHead.appendChild(createHtmlEl(doc, "span", "ms-mp-ai-sub", `· 模板：${turn.templateName}`));
             if (turn.scopeLabel && activeMode === "single") aHead.appendChild(createHtmlEl(doc, "span", "ms-mp-ai-sub", `· ${turn.scopeLabel}`));
@@ -23144,7 +23143,7 @@
         const phMap = {
           single: "就这篇论文提问（无需打开 PDF），Enter 发送，Shift+Enter 换行…",
           multi: "向这批文献综合提问，Enter 发送，Shift+Enter 换行…",
-          radar: "快速检索、聚类或挑选最相关论文，Enter 发送…",
+          radar: "向当前分类或全部文库提问、查找相关论文，Enter 发送…",
           general: "输入问题、润色或互译文本，Ctrl+V 可直接粘贴截图…",
         };
         ta.placeholder = activeSkill

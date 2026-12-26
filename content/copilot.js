@@ -3434,7 +3434,7 @@ ${parts.join("\n")}
   const RADAR_PRESETS = [
     {
       id: "radar_screen",
-      label: "按主题聚类快筛",
+      label: "按主题聚类梳理",
       desc: "纵览整个分类/文库，按研究方法分组梳理最新趋势",
       prompt: "请基于本分类/文库全部文献的题录与摘要，按核心研究主题与技术方法进行聚类分组，列出每组的代表文献（请直接用 [文献1]、[文献2] 格式标注（不要用反引号包裹）），并总结近 3 年的新趋势。",
     },
@@ -3588,7 +3588,7 @@ ${parts.join("\n")}
     const scopeTitle = String(collectionName || "").trim() || "我的文库";
     if (!papers.length) {
       return {
-        title: `文库快筛：${scopeTitle}`.slice(0, 290),
+        title: `知识库：${scopeTitle}`.slice(0, 290),
         metadata: "",
         contextText: "",
         papers: [],
@@ -3597,7 +3597,7 @@ ${parts.join("\n")}
     }
 
     const headerNote = [
-      `【Zotero 分类/文库题录快筛雷达：${scopeTitle}（共纳入 ${papers.length} 篇文献题录与摘要）】`,
+      `【Zotero 个人文献知识库：${scopeTitle}（共纳入 ${papers.length} 篇文献题录与摘要）】`,
       "作答要求：请以全局文献调研视角回答用户的筛选、聚类、演进或推荐问题；提及任意具体论文时，请直接用 [文献1]、[文献12] 格式精确标注（不要用反引号包裹），严禁编造不在列表中的文献编号。",
       "",
     ].join("\n");
@@ -3629,7 +3629,7 @@ ${parts.join("\n")}
       contextText = contextText.slice(0, safeBudget);
     }
 
-    const metaLines = [`文库快筛范围：${scopeTitle}（共 ${papers.length} 篇，引用请用 [文献1]~[文献${papers.length}]）`];
+    const metaLines = [`知识库范围：${scopeTitle}（共 ${papers.length} 篇，引用请用 [文献1]~[文献${papers.length}]）`];
     for (let i = 0; i < Math.min(papers.length, 30); i += 1) {
       const p = papers[i];
       metaLines.push(`[文献${i + 1}] ${p.shortLabel}${p.year ? ` (${p.year})` : ""}`);
@@ -3639,7 +3639,7 @@ ${parts.join("\n")}
     if (metadata.length > 1950) metadata = `${metadata.slice(0, 1945)}…`;
 
     return {
-      title: `文库快筛（${papers.length} 篇）：${scopeTitle}`.slice(0, 290),
+      title: `知识库（${papers.length} 篇）：${scopeTitle}`.slice(0, 290),
       metadata,
       contextText,
       papers: papers.map((p, i) => ({ ...sanitizeMultiPaperRef(p, i), index: i + 1 })),
