@@ -1983,7 +1983,7 @@ test("v0.9.2 canvas 60fps perf (1x1 SVG, rAF, translate3d, no backdrop-filter) +
   assert.match(prefXml, /id="ms-birdseye-attach-canvas"/);
 
   const msSrc = nodeFs.readFileSync(nodePath.join(baseDir, "content/mingseek.js"), "utf8");
-  assert.match(msSrc, /BIRDSEYE_CSS_VERSION = "0\.9\.2-be-v1"/);
+  assert.match(msSrc, /BIRDSEYE_CSS_VERSION = "0\.(?:9\.2|10\.0)-be-v\d+"/);
   // Ensure 4000x4000 SVG backing texture & backdrop-filter on zoombar are gone
   const beStart = msSrc.indexOf("function ensureBirdseyeCanvasStyles");
   const beEnd = msSrc.indexOf("class MingSeekPlugin");
@@ -2285,4 +2285,220 @@ test("v0.9.7 organizer stop uses window AbortController + runId cancel and heade
   assert.match(block, /const stopAnalyzeNow = \(\) =>/, "must have immediate stopAnalyzeNow handler");
   assert.match(block, /"ms-org-btn is-sm",\s*"—"/, "header button must be minimize (—)");
   assert.match(block, /panel\.classList\.toggle\("is-minimized"/, "must toggle minimized background pill");
+});
+
+test("v0.10.0 multi-paper comparative Bird's-Eye: key normalization, prompt, parser, layout, persistence & exporters", () => {
+  const k1 = copilot.buildMultiBirdseyeKey(["1:BBB", "1:AAA", "1:BBB"]);
+  const k2 = copilot.buildMultiBirdseyeKey(["1:AAA", "1:BBB"]);
+  assert.equal(k1, "multi:1:AAA|1:BBB");
+  assert.equal(k1, k2, "key order must be canonicalized");
+  assert.equal(copilot.formatBirdseyePaperCircle(1), "①");
+  assert.equal(copilot.formatBirdseyePaperCircle(8), "⑧");
+  assert.equal(copilot.formatBirdseyePaperCircle(0), "综合");
+
+  const papers = [
+    {
+      canonicalKey: "1:AAA",
+      itemKey: "AAA",
+      libraryID: 1,
+      itemID: 101,
+      attachmentID: 201,
+      attachmentKey: "ATT1",
+      librarySegment: "library",
+      title: "Sparse Attention for Long Context",
+      shortLabel: "Zhang, 2024",
+      authors: "Zhang et al.",
+      year: "2024",
+      venue: "NeurIPS",
+    },
+    {
+      canonicalKey: "1:BBB",
+      itemKey: "BBB",
+      libraryID: 1,
+      itemID: 102,
+      attachmentID: 202,
+      attachmentKey: "ATT2",
+      librarySegment: "library",
+      title: "Linear Recurrent Transformers",
+      shortLabel: "Li, 2025",
+      authors: "Li et al.",
+      year: "2025",
+      venue: "ICLR",
+    },
+  ];
+
+  const prompt = copilot.buildMultiBirdseyeCanvasPrompt({ papers, focus: "复杂度与长文外推" });
+  assert.match(prompt, /\[文献1\] Sparse Attention/);
+  assert.match(prompt, /\[文献2\] Linear Recurrent/);
+  assert.match(prompt, /复杂度与长文外推/);
+  assert.match(prompt, /paperIndex/);
+
+  const llmJson = "```json\n" + JSON.stringify({
+    meta: { title: "高效长上下文架构对比", tldr: "两篇论文分别从稀疏注意力与线性递推路线降低 $O(N^2)$ 复杂度。" },
+    groups: [
+      {
+        id: "g1",
+        title: "1. 核心方法与技术路线对比",
+        color: "1",
+        cards: [
+          { id: "c1", title: "分块稀疏注意力", body: "动态选择 top-k 块降低复杂度。", paperIndex: 1, page: 3, quote: "top-k block selection" },
+          { id: "c2", title: "门控线性递推", body: "用状态空间递推实现 $O(N)$ 推理。", paperIndex: 2, page: 4, quote: "gated linear recurrence" },
+          { id: "c3", title: "共同研究空白", body: "超长上下文下的精准键值检索仍有精度衰减。", paperIndex: 0, paperIndices: [1, 2], page: 1, quote: "" },
+        ],
+      },
+    ],
+    concepts: [
+      { id: "k1", title: "Needle-in-a-Haystack", body: "长文召回基准。", paperIndex: 2, page: 7, linkTo: "c2" },
+    ],
+    edges: [
+      { from: "c1", to: "c2", label: "替代路线" },
+      { from: "c2", to: "c3", label: "共同局限" },
+    ],
+  }) + "\n```";
+
+  const parsed = copilot.parseMultiBirdseyeCanvasResponse(llmJson, { papers });
+  assert.ok(parsed);
+  assert.equal(parsed.kind, "multi");
+  assert.equal(parsed.multiKey, "multi:1:AAA|1:BBB");
+  assert.equal(parsed.sources.length, 2);
+  assert.equal(parsed.groups[0].cards[0].paperIndex, 1);
+  assert.equal(parsed.groups[0].cards[1].paperIndex, 2);
+  assert.equal(parsed.groups[0].cards[2].paperIndex, 0);
+  assert.deepEqual(parsed.groups[0].cards[2].paperIndices, [1, 2]);
+  assert.ok(parsed.bounds.width >= 400);
+  assert.equal(parsed.edges.length, 3); // 1 concept link + 2 explicit edges
+
+  // Persistence roundtrip via History Store
+  let store = copilot.parsePersistedHistoryStore("");
+  store = copilot.upsertPersistedMultiBirdseye(store, parsed.multiKey, parsed);
+  const serialized = copilot.serializePersistedHistoryStore(store);
+  const reloaded = copilot.parsePersistedHistoryStore(serialized);
+  assert.ok(reloaded.multiBirdseyes && reloaded.multiBirdseyes[parsed.multiKey]);
+  assert.equal(reloaded.multiBirdseyes[parsed.multiKey].kind, "multi");
+  assert.equal(reloaded.multiBirdseyes[parsed.multiKey].sources[1].attachmentKey, "ATT2");
+
+  // Obsidian Canvas export links each card to its own source PDF attachmentKey & page!
+  const canvasJson = copilot.exportBirdseyeToObsidianCanvasJson(parsed);
+  const c1Node = canvasJson.nodes.find((n) => n.id === "c1");
+  const c2Node = canvasJson.nodes.find((n) => n.id === "c2");
+  const c3Node = canvasJson.nodes.find((n) => n.id === "c3");
+  assert.match(c1Node.text, /zotero:\/\/open-pdf\/library\/items\/ATT1\?page=3/);
+  assert.match(c2Node.text, /zotero:\/\/open-pdf\/library\/items\/ATT2\?page=4/);
+  assert.match(c3Node.text, /跨篇 ①②/);
+
+  // Markdown & Zotero Note HTML exporters
+  const md = copilot.buildBirdseyeMarkdown(parsed);
+  assert.match(md, /type: multi-literature-birdseye/);
+  assert.match(md, /明识多篇文献鸟瞰/);
+  assert.match(md, /ATT1\?page=3/);
+  assert.match(md, /ATT2\?page=4/);
+
+  const html = copilot.buildBirdseyeNoteHtml(parsed);
+  assert.match(html, /明识多篇文献对比鸟瞰/);
+  assert.match(html, /Zhang, 2024/);
+
+  // Card Ask AI prompt in multi mode
+  const askPrompt = copilot.buildBirdseyeCardAskPrompt(parsed.groups[0].cards[1], "核心方法", { sources: parsed.sources });
+  assert.match(askPrompt, /\[文献2\]《Linear Recurrent Transformers》/);
+  assert.match(askPrompt, /第 4 页/);
+
+  // Delete roundtrip
+  const afterDel = copilot.deletePersistedMultiBirdseye(reloaded, parsed.multiKey);
+  assert.equal(afterDel.multiBirdseyes, undefined);
+});
+
+test("v0.10.0 PDF region crop math (HiDPI 2x, clamping, downscale) & multimodal screenshot prompt presets", () => {
+  // Standard HiDPI 2x canvas at (100, 50) 600x800 CSS -> 1200x1600 px
+  const r1 = copilot.computeRegionCropRect(
+    { left: 200, top: 150, width: 300, height: 200 },
+    { left: 100, top: 50, width: 600, height: 800 },
+    { width: 1200, height: 1600 },
+    { maxEdge: 1560 }
+  );
+  assert.deepEqual(r1, {
+    sx: 200,
+    sy: 200,
+    sw: 600,
+    sh: 400,
+    dw: 600,
+    dh: 400,
+    cssLeft: 0,
+    cssTop: 0,
+    cssWidth: 300,
+    cssHeight: 200,
+  });
+
+  // Partial overlap extending outside canvas left/top + HiDPI downscale above maxEdge
+  const r2 = copilot.computeRegionCropRect(
+    { left: 50, top: 20, width: 550, height: 500 },
+    { left: 100, top: 50, width: 600, height: 800 },
+    { width: 2400, height: 3200 },
+    { maxEdge: 1000 }
+  );
+  assert.ok(r2);
+  assert.equal(r2.sx, 0);
+  assert.equal(r2.sy, 0);
+  assert.equal(r2.sw, 2000);
+  assert.equal(r2.sh, 1880);
+  assert.equal(r2.dw, 1000);
+  assert.equal(r2.dh, 940);
+  assert.equal(r2.cssLeft, 50);
+  assert.equal(r2.cssTop, 30);
+
+  // Non-overlapping or tiny (<12px) returns null
+  assert.equal(
+    copilot.computeRegionCropRect(
+      { left: 800, top: 100, width: 100, height: 100 },
+      { left: 100, top: 50, width: 600, height: 800 },
+      { width: 1200, height: 1600 }
+    ),
+    null
+  );
+  assert.equal(
+    copilot.computeRegionCropRect(
+      { left: 150, top: 100, width: 8, height: 8 },
+      { left: 100, top: 50, width: 600, height: 800 },
+      { width: 1200, height: 1600 }
+    ),
+    null
+  );
+
+  // Prompt presets
+  assert.equal(copilot.REGION_CROP_PRESETS.length, 3);
+  const pChart = copilot.buildRegionScreenshotPrompt("explain_chart", { pageNumber: 5 });
+  assert.equal(pChart.label, "解读图表");
+  assert.match(pChart.displayQuestion, /第 5 页划框截图/);
+  assert.match(pChart.prompt, /坐标/);
+
+  const pFormula = copilot.buildRegionScreenshotPrompt("explain_formula", { pageNumber: 3 });
+  assert.equal(pFormula.label, "拆解公式");
+  assert.match(pFormula.prompt, /LaTeX/);
+
+  const pCustom = copilot.buildRegionScreenshotPrompt("", { pageNumber: 2, customQuestion: "解释虚线代表什么" });
+  assert.equal(pCustom.presetId, "custom");
+  assert.match(pCustom.displayQuestion, /解释虚线代表什么/);
+});
+
+test("v0.10.0 mingseek.js wiring guardrails: multi-birdseye canvas & PDF region screenshot capture + cleanup", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  // Multi-paper Bird's-Eye wiring
+  assert.match(msSrc, /"mingseek-open-multi-birdseye"/);
+  assert.match(msSrc, /async openMultiBirdseyeCanvasForItems\(/);
+  assert.match(msSrc, /async generateMultiBirdseyeCanvas\(/);
+  assert.match(msSrc, /async runMultiBirdseyeForSelectedItems\(/);
+  assert.match(msSrc, /data-ms-act|dataset\.msAct = "open-multi-birdseye"/);
+  assert.match(msSrc, /state\.askMultiQuestion = /);
+
+  // PDF Region Crop wiring + reader toolbar + cleanup
+  assert.match(msSrc, /id = "mingseek-reader-toolbar-crop-btn"/);
+  assert.match(msSrc, /_startPdfRegionScreenshotCapture\(/);
+  assert.match(msSrc, /startPdfRegionScreenshotFromReader\(/);
+  assert.match(msSrc, /startPdfRegionScreenshotForItem\(/);
+  assert.match(msSrc, /dataset\.msAct = "capture-region"/);
+  assert.match(msSrc, /dataset\.msAttachOpt = "capture-region"/);
+  assert.match(msSrc, /state\.attachImageAndFocus = /);
+  assert.match(msSrc, /mingseek-reader-toolbar-crop-btn[\s\S]*_activeRegionCropCleanups/);
 });
