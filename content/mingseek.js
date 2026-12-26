@@ -20809,7 +20809,7 @@
                 pageText = copilotMod.slicePagesText(ctxInfo.pages, { scopeMode: "page", currentPage: targetPage }).text;
               }
               if (!pageText && !imageDataUrl) {
-                setModeError("single", pageInfo ? `第 ${targetPage} 页未提取到可选文字（纯扫描页可在「+」点「截取当前 PDF 页图」直接识图）。` : "请先打开该论文的 PDF 阅读器，再使用「仅当前页」模式。", { canonicalKey: cKey });
+                setModeError("single", pageInfo ? `第 ${targetPage} 页未提取到可选文字（纯扫描页可在「+」点「拉框截图问图表 / 公式」直接识图）。` : "请先打开该论文的 PDF 阅读器，再使用「仅当前页」模式。", { canonicalKey: cKey });
                 return;
               }
               effectiveContextText = pageText;
@@ -21287,7 +21287,7 @@
             id: "general",
             label: "通用",
             tipTitle: "通用学术 AI 助手",
-            tipDesc: "不绑定论文，随时润色学术英文、中英专业互译、写审稿回复或拆解公式，支持剪贴板与 Ctrl+V 贴图。",
+            tipDesc: "不绑定论文，随时润色学术英文、中英专业互译、写审稿回复或拆解公式，支持 Ctrl+V 直接贴图。",
           },
         ];
         for (const md of modeDefs) {
@@ -23231,7 +23231,7 @@
         attBtn.type = "button";
         attBtn.dataset.msAct = "attach-menu";
         attBtn.disabled = streamingNow;
-        attBtn.title = "附加上下文（高亮批注 / 子笔记 / 剪贴板 / 贴图）";
+        attBtn.title = "附加上下文（高亮批注 / 子笔记 / 拉框截图 / 贴图）";
         attBtn.appendChild(createSvgIcon(doc, [{ d: "M12 5v14M5 12h14" }], 16, { strokeWidth: 2 }));
         if (hasAnyActiveCap) attBtn.appendChild(createHtmlEl(doc, "span", "ms-mp-cbtn-dot"));
         attBtn.addEventListener("click", (ev) => {
@@ -23291,40 +23291,6 @@
             pop.appendChild(createHtmlEl(doc, "div", "ms-mp-menu-sep"));
           }
 
-          const clipItem = createHtmlEl(doc, "button", state.clipboardText ? "ms-mp-menu-item is-selected" : "ms-mp-menu-item");
-          clipItem.type = "button";
-          clipItem.dataset.msAttachOpt = "clipboard";
-          const cIco = createHtmlEl(doc, "span", "ms-mp-menu-ico");
-          cIco.appendChild(createSvgIcon(doc, [
-            { tag: "rect", x: 9, y: 2, width: 6, height: 4, rx: 1 },
-            { d: "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" },
-          ], 14));
-          const cCopy = createHtmlEl(doc, "div", "ms-mp-menu-copy");
-          cCopy.appendChild(createHtmlEl(doc, "strong", "", state.clipboardText ? `移除剪贴板 (${state.clipboardText.length}字)` : "附带剪贴板文本"));
-          cCopy.appendChild(createHtmlEl(doc, "span", "", "适合润色、翻译或改审稿回复"));
-          clipItem.appendChild(cIco);
-          clipItem.appendChild(cCopy);
-          if (state.clipboardText) clipItem.appendChild(createHtmlEl(doc, "span", "ms-mp-menu-tail", "✓"));
-          clipItem.addEventListener("click", async (ev) => {
-            ev.stopPropagation();
-            state.openMenu = "";
-            if (state.clipboardText) {
-              state.clipboardText = "";
-              render();
-              return;
-            }
-            const txt = await this._readClipboardText(hostWin);
-            if (!txt) {
-              setModeError(activeMode, "当前系统剪贴板中没有可读文本，请先复制文字后再试。");
-              render();
-              return;
-            }
-            setModeError(activeMode, "");
-            state.clipboardText = txt;
-            render();
-          });
-          pop.appendChild(clipItem);
-
           if (activeMode === "single" && state.singleItem) {
             const cropRegionItem = createHtmlEl(doc, "button", "ms-mp-menu-item");
             cropRegionItem.type = "button";
@@ -23349,33 +23315,6 @@
               void this.startPdfRegionScreenshotForItem(state.singleItem, hostWin);
             });
             pop.appendChild(cropRegionItem);
-
-            const capPageItem = createHtmlEl(doc, "button", "ms-mp-menu-item");
-            capPageItem.type = "button";
-            capPageItem.dataset.msAttachOpt = "capture-page";
-            const cpIco = createHtmlEl(doc, "span", "ms-mp-menu-ico");
-            cpIco.appendChild(createSvgIcon(doc, [
-              { d: "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" },
-              { tag: "circle", cx: 12, cy: 13, r: 4 },
-            ], 14));
-            const cpCopy = createHtmlEl(doc, "div", "ms-mp-menu-copy");
-            cpCopy.appendChild(createHtmlEl(doc, "strong", "", "截取当前 PDF 页图"));
-            cpCopy.appendChild(createHtmlEl(doc, "span", "", "直接识图解读复杂图表与公式"));
-            capPageItem.appendChild(cpIco);
-            capPageItem.appendChild(cpCopy);
-            capPageItem.addEventListener("click", async (ev) => {
-              ev.stopPropagation();
-              state.openMenu = "";
-              try {
-                state.attachedImage = await this._captureCurrentReaderPageImage(state.singleItem, hostWin);
-                setModeError("single", "");
-              } catch (err) {
-                setModeError("single", (err && err.message) || "截取当前 PDF 页失败，请先打开该论文 PDF。");
-              }
-              render();
-              focusStudioTextarea();
-            });
-            pop.appendChild(capPageItem);
           }
 
           const imgItem = createHtmlEl(doc, "button", state.attachedImage ? "ms-mp-menu-item is-selected" : "ms-mp-menu-item");

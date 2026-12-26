@@ -2641,3 +2641,18 @@ test("v0.10.7 folds PDF region screenshot into '+' attachment menu only and remo
   assert.doesNotMatch(msSrc, /cropBtn\.id = "mingseek-reader-toolbar-crop-btn"/);
   assert.match(msSrc, /getElementById\("mingseek-reader-toolbar-crop-btn"\)/);
 });
+
+test("v0.10.9 slims '+' attachment menu to 4 clean items (removes clipboard text & full-page capture)", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  assert.match(msSrc, /dataset\.msAttachOpt = "annotations"/);
+  assert.match(msSrc, /dataset\.msAttachOpt = "notes"/);
+  assert.match(msSrc, /dataset\.msAttachOpt = "capture-region"/);
+  assert.match(msSrc, /dataset\.msAttachOpt = "image"/);
+  assert.doesNotMatch(msSrc, /dataset\.msAttachOpt = "clipboard"/);
+  assert.doesNotMatch(msSrc, /dataset\.msAttachOpt = "capture-page"/);
+  assert.doesNotMatch(msSrc, /"附带剪贴板文本"/);
+  assert.doesNotMatch(msSrc, /"截取当前 PDF 页图"/);
+});
