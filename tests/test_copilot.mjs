@@ -1983,7 +1983,7 @@ test("v0.9.2 canvas 60fps perf (1x1 SVG, rAF, translate3d, no backdrop-filter) +
   assert.match(prefXml, /id="ms-birdseye-attach-canvas"/);
 
   const msSrc = nodeFs.readFileSync(nodePath.join(baseDir, "content/mingseek.js"), "utf8");
-  assert.match(msSrc, /BIRDSEYE_CSS_VERSION = "0\.(?:9\.2|10\.0)-be-v\d+"/);
+  assert.match(msSrc, /BIRDSEYE_CSS_VERSION = "0\.(?:9\.2|10\.\d+)-be-v\d+"/);
   // Ensure 4000x4000 SVG backing texture & backdrop-filter on zoombar are gone
   const beStart = msSrc.indexOf("function ensureBirdseyeCanvasStyles");
   const beEnd = msSrc.indexOf("class MingSeekPlugin");
@@ -1991,7 +1991,7 @@ test("v0.9.2 canvas 60fps perf (1x1 SVG, rAF, translate3d, no backdrop-filter) +
   assert.equal(beCss.includes("backdrop-filter"), false, "zoombar must not use GPU-stalling backdrop-filter");
   assert.match(beCss, /\.ms-be-stage\.is-dragging \.ms-be-card/);
 
-  assert.match(msSrc, /svgEl\.setAttribute\("width",\s*"1"\)/);
+  assert.match(msSrc, /svg(?:El|Base)\.setAttribute\("width",\s*"1"\)/);
   assert.match(msSrc, /bindGpuNodeDrag\(/);
   assert.match(msSrc, /updateEdgesInPlace\(/);
   assert.match(msSrc, /translate3d\(/);
@@ -2550,4 +2550,72 @@ test("v0.10.3 note auto-link only triggers when note editor is truly visible (ex
   assert.match(msSrc, /pTag === "deck"/);
   assert.match(msSrc, /cur\.id === "zotero-context-pane" \|\| tagLow === "item-pane"/);
   assert.match(msSrc, /state\.lastGeneralNoteSig/);
+});
+
+test("v0.10.4 Bird's-Eye collision-aware edge routing, dual-rail concept placement & bottom-layer SVG + hover highlight guardrails", () => {
+  // 1. Cross-column route with blocking middle column card MUST find 0-collision corridor route!
+  const obstacles = [
+    { id: "c_left", x: 20, y: 200, width: 340, height: 180 },
+    { id: "c_mid_1", x: 460, y: 120, width: 340, height: 220 },
+    { id: "c_mid_2", x: 460, y: 370, width: 340, height: 220 },
+    { id: "c_right", x: 900, y: 200, width: 340, height: 180 },
+  ];
+  const rCross = copilot.computeBirdseyeEdgeRoute({
+    fromId: "c_left",
+    toId: "c_right",
+    fromRect: obstacles[0],
+    toRect: obstacles[3],
+    obstacles,
+    edgeIndex: 0,
+  });
+  assert.equal(rCross.collisions, 0, "cross-column route must detour around middle blocking cards with 0 collisions");
+  assert.match(rCross.pathD, /^M /, "must emit valid SVG path");
+  assert.ok(rCross.points.length >= 4, "detour route should use corridor bends");
+
+  // 2. Same-column vertically adjacent cards route straight down through the clean gap
+  const rVert = copilot.computeBirdseyeEdgeRoute({
+    fromId: "c_mid_1",
+    toId: "c_mid_2",
+    fromRect: obstacles[1],
+    toRect: obstacles[2],
+    obstacles,
+    edgeIndex: 0,
+  });
+  assert.equal(rVert.collisions, 0);
+  assert.ok(rVert.labelY >= 340 && rVert.labelY <= 370, "label must sit cleanly inside the gap between cards");
+
+  // 3. Layout places left-linked concepts on the left rail and right-linked concepts on the right rail
+  const laid = copilot.computeBirdseyeCanvasLayout({
+    meta: { title: "Test", tldr: "Summary" },
+    groups: [
+      { id: "g1", title: "Col 1", color: "1", cards: [{ id: "c1", title: "A", body: "a", page: 1 }, { id: "c1b", title: "A2", body: "a2", page: 2 }] },
+      { id: "g2", title: "Col 2", color: "2", cards: [{ id: "c2", title: "B", body: "b", page: 3 }] },
+      { id: "g3", title: "Col 3", color: "4", cards: [{ id: "c3", title: "C", body: "c", page: 4 }] },
+    ],
+    concepts: [
+      { id: "k_left", title: "Left Term", body: "def", page: 1, linkTo: "c1" },
+      { id: "k_right", title: "Right Term", body: "def", page: 4, linkTo: "c3" },
+    ],
+    edges: [{ from: "c1", to: "c1b", label: "引出" }],
+  });
+  const kL = laid.concepts.find((k) => k.id === "k_left");
+  const kR = laid.concepts.find((k) => k.id === "k_right");
+  assert.ok(kL.x < laid.groups[0].x, "concept linked to column 1 should sit on left rail");
+  assert.ok(kR.x > laid.groups[2].x, "concept linked to column 3 should sit on right rail");
+  // Linked adjacent cards inside same group get expanded vertical gap >= 36px for crisp label room
+  const [c1, c1b] = laid.groups[0].cards;
+  assert.ok(c1b.y - (c1.y + c1.height) >= 36, "linked adjacent cards must have >=36px gap");
+
+  // 4. mingseek.js wiring: base SVG z-index < card z-index, highlight SVG layer, pill labels, title math & hover toggle
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+  assert.match(msSrc, /\.ms-be-edges\s*\{[\s\S]*?z-index:\s*2;/);
+  assert.match(msSrc, /\.ms-be-meta,\s*\.ms-be-card,\s*\.ms-be-concept\s*\{[\s\S]*?z-index:\s*4;/);
+  assert.match(msSrc, /\.ms-be-edges-hl\s*\{[\s\S]*?z-index:\s*9;/);
+  assert.match(msSrc, /_createBirdseyeEdgeLayer\(/);
+  assert.match(msSrc, /_renderBirdseyeTitle\(/);
+  assert.match(msSrc, /computeBirdseyeEdgeRoute\(/);
+  assert.match(msSrc, /ms-be-edge-pill-bg/);
+  assert.match(msSrc, /连线:悬停/);
 });

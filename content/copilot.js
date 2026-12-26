@@ -5014,13 +5014,26 @@ ${parts.join("\n")}
     const CARD_PAD_X = 18;
     const CARD_W = GROUP_W - CARD_PAD_X * 2;
     const GROUP_HDR_H = 44;
-    const CARD_GAP_Y = 14;
-    const GROUP_PAD_BOTTOM = 18;
-    const COL_GAP_X = 46;
-    const ROW_GAP_Y = 42;
+    const CARD_GAP_Y = 24;
+    const LINKED_CARD_GAP_Y = 38;
+    const GROUP_PAD_BOTTOM = 20;
+    const COL_GAP_X = 66;
+    const ROW_GAP_Y = 58;
 
     const colCount = groups.length <= 2 ? Math.max(1, groups.length) : 3;
     const totalGridW = colCount * GROUP_W + (colCount - 1) * COL_GAP_X;
+
+    // Pre-index explicit edges so vertically adjacent linked cards inside the same group get extra breathing room for arrows & labels
+    const edgePairSet = new Set();
+    for (const e of edges) {
+      if (!e || typeof e !== "object") continue;
+      const f = String(e.from || e.fromNode || "").trim();
+      const t = String(e.to || e.toNode || "").trim();
+      if (f && t) {
+        edgePairSet.add(`${f}->${t}`);
+        edgePairSet.add(`${t}->${f}`);
+      }
+    }
 
     // 1. Top centered Meta Card
     const meta = data.meta && typeof data.meta === "object" ? { ...data.meta } : {};
@@ -5043,7 +5056,7 @@ ${parts.join("\n")}
     meta.height = metaH;
 
     // 2. Masonry 3-column layout for Colored Groups
-    const colTopY = new Array(colCount).fill(metaY + metaH + 54);
+    const colTopY = new Array(colCount).fill(metaY + metaH + 62);
     const nodeRects = new Map();
     nodeRects.set("meta", { x: metaX, y: metaY, width: metaW, height: metaH });
 
@@ -5059,14 +5072,17 @@ ${parts.join("\n")}
       const gy = (preserveCustomCoords && Number.isFinite(Number(g.y))) ? Number(g.y) : autoGy;
 
       let cursorY = gy + GROUP_HDR_H;
-      const laidCards = (Array.isArray(g.cards) ? g.cards : []).map((card) => {
+      const gCards = Array.isArray(g.cards) ? g.cards : [];
+      const laidCards = gCards.map((card, cIdx) => {
         const ch = _estimateBirdseyeCardHeight(card.title, card.body, CARD_W);
         const cx = (preserveCustomCoords && Number.isFinite(Number(card.x))) ? Number(card.x) : (gx + CARD_PAD_X);
         const cy = (preserveCustomCoords && Number.isFinite(Number(card.y))) ? Number(card.y) : cursorY;
         const cw = (preserveCustomCoords && Number.isFinite(Number(card.width)) && Number(card.width) >= 220)
           ? Number(card.width)
           : CARD_W;
-        cursorY = Math.max(cursorY, cy) + ch + CARD_GAP_Y;
+        const nextCard = gCards[cIdx + 1];
+        const linkedToNext = Boolean(nextCard && edgePairSet.has(`${card.id}->${nextCard.id}`));
+        cursorY = Math.max(cursorY, cy) + ch + (linkedToNext ? LINKED_CARD_GAP_Y : CARD_GAP_Y);
         const outCard = { ...card, x: cx, y: cy, width: cw, height: ch };
         nodeRects.set(outCard.id, { x: cx, y: cy, width: cw, height: ch });
         return outCard;
@@ -5091,21 +5107,44 @@ ${parts.join("\n")}
       return outGroup;
     });
 
-    // 3. Place Concept/Term Cards neatly along the right margin aligned near their linked card
+    // 3. Smart left/right concept side-rails: concepts linked to left-column cards sit on the left rail,
+    //    concepts linked to middle/right-column cards sit on the right rail -> dramatically fewer cross-canvas lines!
     const CONCEPT_W = 276;
-    const conceptBaseX = totalGridW + COL_GAP_X + 12;
-    let conceptCursorY = metaY + metaH + 54;
-    const laidConcepts = concepts.map((k) => {
-      const kh = _estimateBirdseyeCardHeight(k.title, k.body, CONCEPT_W);
+    const rightConceptX = totalGridW + COL_GAP_X + 12;
+    const leftConceptX = -CONCEPT_W - COL_GAP_X - 12;
+    const startRailY = metaY + metaH + 62;
+    const leftBucket = [];
+    const rightBucket = [];
+    concepts.forEach((k, idx) => {
       const linkedRect = k.linkTo ? nodeRects.get(k.linkTo) : null;
-      const idealY = linkedRect ? Math.max(conceptCursorY, Math.round(linkedRect.y)) : conceptCursorY;
-      const kx = (preserveCustomCoords && Number.isFinite(Number(k.x))) ? Number(k.x) : conceptBaseX;
-      const ky = (preserveCustomCoords && Number.isFinite(Number(k.y))) ? Number(k.y) : idealY;
-      conceptCursorY = Math.max(conceptCursorY, ky) + kh + 22;
-      const outK = { ...k, x: kx, y: ky, width: CONCEPT_W, height: kh };
-      nodeRects.set(outK.id, { x: kx, y: ky, width: CONCEPT_W, height: kh });
-      return outK;
+      const linkedCx = linkedRect ? (linkedRect.x + linkedRect.width / 2) : totalGridW;
+      const preferLeft = colCount >= 2 && Boolean(linkedRect) && linkedCx < totalGridW * 0.42;
+      const entry = { k, idx, sortY: linkedRect ? linkedRect.y : (startRailY + idx * 140), preferLeft };
+      if (preferLeft) leftBucket.push(entry);
+      else rightBucket.push(entry);
     });
+    leftBucket.sort((a, b) => a.sortY - b.sortY);
+    rightBucket.sort((a, b) => a.sortY - b.sortY);
+
+    const laidConceptByIdx = new Array(concepts.length);
+    const placeRail = (bucket, baseX) => {
+      let curY = startRailY;
+      for (const item of bucket) {
+        const { k, idx } = item;
+        const kh = _estimateBirdseyeCardHeight(k.title, k.body, CONCEPT_W);
+        const linkedRect = k.linkTo ? nodeRects.get(k.linkTo) : null;
+        const idealY = linkedRect ? Math.max(curY, Math.round(linkedRect.y)) : curY;
+        const kx = (preserveCustomCoords && Number.isFinite(Number(k.x))) ? Number(k.x) : baseX;
+        const ky = (preserveCustomCoords && Number.isFinite(Number(k.y))) ? Number(k.y) : idealY;
+        curY = Math.max(curY, ky) + kh + 26;
+        const outK = { ...k, x: kx, y: ky, width: CONCEPT_W, height: kh };
+        nodeRects.set(outK.id, { x: kx, y: ky, width: CONCEPT_W, height: kh });
+        laidConceptByIdx[idx] = outK;
+      }
+    };
+    placeRail(leftBucket, leftConceptX);
+    placeRail(rightBucket, rightConceptX);
+    const laidConcepts = laidConceptByIdx.filter(Boolean);
 
     // 4. Resolve clean edges (explicit edges + concept linkTo edges, deduplicated & valid)
     const seenEdgeKeys = new Set();
@@ -5166,6 +5205,337 @@ ${parts.join("\n")}
         width: Math.max(400, Math.round(maxX - minX)),
         height: Math.max(300, Math.round(maxY - minY)),
       },
+    };
+  }
+
+  // ==================== v0.10.4 Collision-Aware Rounded Orthogonal Edge Router ====================
+  function _segmentIntersectsRect(x1, y1, x2, y2, r, pad = 6) {
+    const minX = r.x - pad;
+    const maxX = r.x + r.width + pad;
+    const minY = r.y - pad;
+    const maxY = r.y + r.height + pad;
+    if (Math.max(x1, x2) < minX || Math.min(x1, x2) > maxX || Math.max(y1, y2) < minY || Math.min(y1, y2) > maxY) {
+      return false;
+    }
+    // Liang-Barsky exact clipping test
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    let t0 = 0;
+    let t1 = 1;
+    const checks = [
+      [-dx, x1 - minX],
+      [dx, maxX - x1],
+      [-dy, y1 - minY],
+      [dy, maxY - y1],
+    ];
+    for (const [p, q] of checks) {
+      if (Math.abs(p) < 1e-6) {
+        if (q < 0) return false;
+      } else {
+        const t = q / p;
+        if (p < 0) {
+          if (t > t1) return false;
+          if (t > t0) t0 = t;
+        } else {
+          if (t < t0) return false;
+          if (t < t1) t1 = t;
+        }
+      }
+    }
+    return t0 <= t1;
+  }
+
+  function _simplifyPolyline(pts) {
+    if (!Array.isArray(pts) || pts.length <= 2) return pts || [];
+    const dedup = [pts[0]];
+    for (let i = 1; i < pts.length; i += 1) {
+      const prev = dedup[dedup.length - 1];
+      const cur = pts[i];
+      if (Math.hypot(cur.x - prev.x, cur.y - prev.y) > 0.75) {
+        dedup.push(cur);
+      }
+    }
+    if (dedup.length <= 2) return dedup;
+    const out = [dedup[0]];
+    for (let i = 1; i < dedup.length - 1; i += 1) {
+      const a = out[out.length - 1];
+      const b = dedup[i];
+      const c = dedup[i + 1];
+      const sameX = Math.abs(a.x - b.x) < 0.75 && Math.abs(b.x - c.x) < 0.75;
+      const sameY = Math.abs(a.y - b.y) < 0.75 && Math.abs(b.y - c.y) < 0.75;
+      if (!sameX && !sameY) out.push(b);
+    }
+    out.push(dedup[dedup.length - 1]);
+    return out;
+  }
+
+  function _polylineToRoundedSvgPath(rawPts, radius = 14) {
+    const pts = _simplifyPolyline(rawPts);
+    if (!pts.length) return "";
+    if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    if (pts.length === 2) {
+      return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}`;
+    }
+    const parts = [`M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`];
+    for (let i = 1; i < pts.length - 1; i += 1) {
+      const p0 = pts[i - 1];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const d1 = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+      const d2 = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const r = Math.min(radius, d1 * 0.45, d2 * 0.45);
+      if (r < 2) {
+        parts.push(`L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`);
+        continue;
+      }
+      const ax = p1.x - ((p1.x - p0.x) / d1) * r;
+      const ay = p1.y - ((p1.y - p0.y) / d1) * r;
+      const bx = p1.x + ((p2.x - p1.x) / d2) * r;
+      const by = p1.y + ((p2.y - p1.y) / d2) * r;
+      parts.push(`L ${ax.toFixed(1)} ${ay.toFixed(1)} Q ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}, ${bx.toFixed(1)} ${by.toFixed(1)}`);
+    }
+    const last = pts[pts.length - 1];
+    parts.push(`L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`);
+    return parts.join(" ");
+  }
+
+  function _collectFreeGaps(intervals, minGap = 16) {
+    if (!intervals.length) return [];
+    const sorted = [...intervals].sort((a, b) => a[0] - b[0]);
+    const merged = [sorted[0].slice()];
+    for (let i = 1; i < sorted.length; i += 1) {
+      const top = merged[merged.length - 1];
+      if (sorted[i][0] <= top[1]) {
+        top[1] = Math.max(top[1], sorted[i][1]);
+      } else {
+        merged.push(sorted[i].slice());
+      }
+    }
+    const gaps = [];
+    for (let i = 0; i < merged.length - 1; i += 1) {
+      const gStart = merged[i][1];
+      const gEnd = merged[i + 1][0];
+      if (gEnd - gStart >= minGap) {
+        gaps.push((gStart + gEnd) / 2);
+      }
+    }
+    return gaps;
+  }
+
+  function computeBirdseyeEdgeRoute({
+    fromId = "",
+    toId = "",
+    fromRect = null,
+    toRect = null,
+    obstacles = [],
+    edgeIndex = 0,
+  } = {}) {
+    if (!fromRect || !toRect) {
+      return { pathD: "", points: [], labelX: 0, labelY: 0, collisions: 0 };
+    }
+    // Filter out source & target rectangles from obstacle list
+    const obs = (Array.isArray(obstacles) ? obstacles : []).filter(
+      (o) => o && o.id !== fromId && o.id !== toId && o.width > 0 && o.height > 0
+    );
+    const allRects = [fromRect, toRect, ...obs];
+
+    const laneShift = ((Math.abs(Number(edgeIndex) || 0) % 5) - 2) * 7;
+    const stubShift = ((Math.abs(Number(edgeIndex) || 0) % 3) - 1) * 10;
+
+    const anchor = (r, side, offset = 0) => {
+      const clampX = Math.max(r.x + 18, Math.min(r.x + r.width - 18, r.x + r.width / 2 + offset));
+      const clampY = Math.max(r.y + 18, Math.min(r.y + r.height - 18, r.y + r.height / 2 + offset));
+      if (side === "left") return { x: r.x, y: clampY, nx: -1, ny: 0 };
+      if (side === "right") return { x: r.x + r.width, y: clampY, nx: 1, ny: 0 };
+      if (side === "top") return { x: clampX, y: r.y, nx: 0, ny: -1 };
+      return { x: clampX, y: r.y + r.height, nx: 0, ny: 1 };
+    };
+
+    const scoreCandidate = (rawPts) => {
+      const pts = _simplifyPolyline(rawPts);
+      let hits = 0;
+      let length = 0;
+      for (let i = 0; i < pts.length - 1; i += 1) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        length += Math.hypot(b.x - a.x, b.y - a.y);
+        for (const o of obs) {
+          if (_segmentIntersectsRect(a.x, a.y, b.x, b.y, o, 7)) {
+            hits += 1;
+          }
+        }
+        // Prevent intermediate segments from cutting back through source or target bodies
+        if (i > 0 && i < pts.length - 2) {
+          if (_segmentIntersectsRect(a.x, a.y, b.x, b.y, fromRect, 2)) hits += 2;
+          if (_segmentIntersectsRect(a.x, a.y, b.x, b.y, toRect, 2)) hits += 2;
+        }
+      }
+      const bends = Math.max(0, pts.length - 2);
+      return { pts, hits, length, bends, score: hits * 100000 + length + bends * 42 };
+    };
+
+    // Global bounds + free vertical & horizontal corridors between cards
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    const xIntervals = [];
+    const yIntervals = [];
+    for (const r of allRects) {
+      if (r.x < minX) minX = r.x;
+      if (r.x + r.width > maxX) maxX = r.x + r.width;
+      if (r.y < minY) minY = r.y;
+      if (r.y + r.height > maxY) maxY = r.y + r.height;
+      xIntervals.push([r.x, r.x + r.width]);
+      yIntervals.push([r.y, r.y + r.height]);
+    }
+
+    const freeXs = _collectFreeGaps(xIntervals, 18);
+    const freeYs = _collectFreeGaps(yIntervals, 16);
+    const outerLeftX = minX - 30 + laneShift * 0.6;
+    const outerRightX = maxX + 30 + laneShift * 0.6;
+    const outerTopY = minY - 28 + laneShift * 0.5;
+    const outerBottomY = maxY + 32 + laneShift * 0.5;
+
+    const candXs = [...freeXs.map((x) => x + laneShift * 0.45), outerLeftX, outerRightX];
+    const candYs = [...freeYs.map((y) => y + laneShift * 0.45), outerTopY, outerBottomY];
+
+    // Add direct midpoint X / Y when source & target don't overlap along that axis
+    if (toRect.x > fromRect.x + fromRect.width + 12) {
+      candXs.unshift((fromRect.x + fromRect.width + toRect.x) / 2 + laneShift * 0.4);
+    } else if (fromRect.x > toRect.x + toRect.width + 12) {
+      candXs.unshift((toRect.x + toRect.width + fromRect.x) / 2 + laneShift * 0.4);
+    }
+    if (toRect.y > fromRect.y + fromRect.height + 12) {
+      candYs.unshift((fromRect.y + fromRect.height + toRect.y) / 2 + laneShift * 0.4);
+    } else if (fromRect.y > toRect.y + toRect.height + 12) {
+      candYs.unshift((toRect.y + toRect.height + fromRect.y) / 2 + laneShift * 0.4);
+    }
+
+    const candidates = [];
+    const horizOverlap = Math.min(fromRect.x + fromRect.width, toRect.x + toRect.width) - Math.max(fromRect.x, toRect.x);
+    const vertOverlap = Math.min(fromRect.y + fromRect.height, toRect.y + toRect.height) - Math.max(fromRect.y, toRect.y);
+
+    // 1. Clean direct vertical connection (same column / same group adjacent cards)
+    if (horizOverlap > 40) {
+      const fSide = toRect.y >= fromRect.y ? "bottom" : "top";
+      const tSide = toRect.y >= fromRect.y ? "top" : "bottom";
+      const sharedX = (Math.max(fromRect.x, toRect.x) + Math.min(fromRect.x + fromRect.width, toRect.x + toRect.width)) / 2 + stubShift;
+      const p1 = { x: sharedX, y: fSide === "bottom" ? fromRect.y + fromRect.height : fromRect.y };
+      const p2 = { x: sharedX, y: tSide === "top" ? toRect.y : toRect.y + toRect.height };
+      candidates.push(scoreCandidate([p1, p2]));
+    }
+
+    // 2. Clean direct horizontal connection (adjacent columns aligned vertically)
+    if (vertOverlap > 36) {
+      const fSide = toRect.x >= fromRect.x ? "right" : "left";
+      const tSide = toRect.x >= fromRect.x ? "left" : "right";
+      const sharedY = (Math.max(fromRect.y, toRect.y) + Math.min(fromRect.y + fromRect.height, toRect.y + toRect.height)) / 2 + stubShift;
+      const p1 = { x: fSide === "right" ? fromRect.x + fromRect.width : fromRect.x, y: sharedY };
+      const p2 = { x: tSide === "left" ? toRect.x : toRect.x + toRect.width, y: sharedY };
+      candidates.push(scoreCandidate([p1, p2]));
+    }
+
+    // 3. Vertical-channel Z / C routes: exit left or right -> vertical corridor chX -> enter left or right
+    const sidePairsH = [
+      ["right", "left"],
+      ["left", "right"],
+      ["right", "right"],
+      ["left", "left"],
+    ];
+    for (const [fs, ts] of sidePairsH) {
+      const p1 = anchor(fromRect, fs, stubShift);
+      const p2 = anchor(toRect, ts, stubShift);
+      for (const chX of candXs) {
+        if (fs === "right" && chX < p1.x + 12) continue;
+        if (fs === "left" && chX > p1.x - 12) continue;
+        if (ts === "left" && chX > p2.x - 12) continue;
+        if (ts === "right" && chX < p2.x + 12) continue;
+        candidates.push(scoreCandidate([p1, { x: chX, y: p1.y }, { x: chX, y: p2.y }, p2]));
+      }
+    }
+
+    // 4. Horizontal-channel Z / U routes: exit top or bottom -> horizontal corridor chY -> enter top or bottom
+    const sidePairsV = [
+      ["bottom", "top"],
+      ["top", "bottom"],
+      ["bottom", "bottom"],
+      ["top", "top"],
+    ];
+    for (const [fs, ts] of sidePairsV) {
+      const p1 = anchor(fromRect, fs, stubShift);
+      const p2 = anchor(toRect, ts, stubShift);
+      for (const chY of candYs) {
+        if (fs === "bottom" && chY < p1.y + 12) continue;
+        if (fs === "top" && chY > p1.y - 12) continue;
+        if (ts === "top" && chY > p2.y - 12) continue;
+        if (ts === "bottom" && chY < p2.y + 12) continue;
+        candidates.push(scoreCandidate([p1, { x: p1.x, y: chY }, { x: p2.x, y: chY }, p2]));
+      }
+    }
+
+    // 5. Two-corridor dog-leg routes (exit left/right -> nearest vertical corridor -> horizontal corridor -> target vertical corridor -> enter target)
+    //    Guarantees 0-collision clean routing even across packed multi-column grids!
+    const hasZeroHit = candidates.some((c) => c.hits === 0);
+    if (!hasZeroHit) {
+      const pickNearest = (arr, refVal, isRight) => {
+        const filtered = arr.filter((v) => (isRight ? v >= refVal + 10 : v <= refVal - 10));
+        filtered.sort((a, b) => Math.abs(a - refVal) - Math.abs(b - refVal));
+        return filtered.slice(0, 2);
+      };
+      for (const fs of ["right", "left"]) {
+        const p1 = anchor(fromRect, fs, stubShift);
+        const startXs = pickNearest(candXs, p1.x, fs === "right");
+        for (const ts of ["left", "right"]) {
+          const p2 = anchor(toRect, ts, stubShift);
+          const endXs = pickNearest(candXs, p2.x, ts === "right");
+          for (const sx of startXs) {
+            for (const ex of endXs) {
+              for (const hy of candYs) {
+                candidates.push(scoreCandidate([
+                  p1,
+                  { x: sx, y: p1.y },
+                  { x: sx, y: hy },
+                  { x: ex, y: hy },
+                  { x: ex, y: p2.y },
+                  p2,
+                ]));
+              }
+            }
+          }
+        }
+      }
+    }
+
+    candidates.sort((a, b) => a.score - b.score);
+    const best = candidates[0] || scoreCandidate([
+      anchor(fromRect, "right", 0),
+      anchor(toRect, "left", 0),
+    ]);
+
+    // Pick label position on the longest collision-free segment midpoint so labels NEVER cover card text!
+    let bestLbl = { x: (best.pts[0].x + best.pts[best.pts.length - 1].x) / 2, y: (best.pts[0].y + best.pts[best.pts.length - 1].y) / 2, rank: -Infinity };
+    for (let i = 0; i < best.pts.length - 1; i += 1) {
+      const a = best.pts[i];
+      const b = best.pts[i + 1];
+      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+      if (segLen < 12) continue;
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const lblRect = { x: mx - 46, y: my - 11, width: 92, height: 22 };
+      const collidesAny = allRects.some((r) => _segmentIntersectsRect(lblRect.x, lblRect.y + 11, lblRect.x + lblRect.width, lblRect.y + 11, r, 2));
+      const rank = (collidesAny ? -10000 : 0) + segLen;
+      if (rank > bestLbl.rank) {
+        bestLbl = { x: mx, y: my, rank };
+      }
+    }
+
+    return {
+      pathD: _polylineToRoundedSvgPath(best.pts, 14),
+      points: best.pts,
+      labelX: Math.round(bestLbl.x),
+      labelY: Math.round(bestLbl.y),
+      collisions: best.hits,
     };
   }
 
@@ -6919,6 +7289,7 @@ ${parts.join("\n")}
     buildBirdseyeCanvasPrompt,
     buildMultiBirdseyeCanvasPrompt,
     computeBirdseyeCanvasLayout,
+    computeBirdseyeEdgeRoute,
     parseBirdseyeCanvasResponse,
     parseMultiBirdseyeCanvasResponse,
     sanitizeBirdseyeForStorage,

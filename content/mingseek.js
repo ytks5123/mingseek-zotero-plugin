@@ -6299,7 +6299,7 @@
     return api;
   }
 
-  const BIRDSEYE_CSS_VERSION = "0.10.0-be-v2";
+  const BIRDSEYE_CSS_VERSION = "0.10.4-be-v3";
 
   function ensureBirdseyeCanvasStyles(doc) {
     if (!doc) return;
@@ -6632,7 +6632,38 @@
         top: 0;
         overflow: visible;
         pointer-events: none;
-        z-index: 4;
+        z-index: 2;
+        transition: opacity 0.14s;
+      }
+      .ms-be-edges.is-hover-only {
+        opacity: 0;
+      }
+      .ms-be-edges.has-focus {
+        opacity: 0.22;
+      }
+      .ms-be-edges-hl {
+        position: absolute;
+        left: 0;
+        top: 0;
+        overflow: visible;
+        pointer-events: none;
+        z-index: 9;
+      }
+      .ms-be-edge-pill-bg {
+        fill: rgba(255, 255, 255, 0.94);
+        stroke: #c7d2fe;
+        stroke-width: 1;
+      }
+      .ms-be-edges-hl .ms-be-edge-pill-bg {
+        fill: #eef2ff;
+        stroke: #6366f1;
+        stroke-width: 1.25;
+      }
+      .ms-be-edge-pill-txt {
+        fill: #4338ca;
+        font-size: 11px;
+        font-weight: 600;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       }
       .ms-be-group {
         position: absolute;
@@ -6659,6 +6690,7 @@
         max-width: 340px;
         overflow: hidden;
         text-overflow: ellipsis;
+        z-index: 5;
       }
       .ms-be-group-hdr:active {
         cursor: grabbing;
@@ -6672,7 +6704,7 @@
         background: #ffffff;
         border: 1px solid #e2e8f0;
         box-shadow: 0 3px 12px rgba(15, 23, 42, 0.06);
-        z-index: 3;
+        z-index: 4;
         display: flex;
         flex-direction: column;
         overflow: hidden;
@@ -6682,8 +6714,15 @@
       .ms-be-card:hover,
       .ms-be-concept:hover {
         box-shadow: 0 8px 22px rgba(15, 23, 42, 0.11);
-        border-color: #93c5fd;
+        border-color: #6366f1;
         z-index: 8;
+      }
+      .ms-be-card-title .ms-cp-math-inline math {
+        font-size: 1em;
+      }
+      button.ms-be-zbtn.is-active {
+        background: #eef2ff;
+        color: #4f46e5;
       }
       .ms-be-meta {
         border: 1.5px solid #c4b5fd;
@@ -6976,6 +7015,9 @@
         .ms-be-hist-title { color: #f8fafc; }
         .ms-be-hist-row:hover { background: rgba(59, 130, 246, 0.18); border-color: rgba(96, 165, 250, 0.4); }
         .ms-be-hist-row.is-cur { background: rgba(139, 92, 246, 0.22); border-color: rgba(167, 139, 250, 0.45); }
+        .ms-be-edge-pill-bg { fill: rgba(15, 23, 42, 0.94); stroke: #475569; }
+        .ms-be-edges-hl .ms-be-edge-pill-bg { fill: #1e1b4b; stroke: #818cf8; }
+        .ms-be-edge-pill-txt { fill: #c7d2fe; }
         button.ms-be-zbtn { color: #e2e8f0; }
         .ms-be-zval { color: #cbd5e1; }
         .ms-be-center-card { background: #1e293b; border-color: #334155; }
@@ -14480,6 +14522,223 @@
       return { fullPath, relPath, format: ext };
     }
 
+    _renderBirdseyeTitle(doc, rawTitle) {
+      const el = createHtmlEl(doc, "div", "ms-be-card-title");
+      const cleaned = String(rawTitle || "").replace(/\\_/g, "_");
+      const copilotMod = this._copilotModule;
+      if (copilotMod && typeof copilotMod.normalizeBareMathInText === "function" && (cleaned.includes("$") || cleaned.includes("\\"))) {
+        appendInlineMarkdownNodes(doc, el, copilotMod.normalizeBareMathInText(cleaned), copilotMod, null);
+      } else {
+        el.textContent = cleaned;
+      }
+      return el;
+    }
+
+    _createBirdseyeEdgeLayer(doc, { worldEl, liveRectMap, getBirdseye, markerPrefix, getHoverOnly }) {
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      const copilotMod = this._copilotModule;
+      const svgBase = doc.createElementNS(SVG_NS, "svg");
+      svgBase.setAttribute("class", getHoverOnly && getHoverOnly() ? "ms-be-edges is-hover-only" : "ms-be-edges");
+      svgBase.setAttribute("width", "1");
+      svgBase.setAttribute("height", "1");
+      worldEl.appendChild(svgBase);
+
+      const svgHl = doc.createElementNS(SVG_NS, "svg");
+      svgHl.setAttribute("class", "ms-be-edges-hl");
+      svgHl.setAttribute("width", "1");
+      svgHl.setAttribute("height", "1");
+      worldEl.appendChild(svgHl);
+
+      const baseMarkerId = `${markerPrefix}-base`;
+      const hlMarkerId = `${markerPrefix}-hl`;
+      const edgeRefs = [];
+      let hoveredNodeId = "";
+
+      const buildDefs = (targetSvg, id, fillColor) => {
+        const defs = doc.createElementNS(SVG_NS, "defs");
+        const marker = doc.createElementNS(SVG_NS, "marker");
+        marker.setAttribute("id", id);
+        marker.setAttribute("viewBox", "0 0 10 10");
+        marker.setAttribute("refX", "8.2");
+        marker.setAttribute("refY", "5");
+        marker.setAttribute("markerWidth", "6.5");
+        marker.setAttribute("markerHeight", "6.5");
+        marker.setAttribute("orient", "auto-start-reverse");
+        const mPath = doc.createElementNS(SVG_NS, "path");
+        mPath.setAttribute("d", "M 0 1.5 L 8.5 5 L 0 8.5 z");
+        mPath.setAttribute("fill", fillColor);
+        marker.appendChild(mPath);
+        defs.appendChild(marker);
+        targetSvg.appendChild(defs);
+      };
+
+      const estimatePillWidth = (txt) => {
+        let units = 0;
+        for (let i = 0; i < txt.length; i += 1) {
+          units += txt.charCodeAt(i) > 127 ? 11.2 : 6.6;
+        }
+        return Math.max(36, Math.round(units + 16));
+      };
+
+      const collectCardObstacles = () => {
+        const be = getBirdseye();
+        const obs = [];
+        if (!be) return obs;
+        const pushIf = (id) => {
+          const r = liveRectMap.get(id);
+          if (r && r.width > 0 && r.height > 0) obs.push({ id, x: r.x, y: r.y, width: r.width, height: r.height });
+        };
+        pushIf("meta");
+        for (const g of be.groups || []) {
+          for (const c of g.cards || []) pushIf(c.id);
+        }
+        for (const k of be.concepts || []) pushIf(k.id);
+        return obs;
+      };
+
+      const paintHighlight = () => {
+        while (svgHl.firstChild) svgHl.removeChild(svgHl.firstChild);
+        const hoverOnly = Boolean(getHoverOnly && getHoverOnly());
+        svgBase.classList.toggle("is-hover-only", hoverOnly);
+        svgBase.classList.toggle("has-focus", Boolean(hoveredNodeId) && !hoverOnly);
+        if (!hoveredNodeId || !edgeRefs.length) return;
+        const matched = edgeRefs.filter((r) => r.edge.from === hoveredNodeId || r.edge.to === hoveredNodeId);
+        if (!matched.length) return;
+        buildDefs(svgHl, hlMarkerId, "#4f46e5");
+        for (const r of matched) {
+          if (!r.lastRoute || !r.lastRoute.pathD) continue;
+          const p = doc.createElementNS(SVG_NS, "path");
+          p.setAttribute("fill", "none");
+          p.setAttribute("stroke", "#4f46e5");
+          p.setAttribute("stroke-opacity", "0.95");
+          p.setAttribute("stroke-width", "2.4");
+          p.setAttribute("stroke-linecap", "round");
+          p.setAttribute("stroke-linejoin", "round");
+          p.setAttribute("marker-end", `url(#${hlMarkerId})`);
+          p.setAttribute("d", r.lastRoute.pathD);
+          svgHl.appendChild(p);
+          if (r.edge.label) {
+            const pw = estimatePillWidth(r.edge.label);
+            const ph = 20;
+            const grp = doc.createElementNS(SVG_NS, "g");
+            const bg = doc.createElementNS(SVG_NS, "rect");
+            bg.setAttribute("class", "ms-be-edge-pill-bg");
+            bg.setAttribute("rx", "10");
+            bg.setAttribute("ry", "10");
+            bg.setAttribute("width", String(pw));
+            bg.setAttribute("height", String(ph));
+            bg.setAttribute("x", String(Math.round(r.lastRoute.labelX - pw / 2)));
+            bg.setAttribute("y", String(Math.round(r.lastRoute.labelY - ph / 2)));
+            const tx = doc.createElementNS(SVG_NS, "text");
+            tx.setAttribute("class", "ms-be-edge-pill-txt");
+            tx.setAttribute("text-anchor", "middle");
+            tx.setAttribute("dominant-baseline", "central");
+            tx.setAttribute("x", String(Math.round(r.lastRoute.labelX)));
+            tx.setAttribute("y", String(Math.round(r.lastRoute.labelY)));
+            tx.textContent = r.edge.label;
+            grp.appendChild(bg);
+            grp.appendChild(tx);
+            svgHl.appendChild(grp);
+          }
+        }
+      };
+
+      const updateEdgesInPlace = () => {
+        if (!edgeRefs.length) return;
+        const obstacles = collectCardObstacles();
+        for (let idx = 0; idx < edgeRefs.length; idx += 1) {
+          const ref = edgeRefs[idx];
+          const fr = liveRectMap.get(ref.edge.from);
+          const tr = liveRectMap.get(ref.edge.to);
+          if (!fr || !tr) continue;
+          let route = null;
+          if (copilotMod && typeof copilotMod.computeBirdseyeEdgeRoute === "function") {
+            route = copilotMod.computeBirdseyeEdgeRoute({
+              fromId: ref.edge.from,
+              toId: ref.edge.to,
+              fromRect: fr,
+              toRect: tr,
+              obstacles,
+              edgeIndex: idx,
+            });
+          } else {
+            const mx = (fr.x + fr.width / 2 + tr.x + tr.width / 2) / 2;
+            const my = (fr.y + fr.height / 2 + tr.y + tr.height / 2) / 2;
+            route = { pathD: `M ${fr.x + fr.width} ${fr.y + fr.height / 2} L ${tr.x} ${tr.y + tr.height / 2}`, labelX: mx, labelY: my };
+          }
+          ref.lastRoute = route;
+          ref.pathEl.setAttribute("d", route.pathD);
+          if (ref.pillBg && ref.textEl) {
+            const pw = ref.pillWidth;
+            const ph = 19;
+            ref.pillBg.setAttribute("x", String(Math.round(route.labelX - pw / 2)));
+            ref.pillBg.setAttribute("y", String(Math.round(route.labelY - ph / 2)));
+            ref.textEl.setAttribute("x", String(Math.round(route.labelX)));
+            ref.textEl.setAttribute("y", String(Math.round(route.labelY)));
+          }
+        }
+        if (hoveredNodeId) paintHighlight();
+      };
+
+      const initEdges = () => {
+        edgeRefs.length = 0;
+        const be = getBirdseye();
+        while (svgBase.firstChild) svgBase.removeChild(svgBase.firstChild);
+        while (svgHl.firstChild) svgHl.removeChild(svgHl.firstChild);
+        if (!be) return;
+        buildDefs(svgBase, baseMarkerId, "#818cf8");
+
+        for (const e of be.edges || []) {
+          if (!liveRectMap.has(e.from) || !liveRectMap.has(e.to)) continue;
+          const pathEl = doc.createElementNS(SVG_NS, "path");
+          pathEl.setAttribute("fill", "none");
+          pathEl.setAttribute("stroke", "#818cf8");
+          pathEl.setAttribute("stroke-opacity", "0.56");
+          pathEl.setAttribute("stroke-width", "1.75");
+          pathEl.setAttribute("stroke-linecap", "round");
+          pathEl.setAttribute("stroke-linejoin", "round");
+          pathEl.setAttribute("marker-end", `url(#${baseMarkerId})`);
+          svgBase.appendChild(pathEl);
+
+          let pillBg = null;
+          let textEl = null;
+          let pillWidth = 0;
+          if (e.label) {
+            pillWidth = estimatePillWidth(e.label);
+            pillBg = doc.createElementNS(SVG_NS, "rect");
+            pillBg.setAttribute("class", "ms-be-edge-pill-bg");
+            pillBg.setAttribute("rx", "9.5");
+            pillBg.setAttribute("ry", "9.5");
+            pillBg.setAttribute("width", String(pillWidth));
+            pillBg.setAttribute("height", "19");
+            textEl = doc.createElementNS(SVG_NS, "text");
+            textEl.setAttribute("class", "ms-be-edge-pill-txt");
+            textEl.setAttribute("text-anchor", "middle");
+            textEl.setAttribute("dominant-baseline", "central");
+            textEl.textContent = e.label;
+            svgBase.appendChild(pillBg);
+            svgBase.appendChild(textEl);
+          }
+          edgeRefs.push({ edge: e, pathEl, pillBg, textEl, pillWidth, lastRoute: null });
+        }
+        updateEdgesInPlace();
+        paintHighlight();
+      };
+
+      const setHoveredNode = (nodeId) => {
+        const next = String(nodeId || "");
+        if (next === hoveredNodeId) return;
+        hoveredNodeId = next;
+        paintHighlight();
+      };
+
+      const syncVisibility = () => {
+        paintHighlight();
+      };
+
+      return { initEdges, updateEdgesInPlace, setHoveredNode, syncVisibility };
+    }
+
     async openBirdseyeCanvasForItem(item, { hostWin = null, autoGenerate = false, reader = null } = {}) {
       const target = this._resolveCanonicalTarget(item);
       if (!target) return false;
@@ -14574,10 +14833,9 @@
 
       let worldEl = null;
       let stageEl = null;
-      let svgEl = null;
+      let edgeCtrl = null;
       let zoomValEl = null;
       let transformRafId = 0;
-      const edgeSvgRefs = []; // Persistent { edge, pathEl, textEl } updated in place for 60fps drag!
       const liveRectMap = new Map(); // Persistent live coordinates map for instant edge recompute
 
       const rAF = getWinGlobal("requestAnimationFrame", win)
@@ -14636,83 +14894,12 @@
       };
 
       const updateEdgesInPlace = () => {
-        if (!edgeSvgRefs.length) return;
-        const anchorPt = (r, side) => {
-          if (side === "left") return { x: r.x, y: r.y + r.height / 2, nx: -1, ny: 0 };
-          if (side === "right") return { x: r.x + r.width, y: r.y + r.height / 2, nx: 1, ny: 0 };
-          if (side === "top") return { x: r.x + r.width / 2, y: r.y, nx: 0, ny: -1 };
-          return { x: r.x + r.width / 2, y: r.y + r.height, nx: 0, ny: 1 };
-        };
-        for (const ref of edgeSvgRefs) {
-          const fr = liveRectMap.get(ref.edge.from);
-          const tr = liveRectMap.get(ref.edge.to);
-          if (!fr || !tr) continue;
-          const dxC = (tr.x + tr.width / 2) - (fr.x + fr.width / 2);
-          const dyC = (tr.y + tr.height / 2) - (fr.y + fr.height / 2);
-          const fromSide = Math.abs(dxC) >= Math.abs(dyC) ? (dxC >= 0 ? "right" : "left") : (dyC >= 0 ? "bottom" : "top");
-          const toSide = Math.abs(dxC) >= Math.abs(dyC) ? (dxC >= 0 ? "left" : "right") : (dyC >= 0 ? "top" : "bottom");
-          const p1 = anchorPt(fr, fromSide);
-          const p2 = anchorPt(tr, toSide);
-          const dist = Math.max(46, Math.min(160, Math.hypot(p2.x - p1.x, p2.y - p1.y) * 0.42));
-          const c1x = p1.x + p1.nx * dist;
-          const c1y = p1.y + p1.ny * dist;
-          const c2x = p2.x + p2.nx * dist;
-          const c2y = p2.y + p2.ny * dist;
-          ref.pathEl.setAttribute("d", `M ${p1.x} ${p1.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`);
-          if (ref.textEl) {
-            ref.textEl.setAttribute("x", String((p1.x + p2.x) / 2));
-            ref.textEl.setAttribute("y", String((p1.y + p2.y) / 2 - 4));
-          }
-        }
+        if (edgeCtrl) edgeCtrl.updateEdgesInPlace();
       };
 
       const initEdges = () => {
-        edgeSvgRefs.length = 0;
-        const be = session.birdseye;
-        if (!svgEl || !be) return;
-        while (svgEl.firstChild) svgEl.removeChild(svgEl.firstChild);
-
-        const SVG_NS = "http://www.w3.org/2000/svg";
-        const defs = doc.createElementNS(SVG_NS, "defs");
-        const marker = doc.createElementNS(SVG_NS, "marker");
-        marker.setAttribute("id", `ms-be-arrow-${canonicalKey}`);
-        marker.setAttribute("viewBox", "0 0 10 10");
-        marker.setAttribute("refX", "8");
-        marker.setAttribute("refY", "5");
-        marker.setAttribute("markerWidth", "7");
-        marker.setAttribute("markerHeight", "7");
-        marker.setAttribute("orient", "auto-start-reverse");
-        const mPath = doc.createElementNS(SVG_NS, "path");
-        mPath.setAttribute("d", "M 0 1.5 L 8.5 5 L 0 8.5 z");
-        mPath.setAttribute("fill", "#6366f1");
-        marker.appendChild(mPath);
-        defs.appendChild(marker);
-        svgEl.appendChild(defs);
-
         rebuildLiveRectMap();
-        for (const e of be.edges || []) {
-          if (!liveRectMap.has(e.from) || !liveRectMap.has(e.to)) continue;
-          const pathEl = doc.createElementNS(SVG_NS, "path");
-          pathEl.setAttribute("fill", "none");
-          pathEl.setAttribute("stroke", "#6366f1");
-          pathEl.setAttribute("stroke-opacity", "0.68");
-          pathEl.setAttribute("stroke-width", "2");
-          pathEl.setAttribute("marker-end", `url(#ms-be-arrow-${canonicalKey})`);
-          svgEl.appendChild(pathEl);
-
-          let textEl = null;
-          if (e.label) {
-            textEl = doc.createElementNS(SVG_NS, "text");
-            textEl.setAttribute("text-anchor", "middle");
-            textEl.setAttribute("font-size", "11");
-            textEl.setAttribute("font-weight", "600");
-            textEl.setAttribute("fill", "#4f46e5");
-            textEl.textContent = e.label;
-            svgEl.appendChild(textEl);
-          }
-          edgeSvgRefs.push({ edge: e, pathEl, textEl });
-        }
-        updateEdgesInPlace();
+        if (edgeCtrl) edgeCtrl.initEdges();
       };
 
       // GPU-accelerated 60fps drag: uses translate3d inside rAF during drag, commits left/top on mouseup!
@@ -15146,14 +15333,20 @@
           stageEl.appendChild(errTop);
         }
 
-        // ---- World container (GPU translate3d + 1x1 overflow:visible SVG — zero 4000x4000 backing texture stall!) ----
+        // ---- World container (GPU translate3d + collision-aware bottom SVG + hover highlight SVG!) ----
         worldEl = createHtmlEl(doc, "div", "ms-be-world");
-        const SVG_NS = "http://www.w3.org/2000/svg";
-        svgEl = doc.createElementNS(SVG_NS, "svg");
-        svgEl.setAttribute("class", "ms-be-edges");
-        svgEl.setAttribute("width", "1");
-        svgEl.setAttribute("height", "1");
-        worldEl.appendChild(svgEl);
+        edgeCtrl = this._createBirdseyeEdgeLayer(doc, {
+          worldEl,
+          liveRectMap,
+          getBirdseye: () => session.birdseye,
+          markerPrefix: `ms-be-arr-${canonicalKey.replace(/[^a-zA-Z0-9_-]/g, "_")}`,
+          getHoverOnly: () => Boolean(binding.edgesHoverOnly),
+        });
+        const bindEdgeHover = (el, nodeId) => {
+          if (!el || !nodeId) return;
+          el.addEventListener("mouseenter", () => { if (edgeCtrl) edgeCtrl.setHoveredNode(nodeId); });
+          el.addEventListener("mouseleave", () => { if (edgeCtrl) edgeCtrl.setHoveredNode(""); });
+        };
 
         // 1. Paper Meta Card
         const m = be.meta || {};
@@ -15163,9 +15356,10 @@
         metaEl.style.width = `${m.width || 560}px`;
         metaEl.style.minHeight = `${m.height || 130}px`;
         const mHdr = createHtmlEl(doc, "div", "ms-be-card-hdr");
-        mHdr.appendChild(createHtmlEl(doc, "div", "ms-be-card-title", m.title || rawTitle));
+        mHdr.appendChild(this._renderBirdseyeTitle(doc, m.title || rawTitle));
         mHdr.appendChild(createHtmlEl(doc, "span", "ms-be-card-tag", "论文全景"));
         metaEl.appendChild(mHdr);
+        bindEdgeHover(metaEl, "meta");
         const mBody = createHtmlEl(doc, "div", "ms-be-card-body");
         const kvParts = [];
         if (m.authors) kvParts.push(`作者：${m.authors}`);
@@ -15222,8 +15416,9 @@
             cEl.style.width = `${c.width}px`;
             cEl.style.height = `${c.height}px`;
             const cHdr = createHtmlEl(doc, "div", "ms-be-card-hdr");
-            cHdr.appendChild(createHtmlEl(doc, "div", "ms-be-card-title", c.title));
+            cHdr.appendChild(this._renderBirdseyeTitle(doc, c.title));
             cEl.appendChild(cHdr);
+            bindEdgeHover(cEl, c.id);
 
             const cBody = createHtmlEl(doc, "div", "ms-be-card-body");
             renderMarkdownToElement(doc, cBody, copilotMod.normalizeBareMathInText(c.body || ""), copilotMod, {
@@ -15267,9 +15462,10 @@
           kEl.style.width = `${k.width}px`;
           kEl.style.height = `${k.height}px`;
           const kHdr = createHtmlEl(doc, "div", "ms-be-card-hdr");
-          kHdr.appendChild(createHtmlEl(doc, "div", "ms-be-card-title", k.title));
+          kHdr.appendChild(this._renderBirdseyeTitle(doc, k.title));
           kHdr.appendChild(createHtmlEl(doc, "span", "ms-be-card-tag", "关键术语"));
           kEl.appendChild(kHdr);
+          bindEdgeHover(kEl, k.id);
 
           const kBody = createHtmlEl(doc, "div", "ms-be-card-body");
           renderMarkdownToElement(doc, kBody, copilotMod.normalizeBareMathInText(k.body || ""), copilotMod, {
@@ -15387,11 +15583,22 @@
           binding.didAutoFit = false;
           render();
         });
+        const zEdge = createHtmlEl(doc, "button", binding.edgesHoverOnly ? "ms-be-zbtn" : "ms-be-zbtn is-active", binding.edgesHoverOnly ? "连线:悬停" : "连线:常显");
+        zEdge.type = "button";
+        zEdge.title = "切换连线显示：常显（避障走底层）或仅悬停卡片时显示";
+        zEdge.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          binding.edgesHoverOnly = !binding.edgesHoverOnly;
+          zEdge.textContent = binding.edgesHoverOnly ? "连线:悬停" : "连线:常显";
+          zEdge.className = binding.edgesHoverOnly ? "ms-be-zbtn" : "ms-be-zbtn is-active";
+          if (edgeCtrl) edgeCtrl.syncVisibility();
+        });
         zbar.appendChild(zOut);
         zbar.appendChild(zoomValEl);
         zbar.appendChild(zIn);
         zbar.appendChild(zFit);
         zbar.appendChild(zReset);
+        zbar.appendChild(zEdge);
         stageEl.appendChild(zbar);
 
         root.appendChild(stageEl);
@@ -15833,12 +16040,11 @@
 
       let worldEl = null;
       let stageEl = null;
-      let svgEl = null;
+      let edgeCtrl = null;
       let zoomValEl = null;
       let transformRafId = 0;
-      const edgeSvgRefs = [];
       const liveRectMap = new Map();
-      const arrowMarkerId = `ms-mbe-arrow-${tabId}`;
+      const arrowMarkerId = `ms-mbe-arr-${tabId}`;
 
       const rAF = getWinGlobal("requestAnimationFrame", win)
         ? (cb) => getWinGlobal("requestAnimationFrame", win).call(win, cb)
@@ -15894,83 +16100,12 @@
       };
 
       const updateEdgesInPlace = () => {
-        if (!edgeSvgRefs.length) return;
-        const anchorPt = (r, side) => {
-          if (side === "left") return { x: r.x, y: r.y + r.height / 2, nx: -1, ny: 0 };
-          if (side === "right") return { x: r.x + r.width, y: r.y + r.height / 2, nx: 1, ny: 0 };
-          if (side === "top") return { x: r.x + r.width / 2, y: r.y, nx: 0, ny: -1 };
-          return { x: r.x + r.width / 2, y: r.y + r.height, nx: 0, ny: 1 };
-        };
-        for (const ref of edgeSvgRefs) {
-          const fr = liveRectMap.get(ref.edge.from);
-          const tr = liveRectMap.get(ref.edge.to);
-          if (!fr || !tr) continue;
-          const dxC = (tr.x + tr.width / 2) - (fr.x + fr.width / 2);
-          const dyC = (tr.y + tr.height / 2) - (fr.y + fr.height / 2);
-          const fromSide = Math.abs(dxC) >= Math.abs(dyC) ? (dxC >= 0 ? "right" : "left") : (dyC >= 0 ? "bottom" : "top");
-          const toSide = Math.abs(dxC) >= Math.abs(dyC) ? (dxC >= 0 ? "left" : "right") : (dyC >= 0 ? "top" : "bottom");
-          const p1 = anchorPt(fr, fromSide);
-          const p2 = anchorPt(tr, toSide);
-          const dist = Math.max(46, Math.min(160, Math.hypot(p2.x - p1.x, p2.y - p1.y) * 0.42));
-          const c1x = p1.x + p1.nx * dist;
-          const c1y = p1.y + p1.ny * dist;
-          const c2x = p2.x + p2.nx * dist;
-          const c2y = p2.y + p2.ny * dist;
-          ref.pathEl.setAttribute("d", `M ${p1.x} ${p1.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`);
-          if (ref.textEl) {
-            ref.textEl.setAttribute("x", String((p1.x + p2.x) / 2));
-            ref.textEl.setAttribute("y", String((p1.y + p2.y) / 2 - 4));
-          }
-        }
+        if (edgeCtrl) edgeCtrl.updateEdgesInPlace();
       };
 
       const initEdges = () => {
-        edgeSvgRefs.length = 0;
-        const be = msess.birdseye;
-        if (!svgEl || !be) return;
-        while (svgEl.firstChild) svgEl.removeChild(svgEl.firstChild);
-
-        const SVG_NS = "http://www.w3.org/2000/svg";
-        const defs = doc.createElementNS(SVG_NS, "defs");
-        const marker = doc.createElementNS(SVG_NS, "marker");
-        marker.setAttribute("id", arrowMarkerId);
-        marker.setAttribute("viewBox", "0 0 10 10");
-        marker.setAttribute("refX", "8");
-        marker.setAttribute("refY", "5");
-        marker.setAttribute("markerWidth", "7");
-        marker.setAttribute("markerHeight", "7");
-        marker.setAttribute("orient", "auto-start-reverse");
-        const mPath = doc.createElementNS(SVG_NS, "path");
-        mPath.setAttribute("d", "M 0 1.5 L 8.5 5 L 0 8.5 z");
-        mPath.setAttribute("fill", "#6366f1");
-        marker.appendChild(mPath);
-        defs.appendChild(marker);
-        svgEl.appendChild(defs);
-
         rebuildLiveRectMap();
-        for (const e of be.edges || []) {
-          if (!liveRectMap.has(e.from) || !liveRectMap.has(e.to)) continue;
-          const pathEl = doc.createElementNS(SVG_NS, "path");
-          pathEl.setAttribute("fill", "none");
-          pathEl.setAttribute("stroke", "#6366f1");
-          pathEl.setAttribute("stroke-opacity", "0.68");
-          pathEl.setAttribute("stroke-width", "2");
-          pathEl.setAttribute("marker-end", `url(#${arrowMarkerId})`);
-          svgEl.appendChild(pathEl);
-
-          let textEl = null;
-          if (e.label) {
-            textEl = doc.createElementNS(SVG_NS, "text");
-            textEl.setAttribute("text-anchor", "middle");
-            textEl.setAttribute("font-size", "11");
-            textEl.setAttribute("font-weight", "600");
-            textEl.setAttribute("fill", "#4f46e5");
-            textEl.textContent = e.label;
-            svgEl.appendChild(textEl);
-          }
-          edgeSvgRefs.push({ edge: e, pathEl, textEl });
-        }
-        updateEdgesInPlace();
+        if (edgeCtrl) edgeCtrl.initEdges();
       };
 
       const bindGpuNodeDrag = (handleEl, targets) => {
@@ -16427,12 +16562,18 @@
         }
 
         worldEl = createHtmlEl(doc, "div", "ms-be-world");
-        const SVG_NS = "http://www.w3.org/2000/svg";
-        svgEl = doc.createElementNS(SVG_NS, "svg");
-        svgEl.setAttribute("class", "ms-be-edges");
-        svgEl.setAttribute("width", "1");
-        svgEl.setAttribute("height", "1");
-        worldEl.appendChild(svgEl);
+        edgeCtrl = this._createBirdseyeEdgeLayer(doc, {
+          worldEl,
+          liveRectMap,
+          getBirdseye: () => msess.birdseye,
+          markerPrefix: arrowMarkerId,
+          getHoverOnly: () => Boolean(binding.edgesHoverOnly),
+        });
+        const bindEdgeHover = (el, nodeId) => {
+          if (!el || !nodeId) return;
+          el.addEventListener("mouseenter", () => { if (edgeCtrl) edgeCtrl.setHoveredNode(nodeId); });
+          el.addEventListener("mouseleave", () => { if (edgeCtrl) edgeCtrl.setHoveredNode(""); });
+        };
 
         // 1. Multi-Paper Meta Card with clickable numbered source pills
         const m = be.meta || {};
@@ -16442,9 +16583,10 @@
         metaEl.style.width = `${m.width || 660}px`;
         metaEl.style.minHeight = `${m.height || 160}px`;
         const mHdr = createHtmlEl(doc, "div", "ms-be-card-hdr");
-        mHdr.appendChild(createHtmlEl(doc, "div", "ms-be-card-title", m.title || `多篇联合对比（${curPaperCount} 篇）`));
+        mHdr.appendChild(this._renderBirdseyeTitle(doc, m.title || `多篇联合对比（${curPaperCount} 篇）`));
         mHdr.appendChild(createHtmlEl(doc, "span", "ms-be-card-tag", `${curPaperCount} 篇联合对比`));
         metaEl.appendChild(mHdr);
+        bindEdgeHover(metaEl, "meta");
         const mBody = createHtmlEl(doc, "div", "ms-be-card-body");
 
         if (Array.isArray(be.sources) && be.sources.length) {
@@ -16520,8 +16662,9 @@
             cEl.style.width = `${c.width}px`;
             cEl.style.height = `${c.height}px`;
             const cHdr = createHtmlEl(doc, "div", "ms-be-card-hdr");
-            cHdr.appendChild(createHtmlEl(doc, "div", "ms-be-card-title", c.title));
+            cHdr.appendChild(this._renderBirdseyeTitle(doc, c.title));
             cEl.appendChild(cHdr);
+            bindEdgeHover(cEl, c.id);
 
             const cBody = createHtmlEl(doc, "div", "ms-be-card-body");
             renderMarkdownToElement(doc, cBody, copilotMod.normalizeBareMathInText(c.body || ""), copilotMod, {});
@@ -16554,9 +16697,10 @@
           kEl.style.width = `${k.width}px`;
           kEl.style.height = `${k.height}px`;
           const kHdr = createHtmlEl(doc, "div", "ms-be-card-hdr");
-          kHdr.appendChild(createHtmlEl(doc, "div", "ms-be-card-title", k.title));
+          kHdr.appendChild(this._renderBirdseyeTitle(doc, k.title));
           kHdr.appendChild(createHtmlEl(doc, "span", "ms-be-card-tag", "共用概念"));
           kEl.appendChild(kHdr);
+          bindEdgeHover(kEl, k.id);
 
           const kBody = createHtmlEl(doc, "div", "ms-be-card-body");
           renderMarkdownToElement(doc, kBody, copilotMod.normalizeBareMathInText(k.body || ""), copilotMod, {});
@@ -16646,11 +16790,22 @@
           binding.didAutoFit = false;
           render();
         });
+        const zEdge = createHtmlEl(doc, "button", binding.edgesHoverOnly ? "ms-be-zbtn" : "ms-be-zbtn is-active", binding.edgesHoverOnly ? "连线:悬停" : "连线:常显");
+        zEdge.type = "button";
+        zEdge.title = "切换连线显示：常显（避障走底层）或仅悬停卡片时显示";
+        zEdge.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          binding.edgesHoverOnly = !binding.edgesHoverOnly;
+          zEdge.textContent = binding.edgesHoverOnly ? "连线:悬停" : "连线:常显";
+          zEdge.className = binding.edgesHoverOnly ? "ms-be-zbtn" : "ms-be-zbtn is-active";
+          if (edgeCtrl) edgeCtrl.syncVisibility();
+        });
         zbar.appendChild(zOut);
         zbar.appendChild(zoomValEl);
         zbar.appendChild(zIn);
         zbar.appendChild(zFit);
         zbar.appendChild(zReset);
+        zbar.appendChild(zEdge);
         stageEl.appendChild(zbar);
 
         root.appendChild(stageEl);

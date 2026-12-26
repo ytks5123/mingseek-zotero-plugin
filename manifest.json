@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "明识翻译 (MingSeek)",
-  "version": "0.10.3",
+  "version": "0.10.4",
   "description": "在 Zotero（兼容 7 / 8 / 9 / 10+）中一键精翻 PDF 论文，并在右侧边栏直接进行明识 AI 研读对话、划词追问与一键保存 Zotero 笔记。",
   "author": "MingSeek",
   "homepage_url": "https://mingseek.com",
