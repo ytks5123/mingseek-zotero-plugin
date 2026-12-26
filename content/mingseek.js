@@ -16888,17 +16888,19 @@
             });
 
             let lastUiTick = 0;
+            let streamedText = "";
             const streamRes = await client.streamTextCopilotChat({
               question: promptObj.question,
               title: promptObj.title,
               contextText: promptObj.contextText,
               signal,
               onDelta: (_delta, full) => {
+                streamedText = String(full || "");
                 const now = Date.now();
                 if (now - lastUiTick > 450) {
                   lastUiTick = now;
                   const progEl = panel.querySelector(".ms-org-prog-status");
-                  if (progEl) progEl.textContent = `正在生成整理方案（${String(full || "").length} 字）…`;
+                  if (progEl) progEl.textContent = `正在生成整理方案（${streamedText.length} 字）…`;
                 }
               },
               onReasoning: () => {
@@ -16911,7 +16913,7 @@
               },
             });
 
-            const rawAnswer = String((streamRes && streamRes.answer) || "").trim();
+            const rawAnswer = String((streamRes && (streamRes.text || streamRes.answer)) || streamedText || "").trim();
             const parsedChunk = copilotMod.parseOrganizeResponse(rawAnswer, {
               papers: chunk,
               collectionIndex: oState.collectionIndex,

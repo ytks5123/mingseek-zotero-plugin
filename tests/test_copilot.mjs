@@ -2256,3 +2256,17 @@ test("v0.9.5 organizer uses cfg.apiToken (not cfg.token) and keeps config UI min
   assert.equal(block.includes("安全说明："), false, "verbose safety paragraph removed");
   assert.equal(block.includes("每批"), false, "verbose footer billing note removed");
 });
+
+
+test("v0.9.6 organizer reads streamRes.text (with onDelta fallback) matching parseSseStream contract", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+  const start = msSrc.indexOf("    async openOrganizePanelForItems(");
+  const end = msSrc.indexOf("    async openMultiPaperStudioForItems(", start);
+  assert.ok(start > 0 && end > start);
+  const block = msSrc.slice(start, end);
+
+  assert.match(block, /streamRes\.text/, "must read streamRes.text returned by parseSseStream");
+  assert.match(block, /streamedText/, "must keep onDelta streamedText fallback");
+});
