@@ -22211,6 +22211,23 @@
             left.appendChild(createHtmlEl(doc, "span", "ms-mp-ctx-sub", "未选择文献"));
           }
 
+          const pickBtn = createHtmlEl(
+            doc,
+            "button",
+            state.pickerOpen ? "ms-mp-mini-btn is-active" : "ms-mp-mini-btn",
+            state.pickerOpen ? "返回" : (state.singleItem ? "切换" : "选文献")
+          );
+          pickBtn.type = "button";
+          pickBtn.dataset.msAct = "switch-paper";
+          pickBtn.title = "切换当前研读文献，或勾选多篇进入对比";
+          pickBtn.addEventListener("click", () => {
+            state.openMenu = "";
+            state.studioDrawer = "";
+            if (state.pickerOpen) { state.pickerOpen = false; state.pickerDraftKeys = null; render(); }
+            else { state.pickerDraftKeys = null; void openPicker(); }
+          });
+          left.appendChild(pickBtn);
+
           const right = createHtmlEl(doc, "div", "ms-mp-ctx-right");
           if (state.singleItem) {
             const hasExistingOl = this._hasExistingPaperResult(state.singleItem, state.singleCanonicalKey, "outline");
@@ -22261,16 +22278,6 @@
             syncM.addEventListener("click", () => void this.openMultiPaperStudioForItems(selTargets.map((x) => x.canonicalItem), hostWin, { contextMode: "multi" }));
             right.appendChild(syncM);
           }
-          const pickBtn = createHtmlEl(doc, "button", state.pickerOpen ? "ms-mp-mini-btn is-active" : "ms-mp-mini-btn", state.pickerOpen ? "返回" : "换篇");
-          pickBtn.type = "button";
-          pickBtn.title = "从文库切换单篇论文或勾选多篇对比";
-          pickBtn.addEventListener("click", () => {
-            state.openMenu = "";
-            state.studioDrawer = "";
-            if (state.pickerOpen) { state.pickerOpen = false; state.pickerDraftKeys = null; render(); }
-            else { state.pickerDraftKeys = null; void openPicker(); }
-          });
-          right.appendChild(pickBtn);
           sumRow.appendChild(left);
           sumRow.appendChild(right);
           pBar.appendChild(sumRow);
