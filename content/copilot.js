@@ -5627,6 +5627,652 @@ ${parts.join("\n")}
     return sanitizeBirdseyeForStorage({ meta, groups, concepts, edges });
   }
 
+
+  // =========================================================================
+  // v0.9.4: AI Auto-Organize (AI Tagging + Smart Collection Filing + Undo)
+  // =========================================================================
+
+  const ORGANIZE_MAX_ITEMS = 100;
+  const ORGANIZE_CHUNK_SIZE = 18;
+  const ORGANIZE_MAX_COLLECTIONS_PROMPT = 160;
+  const ORGANIZE_MAX_EXISTING_TAGS_PROMPT = 80;
+  const ORGANIZE_SYSTEM_TAG_RE = /^(明识|mingseek)/i;
+
+  const ORGANIZE_DEFAULT_OPTIONS = {
+    enableTags: true,
+    enableCollections: true,
+    tagLanguage: "mixed", // "mixed" | "zh" | "en"
+    maxTagsPerItem: 4,
+    reuseExistingTags: true,
+    allowNewCollections: true,
+    removeFromSourceCollection: false,
+    customInstruction: "",
+  };
+
+  function normalizeOrganizeOptions(raw = {}) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const enableTags = src.enableTags !== undefined ? Boolean(src.enableTags) : true;
+    const enableCollections = src.enableCollections !== undefined ? Boolean(src.enableCollections) : true;
+    const lang = ["mixed", "zh", "en"].includes(src.tagLanguage) ? src.tagLanguage : "mixed";
+    const maxTagsRaw = Number(src.maxTagsPerItem);
+    const maxTagsPerItem = Number.isFinite(maxTagsRaw) ? Math.max(1, Math.min(8, Math.round(maxTagsRaw))) : 4;
+    return {
+      enableTags: enableTags || !enableCollections,
+      enableCollections,
+      tagLanguage: lang,
+      maxTagsPerItem,
+      reuseExistingTags: src.reuseExistingTags !== undefined ? Boolean(src.reuseExistingTags) : true,
+      allowNewCollections: src.allowNewCollections !== undefined ? Boolean(src.allowNewCollections) : true,
+      removeFromSourceCollection: Boolean(src.removeFromSourceCollection),
+      customInstruction: String(src.customInstruction || "").trim().slice(0, 500),
+    };
+  }
+
+  function normalizeCollectionPath(rawPath) {
+    const text = String(rawPath || "")
+      .replace(/\\/g, "/")
+      .replace(/\s*(?:->|→|»|>)\s*/g, "/")
+      .trim();
+    if (!text) return "";
+    const parts = text
+      .split("/")
+      .map((seg) => seg.trim().replace(/^["'「『【\[]+|["'」』】\]]+$/g, "").trim())
+      .filter(Boolean)
+      .slice(0, 5);
+    return parts.join(" / ");
+  }
+
+  function normalizeCollectionPathKey(rawPath) {
+    return normalizeCollectionPath(rawPath).toLowerCase();
+  }
+
+  function splitCollectionPathSegments(rawPath) {
+    const clean = normalizeCollectionPath(rawPath);
+    return clean ? clean.split(" / ").filter(Boolean) : [];
+  }
+
+  function buildCollectionPathIndex(collections = []) {
+    const list = Array.isArray(collections) ? collections : [];
+    const byId = new Map();
+    for (const c of list) {
+      if (!c || c.id === undefined || c.id === null) continue;
+      const id = Number(c.id) || String(c.id);
+      const name = String(c.name || "").trim();
+      if (!name) continue;
+      byId.set(id, {
+        id,
+        key: String(c.key || ""),
+        name,
+        parentID: c.parentID ? (Number(c.parentID) || String(c.parentID)) : null,
+      });
+    }
+
+    const resolvePath = (id) => {
+      const segs = [];
+      const visited = new Set();
+      let cur = byId.get(id);
+      while (cur && !visited.has(cur.id) && segs.length < 8) {
+        visited.add(cur.id);
+        segs.unshift(cur.name);
+        cur = cur.parentID ? byId.get(cur.parentID) : null;
+      }
+      return normalizeCollectionPath(segs.join(" / "));
+    };
+
+    const entries = [];
+    const byPathKey = new Map();
+    const byIdPath = new Map();
+    const byLeafLower = new Map();
+
+    for (const [id, rec] of byId.entries()) {
+      const path = resolvePath(id);
+      if (!path) continue;
+      const pathKey = path.toLowerCase();
+      const entry = {
+        id,
+        key: rec.key,
+        name: rec.name,
+        parentID: rec.parentID,
+        path,
+        pathKey,
+        depth: path.split(" / ").length,
+      };
+      entries.push(entry);
+      if (!byPathKey.has(pathKey)) byPathKey.set(pathKey, entry);
+      byIdPath.set(id, entry);
+      const leafKey = rec.name.toLowerCase();
+      if (!byLeafLower.has(leafKey)) byLeafLower.set(leafKey, []);
+      byLeafLower.get(leafKey).push(entry);
+    }
+
+    entries.sort((a, b) => a.path.localeCompare(b.path, "zh-CN"));
+
+    return {
+      entries,
+      byId: byIdPath,
+      byPathKey,
+      byLeafLower,
+    };
+  }
+
+  function resolveCollectionCandidate(rawPath, collectionIndex) {
+    const normalized = normalizeCollectionPath(rawPath);
+    if (!normalized) return null;
+    const key = normalized.toLowerCase();
+    if (collectionIndex && collectionIndex.byPathKey && collectionIndex.byPathKey.has(key)) {
+      const hit = collectionIndex.byPathKey.get(key);
+      return { path: hit.path, collectionId: hit.id, isNew: false };
+    }
+    // If single segment matches a unique existing leaf collection name, map to that existing folder
+    const segs = splitCollectionPathSegments(normalized);
+    if (segs.length === 1 && collectionIndex && collectionIndex.byLeafLower) {
+      const matches = collectionIndex.byLeafLower.get(segs[0].toLowerCase()) || [];
+      if (matches.length === 1) {
+        return { path: matches[0].path, collectionId: matches[0].id, isNew: false };
+      }
+    }
+    // If parent prefix matches an existing leaf name, canonicalize parent path casing
+    if (segs.length >= 2 && collectionIndex && collectionIndex.byPathKey) {
+      for (let i = segs.length - 1; i >= 1; i -= 1) {
+        const prefixKey = segs.slice(0, i).join(" / ").toLowerCase();
+        if (collectionIndex.byPathKey.has(prefixKey)) {
+          const hit = collectionIndex.byPathKey.get(prefixKey);
+          const tail = segs.slice(i);
+          return {
+            path: normalizeCollectionPath(`${hit.path} / ${tail.join(" / ")}`),
+            collectionId: null,
+            isNew: true,
+          };
+        }
+      }
+    }
+    return { path: normalized, collectionId: null, isNew: true };
+  }
+
+  function sanitizeOrganizeTag(rawTag) {
+    const cleaned = String(rawTag || "")
+      .replace(/^[#＃\s·•\-]+/, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 48);
+    if (!cleaned || cleaned.length < 1) return "";
+    if (ORGANIZE_SYSTEM_TAG_RE.test(cleaned)) return "";
+    return cleaned;
+  }
+
+  function collectTopExistingTags(items = [], maxTags = ORGANIZE_MAX_EXISTING_TAGS_PROMPT) {
+    const counts = new Map();
+    const canonical = new Map();
+    for (const item of Array.isArray(items) ? items : []) {
+      const tags = Array.isArray(item && item.tags) ? item.tags : [];
+      for (const raw of tags) {
+        const name = sanitizeOrganizeTag(typeof raw === "string" ? raw : (raw && raw.tag) || "");
+        if (!name) continue;
+        const lower = name.toLowerCase();
+        counts.set(lower, (counts.get(lower) || 0) + 1);
+        if (!canonical.has(lower)) canonical.set(lower, name);
+      }
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || canonical.get(a[0]).localeCompare(canonical.get(b[0]), "zh-CN"))
+      .slice(0, Math.max(10, Number(maxTags) || ORGANIZE_MAX_EXISTING_TAGS_PROMPT))
+      .map(([lower, count]) => ({ tag: canonical.get(lower), count }));
+  }
+
+  function buildOrganizePrompt({
+    papers = [],
+    collectionIndex = null,
+    existingTags = [],
+    options = {},
+    sourceCollectionPath = "",
+  } = {}) {
+    const opts = normalizeOrganizeOptions(options);
+    const colEntries = collectionIndex && Array.isArray(collectionIndex.entries)
+      ? collectionIndex.entries.slice(0, ORGANIZE_MAX_COLLECTIONS_PROMPT)
+      : [];
+    const tagList = (Array.isArray(existingTags) ? existingTags : [])
+      .map((t) => (typeof t === "string" ? t : (t && t.tag) || ""))
+      .filter(Boolean)
+      .slice(0, ORGANIZE_MAX_EXISTING_TAGS_PROMPT);
+
+    const langRule = opts.tagLanguage === "zh"
+      ? "所有标签必须使用简洁规范的简体中文。"
+      : opts.tagLanguage === "en"
+        ? "All tags must be concise, standard English academic terms."
+        : "标签采用中英混合风格：通用英文专业术语/模型名保留英文缩写（如 LLM、Diffusion、RLHF、GNN），概念/领域/任务用简洁中文。";
+
+    const lines = [
+      "你是一位资深科研文献管理专家，请对下面这批 Zotero 文献进行结构化整理。",
+      "",
+      "【任务开关】",
+      `- AI 智能打标签：${opts.enableTags ? `开启（每篇建议 2-${opts.maxTagsPerItem} 个高辨识度标签，不要超过 ${opts.maxTagsPerItem} 个）` : "关闭（items 中 tags 返回空数组 []）"}`,
+      `- AI 智能归类到文件夹：${opts.enableCollections ? "开启（每篇归入 1-2 个最贴切的分类路径）" : "关闭（items 中 collections 返回空数组 []，new_collections 返回 []）"}`,
+    ];
+
+    if (opts.enableTags) {
+      lines.push(`- 标签语言：${langRule}`);
+      lines.push("- 标签维度建议覆盖：研究领域/主题、核心方法或模型、应用场景/数据集（避免过于宽泛的“论文/研究/方法”等无效词，禁止重复该文献已有的标签）。");
+      if (opts.reuseExistingTags && tagList.length) {
+        lines.push(`- 优先复用文献库已有高频标签（语义相同时请直接沿用原拼写）：${tagList.join("、")}`);
+      }
+    }
+
+    if (opts.enableCollections) {
+      if (colEntries.length) {
+        lines.push("- 文献库现有文件夹（路径用 ` / ` 分隔层级，请优先精准匹配现有路径）：");
+        lines.push(colEntries.map((c) => `  · ${c.path}`).join("\n"));
+      } else {
+        lines.push("- 文献库目前尚未建立任何自定义文件夹。");
+      }
+      if (sourceCollectionPath) {
+        lines.push(`- 当前待整理来源文件夹：「${sourceCollectionPath}」（除非该论文确实属于此分类，否则请优先归入更具体的主题文件夹或子文件夹）。`);
+      }
+      if (opts.allowNewCollections) {
+        lines.push("- 允许新建文件夹：如果某批论文无法准确归入现有文件夹，可以在 `new_collections` 中建议新建精炼的顶层或二级子文件夹（层级用 ` / ` 分隔，如 `多模态 / 视觉语言模型`，数量保持克制、高内聚，避免一篇论文建一个文件夹）。");
+      } else {
+        lines.push("- 禁止新建文件夹：所有 `collections` 必须严格从上方「现有文件夹」中精确选取原路径，`new_collections` 必须为 `[]`；如实在无匹配则该篇 `collections` 返回 `[]`。");
+      }
+    }
+
+    if (opts.customInstruction) {
+      lines.push("", `【用户自定义整理要求（高优先级遵循）】`, opts.customInstruction);
+    }
+
+    lines.push(
+      "",
+      "【严格输出格式】",
+      "请只输出一个合法 JSON 对象，不要输出额外解释或 Markdown 废话，结构如下：",
+      "```json",
+      "{",
+      '  "new_collections": [',
+      '    { "path": "父分类 / 新子分类", "reason": "简短说明为什么需要新建" }',
+      "  ],",
+      '  "items": [',
+      "    {",
+      '      "index": 1,',
+      '      "tags": ["标签1", "标签2"],',
+      '      "collections": ["已有分类路径或上面建议的新路径"],',
+      '      "reason": "不超过25字的一句话归类与打标依据"',
+      "    }",
+      "  ]",
+      "}",
+      "```",
+      `注意：items 必须覆盖下面全部 ${papers.length} 篇文献，每篇用对应的 index（1 到 ${papers.length}）。`,
+    );
+
+    const paperLines = [];
+    papers.forEach((p, idx) => {
+      const num = idx + 1;
+      const parts = [`[${num}] 标题：${String(p.title || "未命名文献").trim()}`];
+      const metaBits = [];
+      if (p.year) metaBits.push(`年份:${p.year}`);
+      if (p.authors) metaBits.push(`作者:${String(p.authors).slice(0, 80)}`);
+      if (p.venue) metaBits.push(`出处:${String(p.venue).slice(0, 80)}`);
+      if (metaBits.length) parts.push(`    元信息：${metaBits.join(" | ")}`);
+      if (Array.isArray(p.existingTags) && p.existingTags.length) {
+        parts.push(`    已有标签：${p.existingTags.slice(0, 12).join("、")}`);
+      }
+      if (Array.isArray(p.existingCollectionPaths) && p.existingCollectionPaths.length) {
+        parts.push(`    当前所在文件夹：${p.existingCollectionPaths.slice(0, 6).join("；")}`);
+      }
+      const snippet = String(p.abstract || p.pdfExcerpt || "").replace(/\s+/g, " ").trim().slice(0, 680);
+      if (snippet) {
+        parts.push(`    ${p.abstract ? "摘要" : "正文摘录"}：${snippet}`);
+      }
+      paperLines.push(parts.join("\n"));
+    });
+
+    return {
+      question: lines.join("\n"),
+      contextText: paperLines.join("\n\n").slice(0, 31000),
+      title: `AI 文献自动整理（${papers.length} 篇）`,
+    };
+  }
+
+  function _extractOrganizeJsonObject(rawText) {
+    const text = String(rawText || "").trim();
+    if (!text) return null;
+    const candidates = [];
+    const fenceRe = /```(?:json)?\s*([\s\S]*?)```/gi;
+    let match;
+    while ((match = fenceRe.exec(text)) !== null) {
+      if (match[1] && match[1].trim()) candidates.push(match[1].trim());
+    }
+    const firstBrace = text.indexOf("{");
+    const lastBrace = text.lastIndexOf("}");
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      candidates.push(text.slice(firstBrace, lastBrace + 1));
+    }
+    candidates.push(text);
+
+    for (const cand of candidates) {
+      const attempts = [
+        cand,
+        repairJsonLatexEscapes(cand),
+        repairJsonLatexEscapes(cand).replace(/,\s*([}\]])/g, "$1"),
+      ];
+      for (const src of attempts) {
+        try {
+          const parsed = JSON.parse(src);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            return parsed;
+          }
+        } catch {
+          // try next repair attempt
+        }
+      }
+    }
+    return null;
+  }
+
+  function parseOrganizeResponse(
+    rawText,
+    { papers = [], collectionIndex = null, existingTags = [], options = {} } = {}
+  ) {
+    const opts = normalizeOrganizeOptions(options);
+    const parsed = _extractOrganizeJsonObject(rawText);
+    if (!parsed) return null;
+
+    const rawItems = Array.isArray(parsed.items)
+      ? parsed.items
+      : (Array.isArray(parsed.papers) ? parsed.papers : []);
+    if (!rawItems.length && !Array.isArray(parsed.items)) return null;
+
+    // Canonical existing tag map for case-preserving reuse
+    const existingTagMap = new Map();
+    for (const t of Array.isArray(existingTags) ? existingTags : []) {
+      const name = sanitizeOrganizeTag(typeof t === "string" ? t : (t && t.tag) || "");
+      if (name && !existingTagMap.has(name.toLowerCase())) {
+        existingTagMap.set(name.toLowerCase(), name);
+      }
+    }
+
+    const rawByIndex = new Map();
+    rawItems.forEach((entry, fallbackPos) => {
+      if (!entry || typeof entry !== "object") return;
+      const idx = Number(entry.index || entry.id || (fallbackPos + 1));
+      if (Number.isInteger(idx) && idx >= 1 && idx <= papers.length && !rawByIndex.has(idx)) {
+        rawByIndex.set(idx, entry);
+      }
+    });
+
+    const newColReasonMap = new Map();
+    const rawNewCols = Array.isArray(parsed.new_collections)
+      ? parsed.new_collections
+      : (Array.isArray(parsed.newCollections) ? parsed.newCollections : []);
+    for (const nc of rawNewCols) {
+      if (!nc) continue;
+      const rawPath = typeof nc === "string" ? nc : (nc.path || nc.name || "");
+      const resolved = resolveCollectionCandidate(rawPath, collectionIndex);
+      if (resolved && resolved.isNew) {
+        const key = resolved.path.toLowerCase();
+        if (!newColReasonMap.has(key)) {
+          newColReasonMap.set(key, {
+            path: resolved.path,
+            reason: typeof nc === "object" ? String(nc.reason || "").trim().slice(0, 120) : "",
+          });
+        }
+      }
+    }
+
+    const discoveredNewCols = new Map();
+    const items = papers.map((paper, pos) => {
+      const idx = pos + 1;
+      const ai = rawByIndex.get(idx) || {};
+      const paperExistingTagSet = new Set(
+        (Array.isArray(paper.existingTags) ? paper.existingTags : [])
+          .map((t) => String(t || "").trim().toLowerCase())
+          .filter(Boolean)
+      );
+      const paperExistingColIdSet = new Set(
+        (Array.isArray(paper.existingCollectionIds) ? paper.existingCollectionIds : [])
+          .map((id) => String(id))
+      );
+
+      // Process tags
+      const tagProposals = [];
+      const seenTags = new Set();
+      if (opts.enableTags && Array.isArray(ai.tags)) {
+        for (const rawTag of ai.tags) {
+          if (tagProposals.length >= opts.maxTagsPerItem) break;
+          let clean = sanitizeOrganizeTag(rawTag);
+          if (!clean) continue;
+          const lower = clean.toLowerCase();
+          if (seenTags.has(lower) || paperExistingTagSet.has(lower)) continue;
+          seenTags.add(lower);
+          const isExisting = existingTagMap.has(lower);
+          if (opts.reuseExistingTags && isExisting) {
+            clean = existingTagMap.get(lower);
+          }
+          tagProposals.push({
+            tag: clean,
+            selected: true,
+            isExisting,
+          });
+        }
+      }
+
+      // Process collections
+      const colProposals = [];
+      const seenColKeys = new Set();
+      if (opts.enableCollections) {
+        const rawCols = Array.isArray(ai.collections)
+          ? ai.collections
+          : (ai.collection ? [ai.collection] : []);
+        for (const rawPath of rawCols) {
+          if (colProposals.length >= 3) break;
+          const resolved = resolveCollectionCandidate(rawPath, collectionIndex);
+          if (!resolved) continue;
+          if (resolved.isNew && !opts.allowNewCollections) continue;
+          if (!resolved.isNew && resolved.collectionId !== null && paperExistingColIdSet.has(String(resolved.collectionId))) {
+            continue;
+          }
+          const pKey = resolved.path.toLowerCase();
+          if (seenColKeys.has(pKey)) continue;
+          seenColKeys.add(pKey);
+          if (resolved.isNew && !discoveredNewCols.has(pKey)) {
+            const declared = newColReasonMap.get(pKey);
+            discoveredNewCols.set(pKey, {
+              path: resolved.path,
+              pathKey: pKey,
+              enabled: true,
+              reason: (declared && declared.reason) || "",
+            });
+          }
+          colProposals.push({
+            path: resolved.path,
+            pathKey: pKey,
+            collectionId: resolved.collectionId,
+            isNew: resolved.isNew,
+            selected: true,
+          });
+        }
+      }
+
+      const hasAny = tagProposals.length > 0 || colProposals.length > 0;
+      return {
+        index: paper.globalIndex || idx,
+        canonicalKey: String(paper.canonicalKey || ""),
+        itemID: paper.itemID || 0,
+        title: String(paper.title || "未命名文献"),
+        year: String(paper.year || ""),
+        existingTags: Array.isArray(paper.existingTags) ? [...paper.existingTags] : [],
+        existingCollectionPaths: Array.isArray(paper.existingCollectionPaths) ? [...paper.existingCollectionPaths] : [],
+        existingCollectionIds: Array.isArray(paper.existingCollectionIds) ? [...paper.existingCollectionIds] : [],
+        selected: hasAny,
+        tags: tagProposals,
+        targetCollections: colProposals,
+        reason: String(ai.reason || "").trim().slice(0, 120),
+      };
+    });
+
+    return {
+      newCollections: [...discoveredNewCols.values()].sort((a, b) => a.path.localeCompare(b.path, "zh-CN")),
+      items,
+    };
+  }
+
+  function mergeOrganizeChunkPlans(chunkPlans = []) {
+    const newColMap = new Map();
+    const items = [];
+    for (const plan of Array.isArray(chunkPlans) ? chunkPlans : []) {
+      if (!plan) continue;
+      for (const nc of Array.isArray(plan.newCollections) ? plan.newCollections : []) {
+        const key = normalizeCollectionPathKey(nc.path);
+        if (!key) continue;
+        if (!newColMap.has(key)) {
+          newColMap.set(key, {
+            path: normalizeCollectionPath(nc.path),
+            pathKey: key,
+            enabled: nc.enabled !== false,
+            reason: String(nc.reason || ""),
+          });
+        } else if (nc.reason && !newColMap.get(key).reason) {
+          newColMap.get(key).reason = String(nc.reason);
+        }
+      }
+      for (const item of Array.isArray(plan.items) ? plan.items : []) {
+        items.push(item);
+      }
+    }
+    items.sort((a, b) => (a.index || 0) - (b.index || 0));
+    return {
+      newCollections: [...newColMap.values()].sort((a, b) => a.path.localeCompare(b.path, "zh-CN")),
+      items,
+    };
+  }
+
+  function computeOrganizePlanSummary(plan) {
+    const p = plan && typeof plan === "object" ? plan : { newCollections: [], items: [] };
+    const enabledNewColKeys = new Set(
+      (Array.isArray(p.newCollections) ? p.newCollections : [])
+        .filter((c) => c && c.enabled !== false)
+        .map((c) => normalizeCollectionPathKey(c.path))
+    );
+
+    const items = Array.isArray(p.items) ? p.items : [];
+    let selectedItems = 0;
+    let itemsWithChanges = 0;
+    let totalNewTags = 0;
+    let totalReusedTags = 0;
+    let totalAssignments = 0;
+    const activeNewColKeys = new Set();
+
+    for (const item of items) {
+      if (!item || !item.selected) continue;
+      selectedItems += 1;
+      const activeTags = (Array.isArray(item.tags) ? item.tags : []).filter((t) => t && t.selected && t.tag);
+      const activeCols = (Array.isArray(item.targetCollections) ? item.targetCollections : []).filter(
+        (c) => c && c.selected && (!c.isNew || enabledNewColKeys.has(normalizeCollectionPathKey(c.path)))
+      );
+      if (activeTags.length || activeCols.length) {
+        itemsWithChanges += 1;
+      }
+      totalNewTags += activeTags.length;
+      totalReusedTags += activeTags.filter((t) => t.isExisting).length;
+      totalAssignments += activeCols.length;
+      for (const c of activeCols) {
+        if (c.isNew) activeNewColKeys.add(normalizeCollectionPathKey(c.path));
+      }
+    }
+
+    return {
+      totalItems: items.length,
+      selectedItems,
+      itemsWithChanges,
+      totalNewTags,
+      totalReusedTags,
+      totalAssignments,
+      newCollectionCount: activeNewColKeys.size,
+    };
+  }
+
+  function buildOrganizeApplyOps(plan, { sourceCollectionId = null, removeFromSourceCollection = false } = {}) {
+    const p = plan && typeof plan === "object" ? plan : { newCollections: [], items: [] };
+    const enabledNewColKeys = new Set(
+      (Array.isArray(p.newCollections) ? p.newCollections : [])
+        .filter((c) => c && c.enabled !== false)
+        .map((c) => normalizeCollectionPathKey(c.path))
+    );
+
+    const pathsToCreateSet = new Set();
+    const itemOps = [];
+    const srcColStr = sourceCollectionId !== null && sourceCollectionId !== undefined && sourceCollectionId !== ""
+      ? String(sourceCollectionId)
+      : "";
+
+    for (const item of Array.isArray(p.items) ? p.items : []) {
+      if (!item || !item.selected) continue;
+      const addTags = [];
+      const seenTags = new Set();
+      for (const t of Array.isArray(item.tags) ? item.tags : []) {
+        if (!t || !t.selected) continue;
+        const clean = sanitizeOrganizeTag(t.tag);
+        if (!clean || seenTags.has(clean.toLowerCase())) continue;
+        seenTags.add(clean.toLowerCase());
+        addTags.push(clean);
+      }
+
+      const addCollections = [];
+      const seenCols = new Set();
+      for (const c of Array.isArray(item.targetCollections) ? item.targetCollections : []) {
+        if (!c || !c.selected) continue;
+        const normPath = normalizeCollectionPath(c.path);
+        const normKey = normPath.toLowerCase();
+        if (!normPath || seenCols.has(normKey)) continue;
+        if (c.isNew && !enabledNewColKeys.has(normKey)) continue;
+        seenCols.add(normKey);
+        if (c.isNew) {
+          // Ensure parent path segments are also scheduled top-down
+          const segs = splitCollectionPathSegments(normPath);
+          for (let i = 1; i <= segs.length; i += 1) {
+            pathsToCreateSet.add(segs.slice(0, i).join(" / "));
+          }
+        }
+        addCollections.push({
+          path: normPath,
+          collectionId: c.isNew ? null : c.collectionId,
+          isNew: Boolean(c.isNew),
+        });
+      }
+
+      const removeCollectionIds = [];
+      if (removeFromSourceCollection && srcColStr && addCollections.length > 0) {
+        const staysInSource = addCollections.some(
+          (c) => !c.isNew && c.collectionId !== null && String(c.collectionId) === srcColStr
+        );
+        const isCurrentlyInSource = (Array.isArray(item.existingCollectionIds) ? item.existingCollectionIds : [])
+          .some((id) => String(id) === srcColStr);
+        if (!staysInSource && isCurrentlyInSource) {
+          removeCollectionIds.push(sourceCollectionId);
+        }
+      }
+
+      if (addTags.length || addCollections.length || removeCollectionIds.length) {
+        itemOps.push({
+          itemID: item.itemID,
+          canonicalKey: item.canonicalKey,
+          title: item.title,
+          addTags,
+          addCollections,
+          removeCollectionIds,
+        });
+      }
+    }
+
+    // Order collectionsToCreate top-down (shorter depth first, then lexicographical)
+    const collectionsToCreate = [...pathsToCreateSet].sort((a, b) => {
+      const da = splitCollectionPathSegments(a).length;
+      const db = splitCollectionPathSegments(b).length;
+      return da !== db ? da - db : a.localeCompare(b, "zh-CN");
+    });
+
+    return {
+      collectionsToCreate,
+      itemOps,
+    };
+  }
+
   const exportsObj = {
     COMPLETED_JOB_RETENTION_MS,
     COMPLETED_JOB_PRUNE_MS,
@@ -5768,6 +6414,22 @@ ${parts.join("\n")}
     buildBirdseyeNoteHtml,
     buildBirdseyeCardAskPrompt,
     parseObsidianCanvasToBirdseye,
+    ORGANIZE_MAX_ITEMS,
+    ORGANIZE_CHUNK_SIZE,
+    ORGANIZE_DEFAULT_OPTIONS,
+    normalizeOrganizeOptions,
+    normalizeCollectionPath,
+    normalizeCollectionPathKey,
+    splitCollectionPathSegments,
+    buildCollectionPathIndex,
+    resolveCollectionCandidate,
+    sanitizeOrganizeTag,
+    collectTopExistingTags,
+    buildOrganizePrompt,
+    parseOrganizeResponse,
+    mergeOrganizeChunkPlans,
+    computeOrganizePlanSummary,
+    buildOrganizeApplyOps,
   };
 
   if (typeof module !== "undefined" && module.exports) {

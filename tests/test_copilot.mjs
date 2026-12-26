@@ -2020,3 +2020,222 @@ test("v0.9.3 birdseye/outline streaming ticks isolate updates and never re-rende
   const multiIdx = body.indexOf("const st = this._multiPaperState;");
   assert.ok(guardIdx > 0 && multiIdx > guardIdx, "early return must guard _multiPaperState.render() from birdseye/outline ticks");
 });
+
+
+test("v0.9.4 buildCollectionPathIndex, resolveCollectionCandidate & collectTopExistingTags", () => {
+  const idx = copilot.buildCollectionPathIndex([
+    { id: 10, key: "C10", name: "大模型", parentID: null },
+    { id: 11, key: "C11", name: "对齐与微调", parentID: 10 },
+    { id: 12, key: "C12", name: "计算机视觉", parentID: null },
+    { id: 13, key: "C13", name: "扩散模型", parentID: 12 },
+  ]);
+
+  assert.equal(idx.byId.get(11).path, "大模型 / 对齐与微调");
+  // Exact path match with alternative separator
+  const hit1 = copilot.resolveCollectionCandidate("大模型 -> 对齐与微调", idx);
+  assert.equal(hit1.isNew, false);
+  assert.equal(hit1.collectionId, 11);
+  assert.equal(hit1.path, "大模型 / 对齐与微调");
+
+  // Unique leaf match resolves directly to existing nested folder
+  const hit2 = copilot.resolveCollectionCandidate("扩散模型", idx);
+  assert.equal(hit2.isNew, false);
+  assert.equal(hit2.collectionId, 13);
+  assert.equal(hit2.path, "计算机视觉 / 扩散模型");
+
+  // New subfolder under existing parent canonicalizes parent path
+  const hit3 = copilot.resolveCollectionCandidate("大模型 / 推理加速", idx);
+  assert.equal(hit3.isNew, true);
+  assert.equal(hit3.collectionId, null);
+  assert.equal(hit3.path, "大模型 / 推理加速");
+
+  // Top existing tags filter out internal MingSeek tags and preserve frequency order
+  const topTags = copilot.collectTopExistingTags([
+    { tags: [{ tag: "LLM" }, { tag: "明识已翻译" }, { tag: "RLHF" }] },
+    { tags: [{ tag: "llm" }, { tag: "MingSeek" }, { tag: "视觉语言模型" }] },
+    { tags: [{ tag: "LLM" }, { tag: "RLHF" }] },
+  ]);
+  assert.deepEqual(
+    topTags.map((x) => x.tag),
+    ["LLM", "RLHF", "视觉语言模型"]
+  );
+  assert.equal(topTags[0].count, 3);
+});
+
+test("v0.9.4 buildOrganizePrompt & parseOrganizeResponse handle dedup, tag reuse, allowNewCollections=false & chunk merge", () => {
+  const idx = copilot.buildCollectionPathIndex([
+    { id: 1, key: "A", name: "大语言模型", parentID: null },
+    { id: 2, key: "B", name: "强化学习", parentID: 1 },
+  ]);
+  const existingTags = [{ tag: "Transformer", count: 9 }, { tag: "RLHF", count: 5 }];
+  const papers = [
+    {
+      globalIndex: 1,
+      canonicalKey: "1:P1",
+      itemID: 101,
+      title: "Direct Preference Optimization",
+      year: "2023",
+      existingTags: ["Preference"],
+      existingCollectionIds: [99],
+      existingCollectionPaths: ["待整理"],
+      abstract: "We present DPO for aligning LLMs without reward models.",
+    },
+    {
+      globalIndex: 2,
+      canonicalKey: "1:P2",
+      itemID: 102,
+      title: "Latent Diffusion Models",
+      year: "2022",
+      existingTags: [],
+      existingCollectionIds: [1],
+      existingCollectionPaths: ["大语言模型"],
+      abstract: "High-resolution image synthesis with latent diffusion.",
+    },
+  ];
+
+  const prompt = copilot.buildOrganizePrompt({
+    papers,
+    collectionIndex: idx,
+    existingTags,
+    options: {
+      enableTags: true,
+      enableCollections: true,
+      tagLanguage: "mixed",
+      maxTagsPerItem: 3,
+      reuseExistingTags: true,
+      allowNewCollections: true,
+      customInstruction: "优先建二级子目录",
+    },
+    sourceCollectionPath: "待整理",
+  });
+  assert.match(prompt.question, /大语言模型 \/ 强化学习/);
+  assert.match(prompt.question, /Transformer、RLHF/);
+  assert.match(prompt.question, /优先建二级子目录/);
+  assert.match(prompt.contextText, /Direct Preference Optimization/);
+
+  const rawAi = [
+    "下面是整理方案：",
+    "```json",
+    "{",
+    '  "new_collections": [',
+    '    { "path": "生成模型 / 扩散模型", "reason": "归类图像生成类论文" },',
+    "  ],",
+    '  "items": [',
+    '    { "index": 1, "tags": ["#rlhf", "Preference", "明识AI", "DPO", "对齐", "多余标签"], "collections": ["大语言模型 / 强化学习"], "reason": "偏好对齐方法" },',
+    '    { "index": 2, "tags": ["transformer", "Diffusion"], "collections": ["大语言模型", "生成模型 / 扩散模型"], "reason": "潜在空间扩散模型" },',
+    "  ]",
+    "}",
+    "```",
+  ].join("\n");
+
+  const plan = copilot.parseOrganizeResponse(rawAi, {
+    papers,
+    collectionIndex: idx,
+    existingTags,
+    options: { maxTagsPerItem: 3, reuseExistingTags: true, allowNewCollections: true },
+  });
+  assert.ok(plan);
+  assert.equal(plan.newCollections.length, 1);
+  assert.equal(plan.newCollections[0].path, "生成模型 / 扩散模型");
+
+  // Item 1: rlhf -> canonical RLHF (reused), Preference & 明识AI skipped, capped at 3 tags
+  assert.deepEqual(
+    plan.items[0].tags.map((t) => [t.tag, t.isExisting]),
+    [["RLHF", true], ["DPO", false], ["对齐", false]]
+  );
+  assert.equal(plan.items[0].targetCollections.length, 1);
+  assert.equal(plan.items[0].targetCollections[0].collectionId, 2);
+  assert.equal(plan.items[0].targetCollections[0].isNew, false);
+
+  // Item 2: already in collection 1 ("大语言模型") -> skipped, only new collection kept
+  assert.deepEqual(
+    plan.items[1].tags.map((t) => [t.tag, t.isExisting]),
+    [["Transformer", true], ["Diffusion", false]]
+  );
+  assert.equal(plan.items[1].targetCollections.length, 1);
+  assert.equal(plan.items[1].targetCollections[0].isNew, true);
+
+  // When allowNewCollections=false, new folder proposals are dropped strictly
+  const strictPlan = copilot.parseOrganizeResponse(rawAi, {
+    papers,
+    collectionIndex: idx,
+    existingTags,
+    options: { allowNewCollections: false },
+  });
+  assert.equal(strictPlan.newCollections.length, 0);
+  assert.equal(strictPlan.items[1].targetCollections.length, 0);
+});
+
+test("v0.9.4 computeOrganizePlanSummary & buildOrganizeApplyOps enforce top-down folder creation, toggle-off filtering & safe source removal", () => {
+  const plan = {
+    newCollections: [
+      { path: "生成模型 / 扩散模型", pathKey: "生成模型 / 扩散模型", enabled: true, reason: "" },
+      { path: "被取消目录", pathKey: "被取消目录", enabled: false, reason: "" },
+    ],
+    items: [
+      {
+        index: 1,
+        canonicalKey: "1:P1",
+        itemID: 101,
+        title: "Paper 1",
+        existingCollectionIds: [50],
+        selected: true,
+        tags: [
+          { tag: "RLHF", selected: true, isExisting: true },
+          { tag: "SkippedTag", selected: false, isExisting: false },
+        ],
+        targetCollections: [
+          { path: "生成模型 / 扩散模型", collectionId: null, isNew: true, selected: true },
+        ],
+      },
+      {
+        index: 2,
+        canonicalKey: "1:P2",
+        itemID: 102,
+        title: "Paper 2",
+        existingCollectionIds: [50],
+        selected: true,
+        tags: [{ tag: "OnlyTag", selected: true, isExisting: false }],
+        targetCollections: [
+          { path: "被取消目录", collectionId: null, isNew: true, selected: true },
+        ],
+      },
+    ],
+  };
+
+  const sum = copilot.computeOrganizePlanSummary(plan);
+  assert.equal(sum.itemsWithChanges, 2);
+  assert.equal(sum.totalNewTags, 2);
+  assert.equal(sum.totalReusedTags, 1);
+  assert.equal(sum.totalAssignments, 1);
+  assert.equal(sum.newCollectionCount, 1);
+
+  const ops = copilot.buildOrganizeApplyOps(plan, {
+    sourceCollectionId: 50,
+    removeFromSourceCollection: true,
+  });
+  // Parent folder scheduled BEFORE child folder!
+  assert.deepEqual(ops.collectionsToCreate, ["生成模型", "生成模型 / 扩散模型"]);
+  // Paper 1 has a target folder -> safe to remove from source 50
+  assert.deepEqual(ops.itemOps[0].addTags, ["RLHF"]);
+  assert.deepEqual(ops.itemOps[0].removeCollectionIds, [50]);
+  // Paper 2's only target folder was disabled -> MUST NOT remove from source 50 (no orphaning!)
+  assert.deepEqual(ops.itemOps[1].addTags, ["OnlyTag"]);
+  assert.deepEqual(ops.itemOps[1].addCollections, []);
+  assert.deepEqual(ops.itemOps[1].removeCollectionIds, []);
+});
+
+test("v0.9.4 mingseek.js wiring guardrails: item/collection menus, MenuManager fallback, panel cleanup & safe empty-only undo", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  assert.match(msSrc, /const ORGANIZE_PANEL_ID = "mingseek-organize-panel"/);
+  assert.match(msSrc, /"mingseek-open-organize"/);
+  assert.match(msSrc, /"mingseek-collection-organize-item"/);
+  assert.match(msSrc, /"mingseek-collection-organize-mm"/);
+  assert.match(msSrc, /target:\s*"main\/library\/collection"/);
+  assert.match(msSrc, /detachFromWindow[\s\S]*ORGANIZE_PANEL_ID/);
+  assert.match(msSrc, /async undoLastOrganize\(/);
+  assert.match(msSrc, /childItems\.length === 0 && childCols\.length === 0 && typeof col\.eraseTx === "function"/);
+});

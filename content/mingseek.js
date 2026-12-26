@@ -18,6 +18,9 @@
   const BATCH_PANEL_ID = "mingseek-batch-panel";
   const BATCH_STYLE_ID = "mingseek-batch-style";
   const BATCH_CSS_VERSION = "0.8.0-batch-v1";
+  const ORGANIZE_PANEL_ID = "mingseek-organize-panel";
+  const ORGANIZE_STYLE_ID = "mingseek-organize-style";
+  const ORGANIZE_CSS_VERSION = "0.9.4-org-v1";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -396,6 +399,474 @@
         font-size: 11px !important;
         font-weight: 600 !important;
         cursor: pointer;
+      }
+    `;
+  }
+
+
+  function ensureOrganizePanelStyles(doc) {
+    if (!doc) return;
+    let style = doc.getElementById(ORGANIZE_STYLE_ID);
+    if (style && style.dataset && style.dataset.msCssVersion === ORGANIZE_CSS_VERSION) return;
+    if (!style) {
+      style = createHtmlEl(doc, "style");
+      style.id = ORGANIZE_STYLE_ID;
+      (doc.head || doc.documentElement).appendChild(style);
+    }
+    if (style.dataset) style.dataset.msCssVersion = ORGANIZE_CSS_VERSION;
+    style.textContent = `
+      #${ORGANIZE_PANEL_ID} {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 720px;
+        max-width: calc(100vw - 36px);
+        max-height: 86vh;
+        z-index: 2147483050;
+        display: flex;
+        flex-direction: column;
+        border-radius: 14px;
+        background: var(--material-background, #ffffff);
+        color: var(--fill-primary, #0f172a);
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        box-shadow: 0 22px 64px rgba(15, 23, 42, 0.28);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        overflow: hidden;
+      }
+      #${ORGANIZE_PANEL_ID} * { box-sizing: border-box; }
+      #${ORGANIZE_PANEL_ID} .ms-org-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 13px 16px;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+        background: linear-gradient(135deg, rgba(37, 99, 235, 0.06), rgba(14, 165, 233, 0.04));
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-title {
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--fill-primary, #0f172a);
+        white-space: nowrap;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-scope {
+        font-size: 12px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgba(37, 99, 235, 0.1);
+        color: #1d4ed8;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 280px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-body {
+        padding: 14px 16px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        flex: 1;
+        min-height: 180px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-undo-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(217, 119, 6, 0.3);
+        background: rgba(254, 243, 199, 0.55);
+        font-size: 12.5px;
+        color: #92400e;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-card-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-toggle-card {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        padding: 11px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(15, 23, 42, 0.12);
+        background: rgba(248, 250, 252, 0.8);
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-toggle-card.is-on {
+        border-color: rgba(37, 99, 235, 0.45);
+        background: rgba(37, 99, 235, 0.05);
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-toggle-card strong {
+        display: block;
+        font-size: 13.5px;
+        color: var(--fill-primary, #0f172a);
+        margin-bottom: 2px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-toggle-card span {
+        display: block;
+        font-size: 12px;
+        color: var(--fill-secondary, #475569);
+        line-height: 1.45;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-opts-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        background: rgba(248, 250, 252, 0.55);
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12px;
+        color: var(--fill-secondary, #475569);
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-field select,
+      #${ORGANIZE_PANEL_ID} .ms-org-field input[type="text"],
+      #${ORGANIZE_PANEL_ID} .ms-org-field textarea {
+        width: 100%;
+        padding: 6px 8px;
+        border-radius: 7px;
+        border: 1px solid rgba(15, 23, 42, 0.16);
+        background: #ffffff;
+        color: #0f172a;
+        font-size: 12.5px;
+        font-family: inherit;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-check-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 16px;
+        font-size: 12.5px;
+        color: var(--fill-primary, #1e293b);
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-check-row label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        cursor: pointer;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-hint {
+        font-size: 12px;
+        color: var(--fill-secondary, #64748b);
+        line-height: 1.5;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-prog-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 14px 4px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-prog-bar {
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.08);
+        overflow: hidden;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-prog-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #2563eb, #0ea5e9);
+        transition: width 220ms ease;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-summary-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 9px 11px;
+        border-radius: 10px;
+        background: rgba(241, 245, 249, 0.85);
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        font-size: 12.5px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-summary-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-pill {
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 600;
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 42, 0.1);
+        color: #334155;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-pill.accent {
+        background: rgba(37, 99, 235, 0.1);
+        border-color: rgba(37, 99, 235, 0.25);
+        color: #1d4ed8;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-pill.new {
+        background: rgba(124, 58, 237, 0.1);
+        border-color: rgba(124, 58, 237, 0.25);
+        color: #6d28d9;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-filter-group {
+        display: flex;
+        gap: 5px;
+        flex-wrap: wrap;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-newcols-box {
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(124, 58, 237, 0.25);
+        background: rgba(245, 243, 255, 0.7);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-newcols-title {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #5b21b6;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-newcols-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-newcol-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 9px;
+        border-radius: 8px;
+        background: #ffffff;
+        border: 1px solid rgba(124, 58, 237, 0.3);
+        font-size: 12px;
+        color: #4c1d95;
+        cursor: pointer;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-newcol-chip.is-off {
+        opacity: 0.45;
+        text-decoration: line-through;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-items {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-item {
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(15, 23, 42, 0.1);
+        background: #ffffff;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-item.is-unchecked {
+        opacity: 0.52;
+        background: rgba(248, 250, 252, 0.7);
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-item-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-item-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: #0f172a;
+        line-height: 1.4;
+        flex: 1;
+        min-width: 0;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-item-year {
+        font-size: 11.5px;
+        color: #64748b;
+        margin-left: 6px;
+        font-weight: 500;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-item-reason {
+        font-size: 11.5px;
+        color: #64748b;
+        padding-left: 22px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-row-line {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 5px;
+        padding-left: 22px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-row-label {
+        font-size: 11.5px;
+        color: #64748b;
+        min-width: 44px;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-tag-chip {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        padding: 2px 8px !important;
+        border-radius: 999px !important;
+        border: 1px solid rgba(37, 99, 235, 0.35) !important;
+        background: rgba(239, 246, 255, 0.95) !important;
+        color: #1d4ed8 !important;
+        font-size: 11.5px !important;
+        font-weight: 500 !important;
+        cursor: pointer;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-tag-chip.is-existing {
+        border-color: rgba(16, 185, 129, 0.4) !important;
+        background: rgba(236, 253, 245, 0.95) !important;
+        color: #047857 !important;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-tag-chip.is-off {
+        border-color: rgba(148, 163, 184, 0.4) !important;
+        background: rgba(241, 245, 249, 0.8) !important;
+        color: #94a3b8 !important;
+        text-decoration: line-through;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-col-chip {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        padding: 2px 8px !important;
+        border-radius: 7px !important;
+        border: 1px solid rgba(15, 23, 42, 0.18) !important;
+        background: rgba(248, 250, 252, 0.95) !important;
+        color: #1e293b !important;
+        font-size: 11.5px !important;
+        font-weight: 500 !important;
+        cursor: pointer;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-col-chip.is-new {
+        border-color: rgba(124, 58, 237, 0.4) !important;
+        background: rgba(245, 243, 255, 0.95) !important;
+        color: #6d28d9 !important;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-col-chip.is-off {
+        opacity: 0.42;
+        text-decoration: line-through;
+      }
+      #${ORGANIZE_PANEL_ID} select.ms-org-col-add {
+        max-width: 170px;
+        padding: 2px 6px;
+        border-radius: 6px;
+        border: 1px dashed rgba(15, 23, 42, 0.25);
+        background: #ffffff;
+        color: #475569;
+        font-size: 11px;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-mini-add {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        padding: 2px 7px !important;
+        border-radius: 999px !important;
+        border: 1px dashed rgba(37, 99, 235, 0.4) !important;
+        background: transparent !important;
+        color: #2563eb !important;
+        font-size: 11px !important;
+        cursor: pointer;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-existing-meta {
+        font-size: 11px;
+        color: #94a3b8;
+        padding-left: 22px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 11px 16px;
+        border-top: 1px solid rgba(15, 23, 42, 0.08);
+        background: rgba(248, 250, 252, 0.9);
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-foot-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-btn {
+        appearance: none !important;
+        -moz-appearance: none !important;
+        padding: 6px 13px !important;
+        border-radius: 8px !important;
+        border: 1px solid rgba(15, 23, 42, 0.16) !important;
+        background: #ffffff !important;
+        color: #1f2937 !important;
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+        cursor: pointer;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-btn.is-sm {
+        padding: 3px 9px !important;
+        font-size: 11.5px !important;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-btn.is-active {
+        border-color: #2563eb !important;
+        background: rgba(37, 99, 235, 0.1) !important;
+        color: #1d4ed8 !important;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-btn-primary {
+        border-color: #2563eb !important;
+        background: #2563eb !important;
+        color: #ffffff !important;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-btn-primary:hover:not(:disabled) {
+        background: #1d4ed8 !important;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-btn-warn {
+        border-color: rgba(217, 119, 6, 0.45) !important;
+        background: rgba(254, 243, 199, 0.9) !important;
+        color: #92400e !important;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-btn-danger {
+        border-color: rgba(220, 38, 38, 0.35) !important;
+        background: rgba(220, 38, 38, 0.08) !important;
+        color: #b91c1c !important;
+      }
+      #${ORGANIZE_PANEL_ID} button.ms-org-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-err {
+        padding: 10px 12px;
+        border-radius: 9px;
+        border: 1px solid rgba(220, 38, 38, 0.3);
+        background: rgba(254, 242, 242, 0.95);
+        color: #991b1b;
+        font-size: 12.5px;
+      }
+      #${ORGANIZE_PANEL_ID} .ms-org-done-box {
+        padding: 14px 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        background: rgba(236, 253, 245, 0.85);
+        color: #065f46;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 13px;
       }
     `;
   }
@@ -6421,6 +6892,8 @@
       this._leftOutlineBindings = new Set();
       this._leftOutlineObservers = new Map();
       this._multiPaperState = null;
+      this._organizeState = null;
+      this._lastOrganizeUndo = null;
       this._pdfHighlightHooks = new Map();
       this._annotationNotifierID = null;
       this._quotaCache = { data: null, fetchedAt: 0 };
@@ -7037,6 +7510,7 @@
       addItem("mingseek-open-birdseye", "明识 AI 文献鸟瞰（交互画布）", (w) => this.runBirdseyeForSelectedItems(w));
       addItem("mingseek-open-outline", "明识 AI 大纲（章节摘要与跳转）", (w) => this.openCopilotForSelectedItem(w, { view: "outline", autoGenerateOutline: true }));
       addItem("mingseek-open-auto-annotate", "明识 AI 自动标注与评价", (w) => this.runAutoAnnotateForSelectedItems(w));
+      addItem("mingseek-open-organize", "明识 AI 自动整理（打标签 / 智能归类）…", (w) => this.openOrganizePanelForSelectedItems(w));
       addItem("mingseek-open-batch-tasks", "明识 AI 批量任务（鸟瞰 / 大纲 / 标注 / 精读笔记）…", (w) => this.openBatchTaskPanelForSelectedItems(w));
       addItem("mingseek-open-multi-paper", "明识 AI 多文献对比与综述…", (w) => this.openMultiPaperStudioForSelectedItems(w));
       popup.addEventListener("popupshowing", () => {
@@ -7046,6 +7520,10 @@
           const mi = doc.getElementById("mingseek-open-multi-paper");
           if (mi) {
             mi.setAttribute("label", sel.length >= 2 ? `明识 AI 多文献对比与综述（已选 ${sel.length} 篇）` : "明识 AI 多文献对比与综述…");
+          }
+          const oi = doc.getElementById("mingseek-open-organize");
+          if (oi) {
+            oi.setAttribute("label", sel.length >= 2 ? `明识 AI 自动整理（已选 ${sel.length} 篇：打标签 / 归类）…` : "明识 AI 自动整理（打标签 / 智能归类）…");
           }
           const bi = doc.getElementById("mingseek-open-batch-tasks");
           if (bi) {
@@ -7102,6 +7580,17 @@
           });
           colMenu.appendChild(cbmi);
         }
+        if (colMenu && !doc.getElementById("mingseek-collection-organize-item")) {
+          const comi = doc.createXULElement("menuitem");
+          comi.id = "mingseek-collection-organize-item";
+          comi.setAttribute("label", "明识 AI 自动整理本分类文献（打标签 / 归类）…");
+          comi.setAttribute("class", "menuitem-iconic");
+          comi.setAttribute("image", this.iconUrl);
+          comi.addEventListener("command", () => {
+            void this.openOrganizePanelForSelectedCollection(win);
+          });
+          colMenu.appendChild(comi);
+        }
       } catch (colErr) {
         log(`collection menu inject skipped: ${colErr}`);
       }
@@ -7138,7 +7627,7 @@
           if (b && b.parentNode) b.parentNode.removeChild(b);
         }
       } catch {}
-      for (const id of ["mingseek-toolbar-ai-btn", "mingseek-itemmenu", "mingseek-collection-multi-item", "mingseek-collection-batch-item", BATCH_PANEL_ID, BATCH_STYLE_ID, MULTI_STUDIO_BACKDROP_ID, MULTI_STUDIO_ROOT_ID, MULTI_STUDIO_STYLE_ID, COPILOT_STYLE_ID, TOAST_STACK_ID, TOAST_STYLE_ID, IMG_HOVER_POP_ID, IMG_LIGHTBOX_ID]) {
+      for (const id of ["mingseek-toolbar-ai-btn", "mingseek-itemmenu", "mingseek-collection-multi-item", "mingseek-collection-batch-item", "mingseek-collection-organize-item", ORGANIZE_PANEL_ID, ORGANIZE_STYLE_ID, BATCH_PANEL_ID, BATCH_STYLE_ID, MULTI_STUDIO_BACKDROP_ID, MULTI_STUDIO_ROOT_ID, MULTI_STUDIO_STYLE_ID, COPILOT_STYLE_ID, TOAST_STACK_ID, TOAST_STYLE_ID, IMG_HOVER_POP_ID, IMG_LIGHTBOX_ID]) {
         const el = win.document.getElementById(id);
         if (el && el.parentNode) el.parentNode.removeChild(el);
       }
@@ -7703,6 +8192,11 @@
                 },
                 {
                   menuType: "menuitem",
+                  label: "明识 AI 自动整理（打标签 / 智能归类）…",
+                  onCommand: (_ev, ctx) => void this.openOrganizePanelForSelectedItems(ctx?.window || getHostWindow()),
+                },
+                {
+                  menuType: "menuitem",
                   label: "明识 AI 批量任务（大纲 / 标注 / 精读笔记）…",
                   onCommand: (_ev, ctx) => void this.openBatchTaskPanelForSelectedItems(ctx?.window || getHostWindow()),
                 },
@@ -7727,6 +8221,22 @@
           ],
         });
         if (regID) this._registeredMenuIDs.push(regID);
+        try {
+          const colRegID = Zotero.MenuManager.registerMenu({
+            menuID: "mingseek-collection-organize-mm",
+            pluginID: this.id,
+            target: "main/library/collection",
+            menus: [
+              {
+                menuType: "menuitem",
+                label: "明识 AI 自动整理本分类文献（打标签 / 归类）…",
+                icon: this.iconUrl,
+                onCommand: (_ev, ctx) => void this.openOrganizePanelForSelectedCollection(ctx?.window || getHostWindow()),
+              },
+            ],
+          });
+          if (colRegID) this._registeredMenuIDs.push(colRegID);
+        } catch {}
       } catch (err) {
         log(`MenuManager fallback skipped: ${err}`);
       }
@@ -15978,6 +16488,1103 @@
       };
 
       renderBatch();
+    }
+
+
+    _collectLibraryCollectionsForOrganize(libraryID) {
+      const copilotMod = this._copilotModule;
+      const list = [];
+      try {
+        if (typeof Zotero !== "undefined" && Zotero.Collections && typeof Zotero.Collections.getByLibrary === "function") {
+          const raw = Zotero.Collections.getByLibrary(libraryID, true) || [];
+          for (const c of raw) {
+            if (!c || !c.id) continue;
+            list.push({
+              id: c.id,
+              key: c.key || "",
+              name: String(c.name || "").trim(),
+              parentID: c.parentID || null,
+            });
+          }
+        }
+      } catch (err) {
+        log(`collectLibraryCollectionsForOrganize warning: ${err}`);
+      }
+      return copilotMod.buildCollectionPathIndex(list);
+    }
+
+    async _collectLibraryTopTagsForOrganize(libraryID, fallbackItems = []) {
+      const copilotMod = this._copilotModule;
+      const sampleItems = [];
+      try {
+        if (typeof Zotero !== "undefined" && Zotero.Items && typeof Zotero.Items.getAll === "function") {
+          let all = [];
+          try {
+            all = await Promise.resolve(Zotero.Items.getAll(libraryID, true, false));
+          } catch {
+            all = await Promise.resolve(Zotero.Items.getAll(libraryID));
+          }
+          if (Array.isArray(all)) {
+            for (const it of all) {
+              if (!it || (typeof it.isRegularItem === "function" && !it.isRegularItem())) continue;
+              let tags = [];
+              try {
+                tags = typeof it.getTags === "function" ? it.getTags() : [];
+              } catch {}
+              if (tags && tags.length) sampleItems.push({ tags });
+              if (sampleItems.length >= 600) break;
+            }
+          }
+        }
+      } catch {}
+      if (!sampleItems.length && Array.isArray(fallbackItems)) {
+        for (const it of fallbackItems) {
+          try {
+            const tags = typeof it.getTags === "function" ? it.getTags() : [];
+            if (tags && tags.length) sampleItems.push({ tags });
+          } catch {}
+        }
+      }
+      return copilotMod.collectTopExistingTags(sampleItems, 80);
+    }
+
+    async _readQuickPdfExcerptForOrganize(item) {
+      try {
+        if (!item || typeof item.getAttachments !== "function") return "";
+        const attIds = item.getAttachments() || [];
+        for (const attId of attIds) {
+          const att = Zotero.Items && typeof Zotero.Items.get === "function" ? Zotero.Items.get(attId) : null;
+          if (!att || att.attachmentContentType !== "application/pdf") continue;
+          if (Zotero.Fulltext && typeof Zotero.Fulltext.getItemCacheFile === "function" && Zotero.File && typeof Zotero.File.getContentsAsync === "function") {
+            try {
+              const cacheFile = Zotero.Fulltext.getItemCacheFile(att);
+              if (cacheFile && (typeof cacheFile.exists !== "function" || cacheFile.exists())) {
+                const raw = await Zotero.File.getContentsAsync(cacheFile);
+                const clean = String(raw || "").replace(/\s+/g, " ").trim();
+                if (clean.length >= 60) return clean.slice(0, 700);
+              }
+            } catch {}
+          }
+        }
+      } catch {}
+      return "";
+    }
+
+    async _resolveOrCreateCollectionPath(libraryID, pathStr, collectionIndex, createdIDs) {
+      const copilotMod = this._copilotModule;
+      const segs = copilotMod.splitCollectionPathSegments(pathStr);
+      if (!segs.length) return null;
+
+      let parentID = null;
+      let builtPath = "";
+      for (const seg of segs) {
+        builtPath = builtPath ? `${builtPath} / ${seg}` : seg;
+        const pKey = builtPath.toLowerCase();
+        if (collectionIndex && collectionIndex.byPathKey && collectionIndex.byPathKey.has(pKey)) {
+          parentID = collectionIndex.byPathKey.get(pKey).id;
+          continue;
+        }
+        // Double-check live Zotero library to avoid duplicate creation
+        let existingHit = null;
+        try {
+          const liveCols = Zotero.Collections && typeof Zotero.Collections.getByLibrary === "function"
+            ? (Zotero.Collections.getByLibrary(libraryID, true) || [])
+            : [];
+          existingHit = liveCols.find(
+            (c) =>
+              c &&
+              String(c.name || "").trim().toLowerCase() === seg.toLowerCase() &&
+              (c.parentID || null) === (parentID || null)
+          ) || null;
+        } catch {}
+
+        if (existingHit) {
+          parentID = existingHit.id;
+        } else {
+          const col = new Zotero.Collection();
+          col.libraryID = libraryID;
+          col.name = seg;
+          if (parentID) col.parentID = parentID;
+          await col.saveTx();
+          parentID = col.id;
+          createdIDs.push({ id: col.id, path: builtPath });
+        }
+
+        if (collectionIndex && collectionIndex.byPathKey) {
+          const entry = {
+            id: parentID,
+            key: "",
+            name: seg,
+            parentID: null,
+            path: builtPath,
+            pathKey: pKey,
+            depth: builtPath.split(" / ").length,
+          };
+          collectionIndex.byPathKey.set(pKey, entry);
+          if (collectionIndex.byId) collectionIndex.byId.set(parentID, entry);
+        }
+      }
+      return parentID;
+    }
+
+    async undoLastOrganize(win = null) {
+      const rec = this._lastOrganizeUndo;
+      if (!rec || rec.undone) {
+        const toast = createProgressToast("明识 AI 自动整理", this.iconUrl);
+        toast.addDescription("当前没有可撤销的整理记录。");
+        toast.startCloseTimer(3000);
+        return false;
+      }
+      let revertedItems = 0;
+      let removedCollections = 0;
+      let failed = 0;
+
+      for (const ch of Array.isArray(rec.itemChanges) ? rec.itemChanges : []) {
+        try {
+          const item = Zotero.Items && typeof Zotero.Items.get === "function" ? Zotero.Items.get(ch.itemID) : null;
+          if (!item) continue;
+          let touched = false;
+          for (const tag of Array.isArray(ch.addedTags) ? ch.addedTags : []) {
+            if (typeof item.removeTag === "function") {
+              item.removeTag(tag);
+              touched = true;
+            }
+          }
+          for (const colId of Array.isArray(ch.addedCollectionIds) ? ch.addedCollectionIds : []) {
+            if (typeof item.removeFromCollection === "function") {
+              item.removeFromCollection(colId);
+              touched = true;
+            }
+          }
+          for (const colId of Array.isArray(ch.removedCollectionIds) ? ch.removedCollectionIds : []) {
+            if (typeof item.addToCollection === "function") {
+              item.addToCollection(colId);
+              touched = true;
+            }
+          }
+          if (touched) {
+            await item.saveTx();
+            revertedItems += 1;
+          }
+        } catch (err) {
+          failed += 1;
+          log(`undoLastOrganize item ${ch.itemID} error: ${err}`);
+        }
+      }
+
+      // Erase newly created folders in reverse order (children before parents) ONLY if empty
+      const createdList = Array.isArray(rec.createdCollections) ? [...rec.createdCollections].reverse() : [];
+      for (const cInfo of createdList) {
+        try {
+          const col = Zotero.Collections && typeof Zotero.Collections.get === "function" ? Zotero.Collections.get(cInfo.id) : null;
+          if (!col) continue;
+          const childItems = typeof col.getChildItems === "function" ? (col.getChildItems() || []) : [];
+          const childCols = typeof col.getChildCollections === "function" ? (col.getChildCollections() || []) : [];
+          if (childItems.length === 0 && childCols.length === 0 && typeof col.eraseTx === "function") {
+            await col.eraseTx();
+            removedCollections += 1;
+          }
+        } catch (err) {
+          log(`undoLastOrganize collection ${cInfo.id} skip: ${err}`);
+        }
+      }
+
+      rec.undone = true;
+      const toast = createProgressToast("明识 AI 自动整理 · 已撤销", this.iconUrl);
+      toast.addDescription(
+        `已恢复 ${revertedItems} 篇文献` +
+        (removedCollections > 0 ? `，删除 ${removedCollections} 个新建空文件夹` : "") +
+        (failed > 0 ? `（${failed} 篇回滚异常）` : "。")
+      );
+      toast.startCloseTimer(4500);
+      return true;
+    }
+
+    async openOrganizePanelForSelectedItems(win = null) {
+      const hostWin = getHostWindow(win);
+      const targets = this._collectSelectedRegularItems(hostWin);
+      if (!targets.length) {
+        const toast = createProgressToast("明识 AI 自动整理", this.iconUrl);
+        toast.addDescription("请先在主文献列表中选中 1 篇或多篇论文。");
+        toast.startCloseTimer(3500);
+        return;
+      }
+      const zp = (hostWin && hostWin.ZoteroPane) || (Zotero && typeof Zotero.getActiveZoteroPane === "function" ? Zotero.getActiveZoteroPane() : null);
+      const selCol = zp && typeof zp.getSelectedCollection === "function" ? zp.getSelectedCollection() : null;
+      await this.openOrganizePanelForItems(
+        targets.map((t) => t.canonicalItem),
+        hostWin,
+        {
+          scopeLabel: `已选 ${targets.length} 篇文献`,
+          sourceCollectionId: selCol ? selCol.id : null,
+          sourceCollectionName: selCol ? String(selCol.name || "") : "",
+        }
+      );
+    }
+
+    async openOrganizePanelForSelectedCollection(win = null) {
+      const hostWin = getHostWindow(win);
+      const zp = (hostWin && hostWin.ZoteroPane) || (Zotero && typeof Zotero.getActiveZoteroPane === "function" ? Zotero.getActiveZoteroPane() : null);
+      const col = zp && typeof zp.getSelectedCollection === "function" ? zp.getSelectedCollection() : null;
+      if (!col || typeof col.getChildItems !== "function") {
+        // Fallback: check if user selected "Unfiled Items" or library view
+        const loaded = await this._loadLibraryCandidatesForPicker({ hostWin, scope: "collection" });
+        const fallbackItems = (loaded && Array.isArray(loaded.items) ? loaded.items : [])
+          .map((r) => r.canonicalItem)
+          .filter(Boolean);
+        if (!fallbackItems.length) {
+          const toast = createProgressToast("明识 AI 自动整理", this.iconUrl);
+          toast.addDescription("请先选中一个包含常规文献的分类文件夹。");
+          toast.startCloseTimer(3500);
+          return;
+        }
+        await this.openOrganizePanelForItems(fallbackItems, hostWin, { scopeLabel: "当前视图文献" });
+        return;
+      }
+      const items = (col.getChildItems() || []).filter((it) => it && typeof it.isRegularItem === "function" && it.isRegularItem());
+      if (!items.length) {
+        const toast = createProgressToast("明识 AI 自动整理", this.iconUrl);
+        toast.addDescription(`分类「${col.name || "当前分类"}」下没有可整理的常规文献。`);
+        toast.startCloseTimer(3500);
+        return;
+      }
+      await this.openOrganizePanelForItems(items, hostWin, {
+        scopeLabel: `分类「${col.name || "当前分类"}」`,
+        sourceCollectionId: col.id,
+        sourceCollectionName: String(col.name || ""),
+        libraryID: col.libraryID,
+      });
+    }
+
+    async openOrganizePanelForItems(items, win = null, { scopeLabel = "", sourceCollectionId = null, sourceCollectionName = "", libraryID = null } = {}) {
+      const hostWin = getHostWindow(win);
+      const doc = hostWin && hostWin.document;
+      const copilotMod = this._copilotModule;
+      if (!doc || !copilotMod) return;
+      ensureOrganizePanelStyles(doc);
+
+      const deduped = [];
+      const seen = new Set();
+      let resolvedLibID = libraryID || null;
+      for (const it of Array.isArray(items) ? items : []) {
+        const target = this._resolveCanonicalTarget(it);
+        if (!target || seen.has(target.canonicalKey)) continue;
+        seen.add(target.canonicalKey);
+        if (!resolvedLibID && target.canonicalItem && target.canonicalItem.libraryID) {
+          resolvedLibID = target.canonicalItem.libraryID;
+        }
+        deduped.push(target);
+        if (deduped.length >= copilotMod.ORGANIZE_MAX_ITEMS) break;
+      }
+      if (!deduped.length) return;
+      if (!resolvedLibID) {
+        resolvedLibID = (Zotero.Libraries && Zotero.Libraries.userLibraryID) || 1;
+      }
+
+      const collectionIndex = this._collectLibraryCollectionsForOrganize(resolvedLibID);
+      const sourceCollectionEntry = sourceCollectionId && collectionIndex.byId
+        ? collectionIndex.byId.get(sourceCollectionId)
+        : null;
+      const sourceCollectionPath = (sourceCollectionEntry && sourceCollectionEntry.path) || sourceCollectionName || "";
+
+      const paperInputs = deduped.map((t, idx) => {
+        const ci = t.canonicalItem;
+        const title = (typeof ci.getField === "function" ? ci.getField("title") : "") || "未命名文献";
+        const dateRaw = (typeof ci.getField === "function" ? ci.getField("date") : "") || "";
+        const ym = String(dateRaw).match(/\b(19|20)\d{2}\b/);
+        const year = ym ? ym[0] : "";
+        const venue = typeof ci.getField === "function"
+          ? (ci.getField("publicationTitle") || ci.getField("proceedingsTitle") || ci.getField("conferenceName") || "")
+          : "";
+        let authors = "";
+        try {
+          const creators = typeof ci.getCreators === "function" ? ci.getCreators() : [];
+          authors = creators.map((c) => [c.firstName, c.lastName].filter(Boolean).join(" ") || c.name || "").filter(Boolean).slice(0, 3).join(", ");
+        } catch {}
+        let existingTags = [];
+        try {
+          const rawTags = typeof ci.getTags === "function" ? ci.getTags() : [];
+          existingTags = rawTags.map((tg) => (typeof tg === "string" ? tg : (tg && tg.tag) || "")).filter(Boolean);
+        } catch {}
+        let existingCollectionIds = [];
+        try {
+          existingCollectionIds = typeof ci.getCollections === "function" ? (ci.getCollections() || []) : [];
+        } catch {}
+        const existingCollectionPaths = existingCollectionIds
+          .map((cid) => (collectionIndex.byId && collectionIndex.byId.get(cid) ? collectionIndex.byId.get(cid).path : ""))
+          .filter(Boolean);
+        const abstract = typeof ci.getField === "function" ? String(ci.getField("abstractNote") || "").trim() : "";
+
+        return {
+          globalIndex: idx + 1,
+          canonicalKey: t.canonicalKey,
+          canonicalItem: ci,
+          itemID: ci.id || 0,
+          title,
+          year,
+          authors,
+          venue,
+          abstract,
+          pdfExcerpt: "",
+          existingTags,
+          existingCollectionIds,
+          existingCollectionPaths,
+        };
+      });
+
+      const oState = {
+        phase: "config", // "config" | "analyzing" | "preview" | "applying" | "done"
+        libraryID: resolvedLibID,
+        scopeLabel: scopeLabel || `${paperInputs.length} 篇文献`,
+        truncated: Array.isArray(items) && items.length > copilotMod.ORGANIZE_MAX_ITEMS,
+        sourceCollectionId,
+        sourceCollectionPath,
+        collectionIndex,
+        existingTags: [],
+        papers: paperInputs,
+        options: copilotMod.normalizeOrganizeOptions({
+          ...copilotMod.ORGANIZE_DEFAULT_OPTIONS,
+          removeFromSourceCollection: false,
+        }),
+        plan: null,
+        previewFilter: "all", // "all" | "changed" | "newcol"
+        progressText: "",
+        progressPct: 0,
+        error: "",
+        abortController: null,
+        applyResult: null,
+      };
+      this._organizeState = oState;
+
+      let panel = doc.getElementById(ORGANIZE_PANEL_ID);
+      if (!panel) {
+        panel = createHtmlEl(doc, "div");
+        panel.id = ORGANIZE_PANEL_ID;
+        (doc.documentElement || doc.body).appendChild(panel);
+      }
+
+      const closePanel = () => {
+        if (oState.abortController) {
+          try { oState.abortController.abort(); } catch {}
+        }
+        if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+      };
+
+      const startAnalyze = async () => {
+        const cfg = this.getConfig();
+        if (!cfg.token) {
+          oState.error = "请先在「明识翻译设置」中配置 API Token 后再使用 AI 自动整理。";
+          render();
+          return;
+        }
+        oState.options = copilotMod.normalizeOrganizeOptions(oState.options);
+        oState.phase = "analyzing";
+        oState.error = "";
+        oState.progressPct = 5;
+        oState.progressText = "正在读取文献库已有标签与缺失摘要的 PDF 片段…";
+        oState.abortController = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const signal = oState.abortController ? oState.abortController.signal : undefined;
+        render();
+
+        try {
+          if (oState.options.reuseExistingTags && !oState.existingTags.length) {
+            oState.existingTags = await this._collectLibraryTopTagsForOrganize(
+              oState.libraryID,
+              oState.papers.map((p) => p.canonicalItem)
+            );
+          }
+
+          // For papers lacking abstract, pull fast Zotero Fulltext excerpt
+          let excerptFetched = 0;
+          for (const p of oState.papers) {
+            if (signal && signal.aborted) throw new Error("已取消分析");
+            if (!p.abstract && !p.pdfExcerpt && excerptFetched < 40) {
+              p.pdfExcerpt = await this._readQuickPdfExcerptForOrganize(p.canonicalItem);
+              excerptFetched += 1;
+            }
+          }
+
+          const chunks = [];
+          const chunkSize = copilotMod.ORGANIZE_CHUNK_SIZE;
+          for (let i = 0; i < oState.papers.length; i += chunkSize) {
+            chunks.push(oState.papers.slice(i, i + chunkSize));
+          }
+
+          const client = this.createClient(cfg, hostWin);
+          const chunkPlans = [];
+          for (let cIdx = 0; cIdx < chunks.length; cIdx += 1) {
+            if (signal && signal.aborted) throw new Error("已取消分析");
+            const chunk = chunks[cIdx];
+            const startNum = cIdx * chunkSize + 1;
+            const endNum = Math.min(oState.papers.length, startNum + chunk.length - 1);
+            oState.progressPct = Math.round(12 + (cIdx / chunks.length) * 78);
+            oState.progressText = `第 ${cIdx + 1}/${chunks.length} 批 · AI 正在分析第 ${startNum}–${endNum} / ${oState.papers.length} 篇文献…`;
+            render();
+
+            const promptObj = copilotMod.buildOrganizePrompt({
+              papers: chunk,
+              collectionIndex: oState.collectionIndex,
+              existingTags: oState.existingTags,
+              options: oState.options,
+              sourceCollectionPath: oState.sourceCollectionPath,
+            });
+
+            let streamedChars = 0;
+            let lastUiTick = 0;
+            const streamRes = await client.streamTextCopilotChat({
+              question: promptObj.question,
+              title: promptObj.title,
+              contextText: promptObj.contextText,
+              signal,
+              onDelta: (_delta, full) => {
+                streamedChars = String(full || "").length;
+                const now = Date.now();
+                if (now - lastUiTick > 450) {
+                  lastUiTick = now;
+                  oState.progressText = `第 ${cIdx + 1}/${chunks.length} 批（第 ${startNum}–${endNum} 篇）· 已生成 ${streamedChars} 字建议…`;
+                  const progEl = panel.querySelector(".ms-org-prog-status");
+                  if (progEl) progEl.textContent = oState.progressText;
+                }
+              },
+              onReasoning: () => {
+                const now = Date.now();
+                if (now - lastUiTick > 600) {
+                  lastUiTick = now;
+                  const progEl = panel.querySelector(".ms-org-prog-status");
+                  if (progEl) progEl.textContent = `第 ${cIdx + 1}/${chunks.length} 批（第 ${startNum}–${endNum} 篇）· AI 正在思考分类结构…`;
+                }
+              },
+            });
+
+            const rawAnswer = String((streamRes && streamRes.answer) || "").trim();
+            const parsedChunk = copilotMod.parseOrganizeResponse(rawAnswer, {
+              papers: chunk,
+              collectionIndex: oState.collectionIndex,
+              existingTags: oState.existingTags,
+              options: oState.options,
+            });
+            if (!parsedChunk) {
+              throw new Error(`第 ${cIdx + 1} 批 AI 返回格式解析失败，请点击重试。`);
+            }
+            chunkPlans.push(parsedChunk);
+          }
+
+          oState.plan = copilotMod.mergeOrganizeChunkPlans(chunkPlans);
+          oState.progressPct = 100;
+          oState.phase = "preview";
+          oState.abortController = null;
+          render();
+        } catch (err) {
+          oState.abortController = null;
+          const msg = String((err && err.message) || err || "分析失败");
+          if (err && err.name === "AbortError") {
+            oState.phase = "config";
+            oState.error = "已停止分析。";
+          } else {
+            oState.phase = "config";
+            oState.error = msg;
+          }
+          render();
+        }
+      };
+
+      const applyPlan = async () => {
+        if (!oState.plan) return;
+        const ops = copilotMod.buildOrganizeApplyOps(oState.plan, {
+          sourceCollectionId: oState.sourceCollectionId,
+          removeFromSourceCollection: oState.options.removeFromSourceCollection,
+        });
+        if (!ops.itemOps.length) {
+          oState.error = "当前没有勾选任何需要应用的标签或归类改动。";
+          render();
+          return;
+        }
+        oState.phase = "applying";
+        oState.error = "";
+        oState.progressPct = 5;
+        oState.progressText = "正在写入 Zotero 标签与文件夹…";
+        render();
+
+        const createdCollections = [];
+        const itemChanges = [];
+        let updatedCount = 0;
+        let tagsAddedCount = 0;
+        let colsAssignedCount = 0;
+        let colsRemovedCount = 0;
+        let failedCount = 0;
+
+        try {
+          // 1. Create needed folders top-down
+          const liveIndex = this._collectLibraryCollectionsForOrganize(oState.libraryID);
+          for (const newPath of ops.collectionsToCreate) {
+            await this._resolveOrCreateCollectionPath(oState.libraryID, newPath, liveIndex, createdCollections);
+          }
+
+          // 2. Apply item-level tags & collection memberships
+          for (let i = 0; i < ops.itemOps.length; i += 1) {
+            const op = ops.itemOps[i];
+            oState.progressPct = Math.round(15 + ((i + 1) / ops.itemOps.length) * 85);
+            oState.progressText = `正在更新第 ${i + 1}/${ops.itemOps.length} 篇：${String(op.title || "").slice(0, 32)}…`;
+            const progEl = panel.querySelector(".ms-org-prog-status");
+            const fillEl = panel.querySelector(".ms-org-prog-fill");
+            if (progEl) progEl.textContent = oState.progressText;
+            if (fillEl) fillEl.style.width = `${oState.progressPct}%`;
+
+            try {
+              const item = Zotero.Items && typeof Zotero.Items.get === "function" ? Zotero.Items.get(op.itemID) : null;
+              if (!item) {
+                failedCount += 1;
+                continue;
+              }
+              const beforeTags = new Set(
+                (typeof item.getTags === "function" ? item.getTags() : [])
+                  .map((t) => String(typeof t === "string" ? t : (t && t.tag) || "").trim().toLowerCase())
+                  .filter(Boolean)
+              );
+              const beforeCols = new Set(
+                (typeof item.getCollections === "function" ? item.getCollections() : []).map((id) => String(id))
+              );
+
+              const addedTags = [];
+              for (const tag of op.addTags) {
+                if (beforeTags.has(tag.toLowerCase())) continue;
+                item.addTag(tag);
+                beforeTags.add(tag.toLowerCase());
+                addedTags.push(tag);
+              }
+
+              const addedCollectionIds = [];
+              for (const colSpec of op.addCollections) {
+                let colId = colSpec.collectionId;
+                if (!colId) {
+                  const key = copilotMod.normalizeCollectionPathKey(colSpec.path);
+                  const hit = liveIndex.byPathKey.get(key);
+                  colId = hit ? hit.id : null;
+                }
+                if (!colId || beforeCols.has(String(colId))) continue;
+                item.addToCollection(colId);
+                beforeCols.add(String(colId));
+                addedCollectionIds.push(colId);
+              }
+
+              const removedCollectionIds = [];
+              if (op.removeCollectionIds.length && addedCollectionIds.length > 0) {
+                for (const rmId of op.removeCollectionIds) {
+                  if (beforeCols.has(String(rmId)) && !addedCollectionIds.some((a) => String(a) === String(rmId))) {
+                    item.removeFromCollection(rmId);
+                    removedCollectionIds.push(rmId);
+                  }
+                }
+              }
+
+              if (addedTags.length || addedCollectionIds.length || removedCollectionIds.length) {
+                await item.saveTx();
+                updatedCount += 1;
+                tagsAddedCount += addedTags.length;
+                colsAssignedCount += addedCollectionIds.length;
+                colsRemovedCount += removedCollectionIds.length;
+                itemChanges.push({
+                  itemID: op.itemID,
+                  addedTags,
+                  addedCollectionIds,
+                  removedCollectionIds,
+                });
+              }
+            } catch (itemErr) {
+              failedCount += 1;
+              log(`applyOrganize item ${op.itemID} error: ${itemErr}`);
+            }
+          }
+
+          this._lastOrganizeUndo = {
+            createdAt: Date.now(),
+            scopeLabel: oState.scopeLabel,
+            updatedCount,
+            tagsAddedCount,
+            colsAssignedCount,
+            createdCollections,
+            itemChanges,
+            undone: false,
+          };
+
+          oState.applyResult = {
+            updatedCount,
+            tagsAddedCount,
+            colsAssignedCount,
+            colsRemovedCount,
+            createdCollectionsCount: createdCollections.length,
+            failedCount,
+          };
+          oState.phase = "done";
+          render();
+        } catch (err) {
+          oState.phase = "preview";
+          oState.error = `写入过程发生异常：${(err && err.message) || err}`;
+          render();
+        }
+      };
+
+      const render = () => {
+        panel.replaceChildren();
+
+        // Header
+        const head = createHtmlEl(doc, "div", "ms-org-head");
+        const titleWrap = createHtmlEl(doc, "div", "ms-org-title-wrap");
+        titleWrap.appendChild(createHtmlEl(doc, "span", "ms-org-title", "明识 AI 自动整理（打标签 / 智能归类）"));
+        titleWrap.appendChild(createHtmlEl(doc, "span", "ms-org-scope", `${oState.scopeLabel} · ${oState.papers.length} 篇`));
+        head.appendChild(titleWrap);
+        const closeBtn = createHtmlEl(doc, "button", "ms-org-btn is-sm", "×");
+        closeBtn.type = "button";
+        closeBtn.title = "关闭";
+        closeBtn.addEventListener("click", closePanel);
+        head.appendChild(closeBtn);
+        panel.appendChild(head);
+
+        // Body
+        const body = createHtmlEl(doc, "div", "ms-org-body");
+
+        if (oState.error) {
+          body.appendChild(createHtmlEl(doc, "div", "ms-org-err", oState.error));
+        }
+
+        if (oState.phase === "config") {
+          if (this._lastOrganizeUndo && !this._lastOrganizeUndo.undone) {
+            const u = this._lastOrganizeUndo;
+            const undoBar = createHtmlEl(doc, "div", "ms-org-undo-banner");
+            undoBar.appendChild(createHtmlEl(doc, "span", "", `上次整理（${u.scopeLabel}）：更新 ${u.updatedCount} 篇，新增 ${u.tagsAddedCount} 个标签、${u.colsAssignedCount} 次归类`));
+            const undoBtn = createHtmlEl(doc, "button", "ms-org-btn is-sm ms-org-btn-warn", "↩ 一键撤销上次整理");
+            undoBtn.type = "button";
+            undoBtn.addEventListener("click", async () => {
+              undoBtn.disabled = true;
+              await this.undoLastOrganize(hostWin);
+              render();
+            });
+            undoBar.appendChild(undoBtn);
+            body.appendChild(undoBar);
+          }
+
+          if (oState.truncated) {
+            body.appendChild(createHtmlEl(doc, "div", "ms-org-hint", `单次整理最多支持 ${copilotMod.ORGANIZE_MAX_ITEMS} 篇文献，已自动选取前 ${copilotMod.ORGANIZE_MAX_ITEMS} 篇。`));
+          }
+
+          // Primary switches
+          const cardGrid = createHtmlEl(doc, "div", "ms-org-card-grid");
+          const makeToggleCard = (checked, title, desc, onChange) => {
+            const card = createHtmlEl(doc, "label", `ms-org-toggle-card${checked ? " is-on" : ""}`);
+            const cb = createHtmlEl(doc, "input");
+            cb.type = "checkbox";
+            cb.checked = checked;
+            cb.addEventListener("change", () => {
+              onChange(cb.checked);
+              render();
+            });
+            const copy = createHtmlEl(doc, "div");
+            copy.appendChild(createHtmlEl(doc, "strong", "", title));
+            copy.appendChild(createHtmlEl(doc, "span", "", desc));
+            card.appendChild(cb);
+            card.appendChild(copy);
+            return card;
+          };
+          cardGrid.appendChild(makeToggleCard(
+            oState.options.enableTags,
+            "AI 智能打标签",
+            "自动提炼研究领域、方法模型与场景关键词，支持复用库内已有标签。",
+            (v) => { oState.options.enableTags = v; }
+          ));
+          cardGrid.appendChild(makeToggleCard(
+            oState.options.enableCollections,
+            "AI 智能归类到文件夹",
+            `优先匹配现有 ${oState.collectionIndex.entries.length} 个文件夹，必要时可建议新建子文件夹。`,
+            (v) => { oState.options.enableCollections = v; }
+          ));
+          body.appendChild(cardGrid);
+
+          // Options grid
+          const optsGrid = createHtmlEl(doc, "div", "ms-org-opts-grid");
+          const langField = createHtmlEl(doc, "div", "ms-org-field");
+          langField.appendChild(createHtmlEl(doc, "span", "", "标签语言风格"));
+          const langSel = createHtmlEl(doc, "select");
+          for (const [val, lbl] of [["mixed", "中英混合（英文术语 + 中文概念，推荐）"], ["zh", "纯简体中文"], ["en", "纯英文学术标签"]]) {
+            const opt = createHtmlEl(doc, "option", "", lbl);
+            opt.value = val;
+            opt.selected = oState.options.tagLanguage === val;
+            langSel.appendChild(opt);
+          }
+          langSel.disabled = !oState.options.enableTags;
+          langSel.addEventListener("change", () => { oState.options.tagLanguage = langSel.value; });
+          langField.appendChild(langSel);
+          optsGrid.appendChild(langField);
+
+          const maxTagField = createHtmlEl(doc, "div", "ms-org-field");
+          maxTagField.appendChild(createHtmlEl(doc, "span", "", "每篇最多新增标签数"));
+          const maxSel = createHtmlEl(doc, "select");
+          for (const n of [2, 3, 4, 5, 6]) {
+            const opt = createHtmlEl(doc, "option", "", `${n} 个`);
+            opt.value = String(n);
+            opt.selected = oState.options.maxTagsPerItem === n;
+            maxSel.appendChild(opt);
+          }
+          maxSel.disabled = !oState.options.enableTags;
+          maxSel.addEventListener("change", () => { oState.options.maxTagsPerItem = Number(maxSel.value) || 4; });
+          maxTagField.appendChild(maxSel);
+          optsGrid.appendChild(maxTagField);
+          body.appendChild(optsGrid);
+
+          // Checkboxes
+          const checks = createHtmlEl(doc, "div", "ms-org-check-row");
+          const addCheck = (checked, label, disabled, onChange) => {
+            const lbl = createHtmlEl(doc, "label");
+            const cb = createHtmlEl(doc, "input");
+            cb.type = "checkbox";
+            cb.checked = checked;
+            cb.disabled = Boolean(disabled);
+            cb.addEventListener("change", () => onChange(cb.checked));
+            lbl.appendChild(cb);
+            lbl.appendChild(createHtmlEl(doc, "span", "", label));
+            checks.appendChild(lbl);
+          };
+          addCheck(oState.options.reuseExistingTags, "优先复用文献库已有标签（防同义碎片化）", !oState.options.enableTags, (v) => { oState.options.reuseExistingTags = v; });
+          addCheck(oState.options.allowNewCollections, "允许 AI 建议新建文件夹/子文件夹", !oState.options.enableCollections, (v) => { oState.options.allowNewCollections = v; });
+          if (oState.sourceCollectionId) {
+            addCheck(
+              oState.options.removeFromSourceCollection,
+              `归类到新目标后从「${oState.sourceCollectionPath || "原文件夹"}」移出`,
+              !oState.options.enableCollections,
+              (v) => { oState.options.removeFromSourceCollection = v; }
+            );
+          }
+          body.appendChild(checks);
+
+          // Custom instruction
+          const customField = createHtmlEl(doc, "div", "ms-org-field");
+          customField.appendChild(createHtmlEl(doc, "span", "", "自定义整理偏好（可选）"));
+          const customInput = createHtmlEl(doc, "input");
+          customInput.type = "text";
+          customInput.value = oState.options.customInstruction || "";
+          customInput.placeholder = "例如：按模型架构建二级子分类；标签务必包含数据集名称；把综述类放进「综述」文件夹";
+          customInput.addEventListener("input", () => { oState.options.customInstruction = customInput.value; });
+          customField.appendChild(customInput);
+          body.appendChild(customField);
+
+          body.appendChild(createHtmlEl(doc, "div", "ms-org-hint", "安全说明：AI 分析完成后会先展示「可视化预览清单」，你可以逐篇增删标签、改选文件夹或取消新建目录；确认写入后依然支持一键撤销。"));
+        } else if (oState.phase === "analyzing" || oState.phase === "applying") {
+          const progWrap = createHtmlEl(doc, "div", "ms-org-prog-wrap");
+          progWrap.appendChild(createHtmlEl(doc, "div", "ms-org-prog-status", oState.progressText || "处理中…"));
+          const bar = createHtmlEl(doc, "div", "ms-org-prog-bar");
+          const fill = createHtmlEl(doc, "div", "ms-org-prog-fill");
+          fill.style.width = `${Math.max(4, Math.min(100, oState.progressPct || 10))}%`;
+          bar.appendChild(fill);
+          progWrap.appendChild(bar);
+          progWrap.appendChild(createHtmlEl(doc, "div", "ms-org-hint", oState.phase === "analyzing" ? "正在结合标题、摘要/PDF 摘录与现有目录树生成整理方案，分析阶段不会修改你的 Zotero 文献库。" : "正在执行 Zotero 原生事务写入并记录撤销快照…"));
+          body.appendChild(progWrap);
+        } else if (oState.phase === "preview" && oState.plan) {
+          const summary = copilotMod.computeOrganizePlanSummary(oState.plan);
+          const sumBar = createHtmlEl(doc, "div", "ms-org-summary-bar");
+          const pills = createHtmlEl(doc, "div", "ms-org-summary-pills");
+          pills.appendChild(createHtmlEl(doc, "span", "ms-org-pill accent", `拟更新 ${summary.itemsWithChanges} / ${summary.totalItems} 篇`));
+          if (oState.options.enableTags) {
+            pills.appendChild(createHtmlEl(doc, "span", "ms-org-pill", `新增标签 ${summary.totalNewTags} 个${summary.totalReusedTags ? `（复用 ${summary.totalReusedTags}）` : ""}`));
+          }
+          if (oState.options.enableCollections) {
+            pills.appendChild(createHtmlEl(doc, "span", "ms-org-pill", `归类 ${summary.totalAssignments} 次`));
+            if (summary.newCollectionCount > 0) {
+              pills.appendChild(createHtmlEl(doc, "span", "ms-org-pill new", `拟新建 ${summary.newCollectionCount} 个文件夹`));
+            }
+          }
+          sumBar.appendChild(pills);
+          body.appendChild(sumBar);
+
+          // Toolbar: filters + bulk selection
+          const toolbar = createHtmlEl(doc, "div", "ms-org-toolbar");
+          const filters = createHtmlEl(doc, "div", "ms-org-filter-group");
+          for (const [fKey, fLabel] of [["all", `全部 (${oState.plan.items.length})`], ["changed", "仅看有变动"], ["newcol", "涉及新建文件夹"]]) {
+            const fb = createHtmlEl(doc, "button", `ms-org-btn is-sm${oState.previewFilter === fKey ? " is-active" : ""}`, fLabel);
+            fb.type = "button";
+            fb.addEventListener("click", () => { oState.previewFilter = fKey; render(); });
+            filters.appendChild(fb);
+          }
+          toolbar.appendChild(filters);
+
+          const bulkActs = createHtmlEl(doc, "div", "ms-org-filter-group");
+          const addBulk = (lbl, fn) => {
+            const b = createHtmlEl(doc, "button", "ms-org-btn is-sm", lbl);
+            b.type = "button";
+            b.addEventListener("click", () => { fn(); render(); });
+            bulkActs.appendChild(b);
+          };
+          addBulk("全选", () => { for (const it of oState.plan.items) it.selected = true; });
+          addBulk("全不选", () => { for (const it of oState.plan.items) it.selected = false; });
+          if (oState.options.enableTags && oState.options.enableCollections) {
+            addBulk("仅打标签", () => {
+              for (const it of oState.plan.items) {
+                for (const t of it.tags) t.selected = true;
+                for (const c of it.targetCollections) c.selected = false;
+              }
+            });
+            addBulk("仅归类", () => {
+              for (const it of oState.plan.items) {
+                for (const t of it.tags) t.selected = false;
+                for (const c of it.targetCollections) c.selected = true;
+              }
+            });
+          }
+          toolbar.appendChild(bulkActs);
+          body.appendChild(toolbar);
+
+          // Proposed new collections preview
+          if (oState.plan.newCollections && oState.plan.newCollections.length > 0) {
+            const ncBox = createHtmlEl(doc, "div", "ms-org-newcols-box");
+            ncBox.appendChild(createHtmlEl(doc, "div", "ms-org-newcols-title", "✨ 拟新建文件夹预览（取消勾选则不创建该目录）"));
+            const ncList = createHtmlEl(doc, "div", "ms-org-newcols-list");
+            for (const nc of oState.plan.newCollections) {
+              const chip = createHtmlEl(doc, "label", `ms-org-newcol-chip${nc.enabled === false ? " is-off" : ""}`);
+              chip.title = nc.reason || nc.path;
+              const cb = createHtmlEl(doc, "input");
+              cb.type = "checkbox";
+              cb.checked = nc.enabled !== false;
+              cb.addEventListener("change", () => {
+                nc.enabled = cb.checked;
+                render();
+              });
+              chip.appendChild(cb);
+              chip.appendChild(createHtmlEl(doc, "span", "", `+ ${nc.path}${nc.reason ? `（${nc.reason}）` : ""}`));
+              ncList.appendChild(chip);
+            }
+            ncBox.appendChild(ncList);
+            body.appendChild(ncBox);
+          }
+
+          // Enabled new col lookup
+          const enabledNewColSet = new Set(
+            (oState.plan.newCollections || [])
+              .filter((c) => c.enabled !== false)
+              .map((c) => copilotMod.normalizeCollectionPathKey(c.path))
+          );
+
+          // Items list
+          const itemsWrap = createHtmlEl(doc, "div", "ms-org-items");
+          const visibleItems = oState.plan.items.filter((it) => {
+            if (oState.previewFilter === "changed") {
+              return it.tags.length > 0 || it.targetCollections.length > 0;
+            }
+            if (oState.previewFilter === "newcol") {
+              return it.targetCollections.some((c) => c.isNew);
+            }
+            return true;
+          });
+
+          if (!visibleItems.length) {
+            itemsWrap.appendChild(createHtmlEl(doc, "div", "ms-org-hint", "当前筛选条件下没有文献。"));
+          }
+
+          for (const item of visibleItems) {
+            const card = createHtmlEl(doc, "div", `ms-org-item${item.selected ? "" : " is-unchecked"}`);
+            const iHead = createHtmlEl(doc, "div", "ms-org-item-head");
+            const cb = createHtmlEl(doc, "input");
+            cb.type = "checkbox";
+            cb.checked = Boolean(item.selected);
+            cb.addEventListener("change", () => {
+              item.selected = cb.checked;
+              render();
+            });
+            const tEl = createHtmlEl(doc, "div", "ms-org-item-title", `${item.index}. ${item.title}`);
+            if (item.year) tEl.appendChild(createHtmlEl(doc, "span", "ms-org-item-year", `(${item.year})`));
+            iHead.appendChild(cb);
+            iHead.appendChild(tEl);
+            card.appendChild(iHead);
+
+            if (item.reason) {
+              card.appendChild(createHtmlEl(doc, "div", "ms-org-item-reason", `💡 ${item.reason}`));
+            }
+
+            if (item.existingTags.length || item.existingCollectionPaths.length) {
+              const bits = [];
+              if (item.existingCollectionPaths.length) bits.push(`已有分类：${item.existingCollectionPaths.slice(0, 3).join("、")}`);
+              if (item.existingTags.length) bits.push(`已有标签：${item.existingTags.slice(0, 5).join("、")}`);
+              card.appendChild(createHtmlEl(doc, "div", "ms-org-existing-meta", bits.join(" ｜ ")));
+            }
+
+            // Tags row
+            if (oState.options.enableTags) {
+              const tRow = createHtmlEl(doc, "div", "ms-org-row-line");
+              tRow.appendChild(createHtmlEl(doc, "span", "ms-org-row-label", "新标签："));
+              for (const tObj of item.tags) {
+                const chip = createHtmlEl(
+                  doc,
+                  "button",
+                  `ms-org-tag-chip${tObj.isExisting ? " is-existing" : ""}${tObj.selected ? "" : " is-off"}`,
+                  `${tObj.selected ? "✓ " : ""}${tObj.tag}${tObj.isExisting ? " ·复用" : ""}`
+                );
+                chip.type = "button";
+                chip.title = "点击切换是否添加该标签";
+                chip.addEventListener("click", () => {
+                  tObj.selected = !tObj.selected;
+                  if (tObj.selected) item.selected = true;
+                  render();
+                });
+                tRow.appendChild(chip);
+              }
+              const addTagBtn = createHtmlEl(doc, "button", "ms-org-mini-add", "+ 标签");
+              addTagBtn.type = "button";
+              addTagBtn.addEventListener("click", () => {
+                const entered = hostWin && typeof hostWin.prompt === "function" ? hostWin.prompt("输入要补充的标签名称：", "") : "";
+                const clean = copilotMod.sanitizeOrganizeTag(entered);
+                if (!clean) return;
+                if (!item.tags.some((t) => t.tag.toLowerCase() === clean.toLowerCase())) {
+                  item.tags.push({ tag: clean, selected: true, isExisting: false });
+                  item.selected = true;
+                  render();
+                }
+              });
+              tRow.appendChild(addTagBtn);
+              card.appendChild(tRow);
+            }
+
+            // Collections row
+            if (oState.options.enableCollections) {
+              const cRow = createHtmlEl(doc, "div", "ms-org-row-line");
+              cRow.appendChild(createHtmlEl(doc, "span", "ms-org-row-label", "归类至："));
+              for (const cObj of item.targetCollections) {
+                const blockedByParent = cObj.isNew && !enabledNewColSet.has(copilotMod.normalizeCollectionPathKey(cObj.path));
+                const effectiveOn = cObj.selected && !blockedByParent;
+                const chip = createHtmlEl(
+                  doc,
+                  "button",
+                  `ms-org-col-chip${cObj.isNew ? " is-new" : ""}${effectiveOn ? "" : " is-off"}`,
+                  `${cObj.isNew ? "✨ 新建：" : "📁 "}${cObj.path}`
+                );
+                chip.type = "button";
+                chip.title = blockedByParent ? "该新建文件夹已在顶部取消勾选" : "点击切换是否归入此文件夹";
+                chip.addEventListener("click", () => {
+                  if (blockedByParent) return;
+                  cObj.selected = !cObj.selected;
+                  if (cObj.selected) item.selected = true;
+                  render();
+                });
+                cRow.appendChild(chip);
+              }
+              if (oState.collectionIndex.entries.length > 0) {
+                const sel = createHtmlEl(doc, "select", "ms-org-col-add");
+                const ph = createHtmlEl(doc, "option", "", "+ 指定现有文件夹…");
+                ph.value = "";
+                sel.appendChild(ph);
+                for (const ce of oState.collectionIndex.entries) {
+                  const opt = createHtmlEl(doc, "option", "", ce.path);
+                  opt.value = String(ce.id);
+                  sel.appendChild(opt);
+                }
+                sel.addEventListener("change", () => {
+                  const chosenId = sel.value;
+                  if (!chosenId) return;
+                  const entry = oState.collectionIndex.byId.get(Number(chosenId) || chosenId);
+                  if (entry && !item.targetCollections.some((c) => copilotMod.normalizeCollectionPathKey(c.path) === entry.pathKey)) {
+                    item.targetCollections.push({
+                      path: entry.path,
+                      pathKey: entry.pathKey,
+                      collectionId: entry.id,
+                      isNew: false,
+                      selected: true,
+                    });
+                    item.selected = true;
+                  }
+                  render();
+                });
+                cRow.appendChild(sel);
+              }
+              card.appendChild(cRow);
+            }
+
+            itemsWrap.appendChild(card);
+          }
+          body.appendChild(itemsWrap);
+        } else if (oState.phase === "done" && oState.applyResult) {
+          const r = oState.applyResult;
+          const box = createHtmlEl(doc, "div", "ms-org-done-box");
+          box.appendChild(createHtmlEl(doc, "strong", "", `✅ 整理完成：共更新 ${r.updatedCount} 篇文献`));
+          box.appendChild(createHtmlEl(
+            doc,
+            "div",
+            "",
+            `• 新增标签：${r.tagsAddedCount} 个　• 归入文件夹：${r.colsAssignedCount} 次` +
+            (r.createdCollectionsCount > 0 ? `　• 新建文件夹：${r.createdCollectionsCount} 个` : "") +
+            (r.colsRemovedCount > 0 ? `　• 移出源文件夹：${r.colsRemovedCount} 篇` : "") +
+            (r.failedCount > 0 ? `　• 失败：${r.failedCount} 篇` : "")
+          ));
+          box.appendChild(createHtmlEl(doc, "div", "ms-org-hint", "如果不满意刚才的整理结果，随时可以点击下方「一键撤销本次整理」，精确回滚所有新增标签、归类变动与新建的空文件夹。"));
+          body.appendChild(box);
+        }
+
+        panel.appendChild(body);
+
+        // Footer
+        const foot = createHtmlEl(doc, "div", "ms-org-foot");
+        const leftNote = createHtmlEl(doc, "span", "ms-org-hint");
+        const rightActs = createHtmlEl(doc, "div", "ms-org-foot-right");
+
+        if (oState.phase === "config") {
+          leftNote.textContent = `每批 ${copilotMod.ORGANIZE_CHUNK_SIZE} 篇自动分批分析，免费问答/积分自动计费`;
+          const cancelBtn = createHtmlEl(doc, "button", "ms-org-btn", "取消");
+          cancelBtn.type = "button";
+          cancelBtn.addEventListener("click", closePanel);
+          const startBtn = createHtmlEl(doc, "button", "ms-org-btn ms-org-btn-primary", `开始 AI 分析（${oState.papers.length} 篇）`);
+          startBtn.type = "button";
+          startBtn.disabled = !oState.options.enableTags && !oState.options.enableCollections;
+          startBtn.addEventListener("click", () => { void startAnalyze(); });
+          rightActs.appendChild(cancelBtn);
+          rightActs.appendChild(startBtn);
+        } else if (oState.phase === "analyzing") {
+          leftNote.textContent = "分析中，尚未修改文献库";
+          const stopBtn = createHtmlEl(doc, "button", "ms-org-btn ms-org-btn-danger", "停止分析");
+          stopBtn.type = "button";
+          stopBtn.addEventListener("click", () => {
+            if (oState.abortController) { try { oState.abortController.abort(); } catch {} }
+          });
+          rightActs.appendChild(stopBtn);
+        } else if (oState.phase === "applying") {
+          leftNote.textContent = "正在写入 Zotero…";
+        } else if (oState.phase === "preview" && oState.plan) {
+          const sum = copilotMod.computeOrganizePlanSummary(oState.plan);
+          const backBtn = createHtmlEl(doc, "button", "ms-org-btn", "← 调整设置");
+          backBtn.type = "button";
+          backBtn.addEventListener("click", () => { oState.phase = "config"; render(); });
+          foot.appendChild(backBtn);
+
+          const reBtn = createHtmlEl(doc, "button", "ms-org-btn", "重新分析");
+          reBtn.type = "button";
+          reBtn.addEventListener("click", () => { void startAnalyze(); });
+          const applyBtn = createHtmlEl(doc, "button", "ms-org-btn ms-org-btn-primary", `应用已勾选更改（${sum.itemsWithChanges} 篇）`);
+          applyBtn.type = "button";
+          applyBtn.disabled = sum.itemsWithChanges === 0;
+          applyBtn.addEventListener("click", () => { void applyPlan(); });
+          rightActs.appendChild(reBtn);
+          rightActs.appendChild(applyBtn);
+        } else if (oState.phase === "done") {
+          const canUndo = Boolean(this._lastOrganizeUndo && !this._lastOrganizeUndo.undone);
+          if (canUndo) {
+            const undoBtn = createHtmlEl(doc, "button", "ms-org-btn ms-org-btn-warn", "↩ 一键撤销本次整理");
+            undoBtn.type = "button";
+            undoBtn.addEventListener("click", async () => {
+              undoBtn.disabled = true;
+              await this.undoLastOrganize(hostWin);
+              render();
+            });
+            foot.appendChild(undoBtn);
+          } else {
+            leftNote.textContent = "本次整理已撤销";
+            foot.appendChild(leftNote);
+          }
+          const doneBtn = createHtmlEl(doc, "button", "ms-org-btn ms-org-btn-primary", "完成关闭");
+          doneBtn.type = "button";
+          doneBtn.addEventListener("click", closePanel);
+          rightActs.appendChild(doneBtn);
+        }
+
+        if (!foot.firstChild) foot.appendChild(leftNote);
+        foot.appendChild(rightActs);
+        panel.appendChild(foot);
+      };
+
+      render();
     }
 
     async openMultiPaperStudioForItems(items, win = null, { customTitle = "", appendToExisting = false, contextMode = "", radarScope = "collection", preferViewMode = "", preferContextPane = null, targetSidebarBody = null } = {}) {
