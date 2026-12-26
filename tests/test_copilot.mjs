@@ -2270,3 +2270,19 @@ test("v0.9.6 organizer reads streamRes.text (with onDelta fallback) matching par
   assert.match(block, /streamRes\.text/, "must read streamRes.text returned by parseSseStream");
   assert.match(block, /streamedText/, "must keep onDelta streamedText fallback");
 });
+
+
+test("v0.9.7 organizer stop uses window AbortController + runId cancel and header uses minimize button (—) to background pill", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+  const start = msSrc.indexOf("    async openOrganizePanelForItems(");
+  const end = msSrc.indexOf("    async openMultiPaperStudioForItems(", start);
+  assert.ok(start > 0 && end > start);
+  const block = msSrc.slice(start, end);
+
+  assert.match(block, /getWinGlobal\("AbortController",\s*hostWin\)/, "must get AbortController from hostWin in Zotero sandbox");
+  assert.match(block, /const stopAnalyzeNow = \(\) =>/, "must have immediate stopAnalyzeNow handler");
+  assert.match(block, /"ms-org-btn is-sm",\s*"—"/, "header button must be minimize (—)");
+  assert.match(block, /panel\.classList\.toggle\("is-minimized"/, "must toggle minimized background pill");
+});

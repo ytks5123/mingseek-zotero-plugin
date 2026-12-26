@@ -20,7 +20,7 @@
   const BATCH_CSS_VERSION = "0.8.0-batch-v1";
   const ORGANIZE_PANEL_ID = "mingseek-organize-panel";
   const ORGANIZE_STYLE_ID = "mingseek-organize-style";
-  const ORGANIZE_CSS_VERSION = "0.9.5-org-v2";
+  const ORGANIZE_CSS_VERSION = "0.9.7-org-v3";
   const MULTI_STUDIO_BACKDROP_ID = "mingseek-multi-backdrop";
   const MULTI_STUDIO_ROOT_ID = "mingseek-multi-studio";
   const PREF_OUTLINE_SETTINGS = "extensions.mingseek.outlineSettings";
@@ -437,6 +437,46 @@
       }
       #${ORGANIZE_PANEL_ID}.is-wide {
         width: 680px;
+      }
+      #${ORGANIZE_PANEL_ID}.is-minimized {
+        top: auto;
+        left: auto;
+        right: 22px;
+        bottom: 22px;
+        transform: none;
+        width: auto;
+        min-width: 220px;
+        max-width: 380px;
+        max-height: none;
+        border-radius: 999px;
+        cursor: pointer;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.08);
+      }
+      #${ORGANIZE_PANEL_ID}.is-minimized .ms-org-mini-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 15px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--fill-primary, #0f172a);
+        white-space: nowrap;
+      }
+      #${ORGANIZE_PANEL_ID}.is-minimized .ms-org-mini-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: #2563eb;
+        flex-shrink: 0;
+      }
+      #${ORGANIZE_PANEL_ID}.is-minimized .ms-org-mini-dot.is-ready {
+        background: #16a34a;
+      }
+      #${ORGANIZE_PANEL_ID}.is-minimized .ms-org-mini-hint {
+        font-size: 11.5px;
+        font-weight: 500;
+        color: #2563eb;
+        margin-left: 2px;
       }
       #${ORGANIZE_PANEL_ID} * { box-sizing: border-box; }
       #${ORGANIZE_PANEL_ID} .ms-org-head {
@@ -16721,6 +16761,19 @@
       if (!doc || !copilotMod) return;
       ensureOrganizePanelStyles(doc);
 
+      if (
+        this._organizeState &&
+        (this._organizeState.phase === "analyzing" ||
+          this._organizeState.phase === "applying" ||
+          (this._organizeState.phase === "preview" && this._organizeState.minimized))
+      ) {
+        const existingPanel = doc.getElementById(ORGANIZE_PANEL_ID);
+        if (existingPanel && typeof this._organizeState._restore === "function") {
+          this._organizeState._restore();
+          return;
+        }
+      }
+
       const deduped = [];
       const seen = new Set();
       let resolvedLibID = libraryID || null;
@@ -16792,6 +16845,9 @@
 
       const oState = {
         phase: "config", // "config" | "analyzing" | "preview" | "applying" | "done"
+        minimized: false,
+        runId: 0,
+        cancelled: false,
         libraryID: resolvedLibID,
         scopeLabel: scopeLabel || `${paperInputs.length} 篇`,
         sourceCollectionId,
@@ -16820,10 +16876,29 @@
         (doc.documentElement || doc.body).appendChild(panel);
       }
 
-      const closePanel = () => {
-        if (oState.abortController) {
-          try { oState.abortController.abort(); } catch {}
+      const stopAnalyzeNow = () => {
+        oState.cancelled = true;
+        oState.runId += 1;
+        const ctrl = oState.abortController;
+        oState.abortController = null;
+        if (ctrl) {
+          try { ctrl.abort(); } catch {}
         }
+        oState.phase = "config";
+        oState.minimized = false;
+        oState.error = "";
+        render();
+      };
+
+      const closePanel = () => {
+        oState.cancelled = true;
+        oState.runId += 1;
+        const ctrl = oState.abortController;
+        oState.abortController = null;
+        if (ctrl) {
+          try { ctrl.abort(); } catch {}
+        }
+        if (this._organizeState === oState) this._organizeState = null;
         if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
       };
 
@@ -16835,12 +16910,17 @@
           return;
         }
         oState.options = copilotMod.normalizeOrganizeOptions(oState.options);
+        oState.cancelled = false;
+        oState.runId += 1;
+        const myRunId = oState.runId;
         oState.phase = "analyzing";
         oState.error = "";
         oState.progressPct = 8;
         oState.progressText = "正在读取文献信息…";
-        oState.abortController = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const ACCtor = getWinGlobal("AbortController", hostWin);
+        oState.abortController = ACCtor ? new ACCtor() : null;
         const signal = oState.abortController ? oState.abortController.signal : undefined;
+        const isStale = () => oState.cancelled || oState.runId !== myRunId || (signal && signal.aborted);
         render();
 
         try {
@@ -16853,7 +16933,7 @@
 
           let excerptFetched = 0;
           for (const p of oState.papers) {
-            if (signal && signal.aborted) throw new Error("已取消分析");
+            if (isStale()) return;
             if (!p.abstract && !p.pdfExcerpt && excerptFetched < 40) {
               p.pdfExcerpt = await this._readQuickPdfExcerptForOrganize(p.canonicalItem);
               excerptFetched += 1;
@@ -16869,7 +16949,7 @@
           const client = this.createClient(cfg, hostWin);
           const chunkPlans = [];
           for (let cIdx = 0; cIdx < chunks.length; cIdx += 1) {
-            if (signal && signal.aborted) throw new Error("已取消分析");
+            if (isStale()) return;
             const chunk = chunks[cIdx];
             const startNum = cIdx * chunkSize + 1;
             const endNum = Math.min(oState.papers.length, startNum + chunk.length - 1);
@@ -16895,24 +16975,31 @@
               contextText: promptObj.contextText,
               signal,
               onDelta: (_delta, full) => {
+                if (isStale()) return;
                 streamedText = String(full || "");
                 const now = Date.now();
                 if (now - lastUiTick > 450) {
                   lastUiTick = now;
+                  oState.progressText = `正在生成整理方案（${streamedText.length} 字）…`;
                   const progEl = panel.querySelector(".ms-org-prog-status");
-                  if (progEl) progEl.textContent = `正在生成整理方案（${streamedText.length} 字）…`;
+                  if (progEl) progEl.textContent = oState.progressText;
+                  const miniEl = panel.querySelector(".ms-org-mini-text");
+                  if (miniEl) miniEl.textContent = `AI 自动整理 · 已生成 ${streamedText.length} 字…`;
                 }
               },
               onReasoning: () => {
+                if (isStale()) return;
                 const now = Date.now();
                 if (now - lastUiTick > 600) {
                   lastUiTick = now;
+                  oState.progressText = "AI 正在分析文献主题与分类…";
                   const progEl = panel.querySelector(".ms-org-prog-status");
-                  if (progEl) progEl.textContent = "AI 正在分析文献主题与分类…";
+                  if (progEl) progEl.textContent = oState.progressText;
                 }
               },
             });
 
+            if (isStale()) return;
             const rawAnswer = String((streamRes && (streamRes.text || streamRes.answer)) || streamedText || "").trim();
             const parsedChunk = copilotMod.parseOrganizeResponse(rawAnswer, {
               papers: chunk,
@@ -16926,15 +17013,25 @@
             chunkPlans.push(parsedChunk);
           }
 
+          if (isStale()) return;
           oState.plan = copilotMod.mergeOrganizeChunkPlans(chunkPlans);
           oState.progressPct = 100;
           oState.phase = "preview";
           oState.abortController = null;
           render();
+          if (oState.minimized) {
+            try {
+              const toast = createProgressToast("AI 自动整理 · 分析完成", this.iconUrl);
+              toast.addDescription(`${oState.papers.length} 篇整理方案已就绪，点击右下角胶囊预览确认。`);
+              toast.startCloseTimer(4000);
+            } catch {}
+          }
         } catch (err) {
+          if (isStale()) return;
           oState.abortController = null;
           const msg = String((err && err.message) || err || "分析失败");
           oState.phase = "config";
+          oState.minimized = false;
           oState.error = err && err.name === "AbortError" ? "" : msg;
           render();
         }
@@ -17074,8 +17171,32 @@
       };
 
       const render = () => {
-        panel.classList.toggle("is-wide", oState.phase === "preview");
+        panel.classList.toggle("is-minimized", Boolean(oState.minimized));
+        panel.classList.toggle("is-wide", !oState.minimized && oState.phase === "preview");
         panel.replaceChildren();
+
+        if (oState.minimized) {
+          const mini = createHtmlEl(doc, "div", "ms-org-mini-bar");
+          const isReady = oState.phase === "preview" || oState.phase === "done";
+          mini.appendChild(createHtmlEl(doc, "span", `ms-org-mini-dot${isReady ? " is-ready" : ""}`));
+          const statusLabel = oState.phase === "analyzing"
+            ? `AI 自动整理（${oState.papers.length} 篇）· 分析中…`
+            : oState.phase === "applying"
+              ? "AI 自动整理 · 写入中…"
+              : oState.phase === "preview"
+                ? `AI 自动整理（${oState.papers.length} 篇）· 待确认`
+                : oState.phase === "done"
+                  ? "AI 自动整理 · 已完成"
+                  : `AI 自动整理（${oState.papers.length} 篇）`;
+          mini.appendChild(createHtmlEl(doc, "span", "ms-org-mini-text", statusLabel));
+          mini.appendChild(createHtmlEl(doc, "span", "ms-org-mini-hint", "展开"));
+          mini.addEventListener("click", () => {
+            oState.minimized = false;
+            render();
+          });
+          panel.appendChild(mini);
+          return;
+        }
 
         // Header
         const head = createHtmlEl(doc, "div", "ms-org-head");
@@ -17083,11 +17204,14 @@
         titleWrap.appendChild(createHtmlEl(doc, "span", "ms-org-title", "AI 自动整理"));
         titleWrap.appendChild(createHtmlEl(doc, "span", "ms-org-scope", oState.scopeLabel));
         head.appendChild(titleWrap);
-        const closeBtn = createHtmlEl(doc, "button", "ms-org-btn is-sm", "×");
-        closeBtn.type = "button";
-        closeBtn.title = "关闭";
-        closeBtn.addEventListener("click", closePanel);
-        head.appendChild(closeBtn);
+        const minBtn = createHtmlEl(doc, "button", "ms-org-btn is-sm", "—");
+        minBtn.type = "button";
+        minBtn.title = "最小化到后台";
+        minBtn.addEventListener("click", () => {
+          oState.minimized = true;
+          render();
+        });
+        head.appendChild(minBtn);
         panel.appendChild(head);
 
         // Body
@@ -17388,9 +17512,7 @@
         } else if (oState.phase === "analyzing") {
           const stopBtn = createHtmlEl(doc, "button", "ms-org-btn ms-org-btn-danger", "停止");
           stopBtn.type = "button";
-          stopBtn.addEventListener("click", () => {
-            if (oState.abortController) { try { oState.abortController.abort(); } catch {} }
-          });
+          stopBtn.addEventListener("click", stopAnalyzeNow);
           rightActs.appendChild(stopBtn);
         } else if (oState.phase === "preview" && oState.plan) {
           const sum = copilotMod.computeOrganizePlanSummary(oState.plan);
@@ -17426,6 +17548,10 @@
         panel.appendChild(foot);
       };
 
+      oState._restore = () => {
+        oState.minimized = false;
+        render();
+      };
       render();
     }
 
