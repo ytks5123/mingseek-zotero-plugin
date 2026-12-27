@@ -14,7 +14,7 @@
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.8.0-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.10.1-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.11.0-mp-v1";
   const SIDE_DOCK_SHELL_ID = "mingseek-side-dock-shell";
   const BATCH_PANEL_ID = "mingseek-batch-panel";
   const BATCH_STYLE_ID = "mingseek-batch-style";
@@ -2378,6 +2378,111 @@
         scrollbar-gutter: stable;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-think.is-open .ms-mp-think-body { display: block; }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 22px;
+        padding: 0 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        background: rgba(15, 23, 42, 0.05);
+        color: var(--fill-secondary, #475569);
+        white-space: nowrap;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-pill.is-ready {
+        background: rgba(16, 185, 129, 0.12);
+        color: #047857;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-pill.is-running {
+        background: rgba(37, 99, 235, 0.12);
+        color: #1d4ed8;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-prog {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        margin-top: 6px;
+        padding: 7px 10px;
+        border-radius: 9px;
+        background: rgba(37, 99, 235, 0.055);
+        border: 1px solid rgba(37, 99, 235, 0.14);
+        font-size: 11.5px;
+        color: var(--fill-primary, #1e293b);
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-prog-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-prog-txt {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1 1 auto;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-prog-track {
+        width: 100%;
+        height: 5px;
+        border-radius: 999px;
+        background: rgba(37, 99, 235, 0.14);
+        overflow: hidden;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-prog-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #2563eb, #06b6d4);
+        transition: width 160ms ease;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-sources {
+        margin-top: 8px;
+        padding: 7px 10px;
+        border-radius: 9px;
+        background: rgba(15, 23, 42, 0.028);
+        border: 1px solid rgba(15, 23, 42, 0.07);
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-rag-src-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        border: none !important;
+        background: transparent !important;
+        padding: 0 !important;
+        font-size: 11.5px !important;
+        font-weight: 600 !important;
+        color: var(--fill-secondary, #475569) !important;
+        cursor: pointer !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-src-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-top: 6px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-rag-src-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        max-width: 100%;
+        padding: 3px 8px !important;
+        border-radius: 7px !important;
+        border: 1px solid rgba(37, 99, 235, 0.22) !important;
+        background: rgba(37, 99, 235, 0.06) !important;
+        color: #1d4ed8 !important;
+        font-size: 11px !important;
+        line-height: 1.35 !important;
+        cursor: pointer !important;
+        text-align: left !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-rag-src-chip:hover {
+        background: rgba(37, 99, 235, 0.13) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-src-score {
+        opacity: 0.72;
+        font-variant-numeric: tabular-nums;
+      }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-acts {
         display: flex;
         align-items: center;
@@ -17834,7 +17939,12 @@
       const srcTurns = hasOverride
         ? turnsOverride
         : (activeMode === "radar" ? state.radarTurns : (activeMode === "general" ? state.generalTurns : state.turns));
-      const srcPapers = activeMode === "radar" ? state.radarPapers : (activeMode === "general" ? [] : state.papers);
+      const ragCitedTurn = activeMode === "radar"
+        ? (srcTurns || []).slice().reverse().find((t) => Array.isArray(t && t.ragCitedPapers) && t.ragCitedPapers.length)
+        : null;
+      const srcPapers = activeMode === "radar"
+        ? ((ragCitedTurn && ragCitedTurn.ragCitedPapers) || state.radarPapers)
+        : (activeMode === "general" ? [] : state.papers);
       const doneTurns = (srcTurns || []).filter((t) => !t.pending && String(t.content || "").trim());
       if (!doneTurns.length) throw new Error("暂无可保存的内容");
       const noteTitle = activeMode === "radar"
@@ -17862,6 +17972,517 @@
       toast.addDescription(srcPapers.length ? `已保存 ${srcPapers.length} 篇文献的综述笔记（含可点击文献链接）。` : "已保存为 Zotero 独立笔记。");
       toast.startCloseTimer(3800);
       return note;
+    }
+
+    _getRagRootDir() {
+      const PathUtilsRef = getWinGlobal("PathUtils");
+      const profileDir = (Zotero && Zotero.Profile && Zotero.Profile.dir) || "";
+      if (!PathUtilsRef || !profileDir) return "";
+      return PathUtilsRef.join(profileDir, "mingseek_rag");
+    }
+
+    _ragFileSlug(canonicalKey) {
+      return String(canonicalKey || "paper").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 96) || "paper";
+    }
+
+    async _ensureRagCatalogLoaded() {
+      if (this._ragCatalog && typeof this._ragCatalog === "object") return this._ragCatalog;
+      const copilotMod = this._copilotModule;
+      const defaultCat = {
+        schemaVersion: (copilotMod && copilotMod.RAG_INDEX_SCHEMA_VERSION) || 1,
+        model: "text-embedding-v4",
+        dimensions: (copilotMod && copilotMod.RAG_DEFAULT_EMBED_DIMS) || 512,
+        papers: {},
+      };
+      this._ragCatalog = defaultCat;
+      this._ragPaperMemCache = this._ragPaperMemCache || new Map();
+      const rootDir = this._getRagRootDir();
+      const IOUtilsRef = getWinGlobal("IOUtils");
+      const PathUtilsRef = getWinGlobal("PathUtils");
+      if (!rootDir || !IOUtilsRef || !PathUtilsRef) return this._ragCatalog;
+      try {
+        const catPath = PathUtilsRef.join(rootDir, "catalog.json");
+        if (typeof IOUtilsRef.exists === "function" && (await IOUtilsRef.exists(catPath))) {
+          const raw = await IOUtilsRef.readUTF8(catPath);
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object" && parsed.papers && typeof parsed.papers === "object") {
+            this._ragCatalog = {
+              schemaVersion: Number(parsed.schemaVersion) || 1,
+              model: String(parsed.model || "text-embedding-v4"),
+              dimensions: Number(parsed.dimensions) || 512,
+              papers: parsed.papers,
+            };
+          }
+        }
+      } catch (err) {
+        log(`Load RAG catalog fallback to empty: ${err}`);
+      }
+      return this._ragCatalog;
+    }
+
+    async _saveRagCatalog() {
+      const rootDir = this._getRagRootDir();
+      const IOUtilsRef = getWinGlobal("IOUtils");
+      const PathUtilsRef = getWinGlobal("PathUtils");
+      if (!rootDir || !IOUtilsRef || !PathUtilsRef || !this._ragCatalog) return false;
+      try {
+        await IOUtilsRef.makeDirectory(rootDir, { ignoreExisting: true, createAncestors: true });
+        const catPath = PathUtilsRef.join(rootDir, "catalog.json");
+        await IOUtilsRef.writeUTF8(catPath, JSON.stringify(this._ragCatalog));
+        return true;
+      } catch (err) {
+        log(`Save RAG catalog failed: ${err}`);
+        return false;
+      }
+    }
+
+    async _saveRagPaperEntry(canonicalKey, paperMeta, chunks, vectors, { model = "text-embedding-v4", dimensions = 512 } = {}) {
+      const copilotMod = this._copilotModule;
+      const catalog = await this._ensureRagCatalogLoaded();
+      const rootDir = this._getRagRootDir();
+      const IOUtilsRef = getWinGlobal("IOUtils");
+      const PathUtilsRef = getWinGlobal("PathUtils");
+      const fileSlug = this._ragFileSlug(canonicalKey);
+      const dims = Math.max(64, Number(dimensions) || (vectors && vectors[0] && vectors[0].length) || 512);
+      const cleanChunks = (Array.isArray(chunks) ? chunks : []).map((c) => ({
+        chunkId: c.chunkId,
+        canonicalKey,
+        pageNumber: Math.max(1, Number(c.pageNumber) || 1),
+        chunkIndex: Number(c.chunkIndex) || 0,
+        isAbstract: Boolean(c.isAbstract),
+        text: String(c.text || ""),
+        embedText: String(c.embedText || c.text || ""),
+        charLen: Number(c.charLen) || String(c.text || "").length,
+      }));
+      const vecBytes = copilotMod && typeof copilotMod.packVectorsToFloat32Bytes === "function"
+        ? copilotMod.packVectorsToFloat32Bytes(vectors, dims)
+        : null;
+
+      if (rootDir && IOUtilsRef && PathUtilsRef) {
+        try {
+          const papersDir = PathUtilsRef.join(rootDir, "papers");
+          await IOUtilsRef.makeDirectory(papersDir, { ignoreExisting: true, createAncestors: true });
+          await IOUtilsRef.writeUTF8(
+            PathUtilsRef.join(papersDir, `${fileSlug}.json`),
+            JSON.stringify({
+              canonicalKey,
+              title: paperMeta.title || "",
+              shortLabel: paperMeta.shortLabel || "",
+              authors: paperMeta.authors || "",
+              year: paperMeta.year || "",
+              model,
+              dimensions: dims,
+              contentHash: paperMeta.contentHash || "",
+              totalPages: Number(paperMeta.totalPages) || 0,
+              chunks: cleanChunks,
+            })
+          );
+          if (vecBytes && typeof IOUtilsRef.write === "function") {
+            await IOUtilsRef.write(PathUtilsRef.join(papersDir, `${fileSlug}.f32`), vecBytes);
+          }
+        } catch (err) {
+          log(`Persist RAG paper ${canonicalKey} failed: ${err}`);
+        }
+      }
+
+      catalog.model = model;
+      catalog.dimensions = dims;
+      catalog.papers[canonicalKey] = {
+        canonicalKey,
+        fileSlug,
+        title: String(paperMeta.title || "").slice(0, 180),
+        shortLabel: String(paperMeta.shortLabel || "").slice(0, 48),
+        authors: String(paperMeta.authors || "").slice(0, 120),
+        year: String(paperMeta.year || "").slice(0, 8),
+        contentHash: String(paperMeta.contentHash || ""),
+        chunkCount: cleanChunks.length,
+        totalPages: Number(paperMeta.totalPages) || 0,
+        model,
+        dimensions: dims,
+        indexedAt: Date.now(),
+      };
+      const unpacked = (vecBytes && copilotMod && typeof copilotMod.unpackFloat32BytesToVectors === "function")
+        ? copilotMod.unpackFloat32BytesToVectors(vecBytes, cleanChunks.length, dims)
+        : vectors;
+      const vecMap = new Map();
+      for (let i = 0; i < cleanChunks.length; i += 1) {
+        if (unpacked && unpacked[i]) vecMap.set(cleanChunks[i].chunkId, unpacked[i]);
+      }
+      this._ragPaperMemCache = this._ragPaperMemCache || new Map();
+      this._ragPaperMemCache.set(canonicalKey, {
+        meta: catalog.papers[canonicalKey],
+        chunks: cleanChunks,
+        vectorsByChunkId: vecMap,
+      });
+      await this._saveRagCatalog();
+    }
+
+    async _loadRagPaperEntry(canonicalKey) {
+      const catalog = await this._ensureRagCatalogLoaded();
+      const catMeta = catalog && catalog.papers ? catalog.papers[canonicalKey] : null;
+      if (!catMeta) return null;
+      this._ragPaperMemCache = this._ragPaperMemCache || new Map();
+      const mem = this._ragPaperMemCache.get(canonicalKey);
+      if (mem && mem.meta && mem.meta.contentHash === catMeta.contentHash && mem.meta.indexedAt === catMeta.indexedAt) {
+        return mem;
+      }
+      const rootDir = this._getRagRootDir();
+      const IOUtilsRef = getWinGlobal("IOUtils");
+      const PathUtilsRef = getWinGlobal("PathUtils");
+      const copilotMod = this._copilotModule;
+      if (!rootDir || !IOUtilsRef || !PathUtilsRef) return null;
+      try {
+        const slug = catMeta.fileSlug || this._ragFileSlug(canonicalKey);
+        const jsonPath = PathUtilsRef.join(rootDir, "papers", `${slug}.json`);
+        if (typeof IOUtilsRef.exists === "function" && !(await IOUtilsRef.exists(jsonPath))) return null;
+        const parsed = JSON.parse(await IOUtilsRef.readUTF8(jsonPath));
+        const chunks = Array.isArray(parsed && parsed.chunks) ? parsed.chunks : [];
+        const dims = Number(parsed.dimensions || catMeta.dimensions) || 512;
+        const vecMap = new Map();
+        const binPath = PathUtilsRef.join(rootDir, "papers", `${slug}.f32`);
+        if (typeof IOUtilsRef.exists === "function" && (await IOUtilsRef.exists(binPath)) && typeof IOUtilsRef.read === "function") {
+          const bytes = await IOUtilsRef.read(binPath);
+          const vecs = copilotMod && typeof copilotMod.unpackFloat32BytesToVectors === "function"
+            ? copilotMod.unpackFloat32BytesToVectors(bytes, chunks.length, dims)
+            : [];
+          for (let i = 0; i < chunks.length; i += 1) {
+            if (vecs[i]) vecMap.set(chunks[i].chunkId, vecs[i]);
+          }
+        }
+        const entry = { meta: catMeta, chunks, vectorsByChunkId: vecMap };
+        this._ragPaperMemCache.set(canonicalKey, entry);
+        return entry;
+      } catch (err) {
+        log(`Load RAG paper entry ${canonicalKey} failed: ${err}`);
+        return null;
+      }
+    }
+
+    async _clearRagIndex({ scopeKeys = null } = {}) {
+      const catalog = await this._ensureRagCatalogLoaded();
+      const rootDir = this._getRagRootDir();
+      const IOUtilsRef = getWinGlobal("IOUtils");
+      const PathUtilsRef = getWinGlobal("PathUtils");
+      const targetKeys = Array.isArray(scopeKeys) ? scopeKeys : Object.keys(catalog.papers || {});
+      for (const k of targetKeys) {
+        const rec = catalog.papers && catalog.papers[k];
+        if (!rec) continue;
+        if (rootDir && IOUtilsRef && PathUtilsRef && typeof IOUtilsRef.remove === "function") {
+          const slug = rec.fileSlug || this._ragFileSlug(k);
+          try { await IOUtilsRef.remove(PathUtilsRef.join(rootDir, "papers", `${slug}.json`), { ignoreAbsent: true }); } catch {}
+          try { await IOUtilsRef.remove(PathUtilsRef.join(rootDir, "papers", `${slug}.f32`), { ignoreAbsent: true }); } catch {}
+        }
+        delete catalog.papers[k];
+        if (this._ragPaperMemCache) this._ragPaperMemCache.delete(k);
+      }
+      await this._saveRagCatalog();
+    }
+
+    _summarizeRagCoverage(papers = []) {
+      const cat = (this._ragCatalog && this._ragCatalog.papers) || {};
+      const list = Array.isArray(papers) ? papers : [];
+      let pdfPapers = 0;
+      let indexedPapers = 0;
+      let indexedChunkCount = 0;
+      const unindexedPdfPapers = [];
+      for (const p of list) {
+        if (!p || !p.canonicalKey) continue;
+        if (p.hasPdf) pdfPapers += 1;
+        const rec = cat[p.canonicalKey];
+        if (rec && rec.chunkCount > 0) {
+          indexedPapers += 1;
+          indexedChunkCount += Number(rec.chunkCount) || 0;
+        } else if (p.hasPdf) {
+          unindexedPdfPapers.push(p);
+        }
+      }
+      return {
+        totalPapers: list.length,
+        pdfPapers,
+        indexedPapers,
+        unindexedPdfCount: unindexedPdfPapers.length,
+        unindexedPdfPapers,
+        indexedChunkCount,
+        model: (this._ragCatalog && this._ragCatalog.model) || "text-embedding-v4",
+        dimensions: (this._ragCatalog && this._ragCatalog.dimensions) || 512,
+      };
+    }
+
+    async _buildRagIndexForScope(papers = [], { hostWin = null, signal = null, onProgress = null, forceRebuild = false } = {}) {
+      const copilotMod = this._copilotModule;
+      if (!copilotMod || typeof copilotMod.chunkPaperForRag !== "function") {
+        throw new Error("RAG 模块未就绪");
+      }
+      const cfg = this.getConfig();
+      if (!cfg.apiToken) {
+        this.openPreferences(hostWin || getHostWindow());
+        throw new Error("请先配置明识 API Token 后再建立知识库全文索引。");
+      }
+      const catalog = await this._ensureRagCatalogLoaded();
+      const client = this.createClient(cfg, hostWin);
+      const dims = copilotMod.RAG_DEFAULT_EMBED_DIMS || 512;
+      const batchSize = copilotMod.RAG_EMBED_BATCH_SIZE || 10;
+      const candidates = (Array.isArray(papers) ? papers : []).filter((p) => {
+        if (!p || !p.canonicalKey || !p.hasPdf) return false;
+        if (!forceRebuild && catalog.papers[p.canonicalKey] && catalog.papers[p.canonicalKey].chunkCount > 0) {
+          return false;
+        }
+        return true;
+      });
+      const total = candidates.length;
+      if (!total) {
+        return { indexed: 0, skipped: 0, failed: 0, totalChunks: 0, aborted: false };
+      }
+
+      const win = hostWin || getHostWindow();
+      const setTo = getWinGlobal("setTimeout", win);
+      const yieldTick = () => (setTo ? new Promise((r) => (win ? setTo.bind(win) : setTo)(r, 12)) : Promise.resolve());
+
+      let indexed = 0;
+      let skipped = 0;
+      let failed = 0;
+      let totalChunks = 0;
+      let lastError = "";
+      let aborted = false;
+
+      for (let i = 0; i < total; i += 1) {
+        if (signal && signal.aborted) {
+          aborted = true;
+          break;
+        }
+        const p = candidates[i];
+        const shortName = String(p.shortLabel || p.title || "文献").slice(0, 26);
+        if (typeof onProgress === "function") {
+          onProgress({
+            done: i,
+            total,
+            indexed,
+            skipped,
+            failed,
+            totalChunks,
+            currentTitle: shortName,
+            stage: "extract",
+          });
+        }
+        try {
+          let itemObj = p.canonicalItem || (p.itemID && Zotero.Items ? Zotero.Items.get(p.itemID) : null);
+          if (!itemObj && p.itemKey && Zotero.Items && typeof Zotero.Items.getByLibraryAndKeyAsync === "function") {
+            try { itemObj = await Zotero.Items.getByLibraryAndKeyAsync(p.libraryID || 1, p.itemKey); } catch {}
+          }
+          if (!itemObj) {
+            skipped += 1;
+            continue;
+          }
+          const resolvedPdf = await resolveSourcePdfForItem(itemObj);
+          if (!resolvedPdf || !resolvedPdf.attachment) {
+            skipped += 1;
+            continue;
+          }
+          const activeReader = this._findReaderForCanonicalTarget(itemObj);
+          const textData = await this._readAttachmentTextData(resolvedPdf.attachment, activeReader);
+          const fullText = (textData && textData.fullText) || "";
+          const pages = (textData && textData.pages) || null;
+          if (!fullText && (!pages || !pages.length) && !(p.abstractText && p.abstractText.length >= 30)) {
+            skipped += 1;
+            continue;
+          }
+          const chunked = copilotMod.chunkPaperForRag({
+            canonicalKey: p.canonicalKey,
+            title: p.title,
+            shortLabel: p.shortLabel,
+            authors: p.authors,
+            year: p.year,
+            pages,
+            fullText,
+            totalPages: (textData && textData.totalPages) || 0,
+            abstractText: p.abstractText || "",
+          });
+          if (!chunked.chunks.length) {
+            skipped += 1;
+            continue;
+          }
+          const prevRec = catalog.papers[p.canonicalKey];
+          if (!forceRebuild && prevRec && prevRec.contentHash === chunked.contentHash && prevRec.chunkCount === chunked.chunks.length) {
+            skipped += 1;
+            continue;
+          }
+
+          const vectors = [];
+          let usedModel = "text-embedding-v4";
+          let usedDims = dims;
+          for (let off = 0; off < chunked.chunks.length; off += batchSize) {
+            if (signal && signal.aborted) {
+              aborted = true;
+              break;
+            }
+            const slice = chunked.chunks.slice(off, off + batchSize);
+            if (typeof onProgress === "function") {
+              onProgress({
+                done: i,
+                total,
+                indexed,
+                skipped,
+                failed,
+                totalChunks,
+                currentTitle: `${shortName} (${Math.min(off + slice.length, chunked.chunks.length)}/${chunked.chunks.length}块)`,
+                stage: "embed",
+              });
+            }
+            const res = await client.embedTexts(
+              slice.map((c) => c.embedText),
+              { dimensions: dims, textType: "document", signal }
+            );
+            if (res && res.model) usedModel = String(res.model);
+            if (res && Number(res.dimensions)) usedDims = Number(res.dimensions);
+            const batchVecs = Array.isArray(res && res.vectors) ? res.vectors : [];
+            if (batchVecs.length !== slice.length) {
+              throw new Error("向量返回条数与切片不一致");
+            }
+            for (const v of batchVecs) vectors.push(v);
+          }
+          if (aborted) break;
+
+          await this._saveRagPaperEntry(
+            p.canonicalKey,
+            {
+              title: chunked.title,
+              shortLabel: chunked.shortLabel,
+              authors: chunked.authors,
+              year: chunked.year,
+              contentHash: chunked.contentHash,
+              totalPages: chunked.totalPages,
+            },
+            chunked.chunks,
+            vectors,
+            { model: usedModel, dimensions: usedDims }
+          );
+          indexed += 1;
+          totalChunks += chunked.chunks.length;
+        } catch (err) {
+          if ((signal && signal.aborted) || (err && err.name === "AbortError")) {
+            aborted = true;
+            break;
+          }
+          failed += 1;
+          lastError = (err && err.message) || String(err);
+          log(`RAG index paper ${p.canonicalKey} failed: ${lastError}`);
+          // Stop early on hard auth / rate limit errors so we don't spam failed requests
+          if (err && (err.status === 401 || err.status === 403 || err.status === 429)) {
+            throw err;
+          }
+        }
+        await yieldTick();
+      }
+      if (typeof onProgress === "function") {
+        onProgress({ done: total, total, indexed, skipped, failed, totalChunks, currentTitle: "", stage: "done" });
+      }
+      return { indexed, skipped, failed, totalChunks, aborted, lastError };
+    }
+
+    async _retrieveRagContextForQuestion({
+      question,
+      scopeTitle = "全部文库",
+      scopePapers = [],
+      hostWin = null,
+      signal = null,
+      onStage = null,
+    } = {}) {
+      const copilotMod = this._copilotModule;
+      if (!copilotMod || typeof copilotMod.searchRagHybrid !== "function") return null;
+      const catalog = await this._ensureRagCatalogLoaded();
+      const catPapers = (catalog && catalog.papers) || {};
+      const scopedList = Array.isArray(scopePapers) ? scopePapers : [];
+
+      const indexedEntries = [];
+      for (const p of scopedList) {
+        if (!p || !p.canonicalKey || !catPapers[p.canonicalKey]) continue;
+        const loaded = await this._loadRagPaperEntry(p.canonicalKey);
+        if (loaded && Array.isArray(loaded.chunks) && loaded.chunks.length) {
+          indexedEntries.push(loaded);
+        }
+      }
+      if (!indexedEntries.length) return null;
+
+      const allChunks = [];
+      const vectorsByChunkId = new Map();
+      for (const entry of indexedEntries) {
+        for (const ch of entry.chunks) {
+          allChunks.push(ch);
+          const v = entry.vectorsByChunkId && entry.vectorsByChunkId.get(ch.chunkId);
+          if (v) vectorsByChunkId.set(ch.chunkId, v);
+        }
+      }
+
+      const cfg = this.getConfig();
+      const client = cfg.apiToken ? this.createClient(cfg, hostWin) : null;
+      const dims = Number(catalog.dimensions) || copilotMod.RAG_DEFAULT_EMBED_DIMS || 512;
+
+      // 1. Compute query embedding (graceful fallback to BM25-only on transient error)
+      let queryVector = null;
+      let usedVector = false;
+      if (client && vectorsByChunkId.size > 0) {
+        try {
+          if (typeof onStage === "function") onStage("正在向量检索知识库全文…");
+          const eRes = await client.embedTexts([question], { dimensions: dims, textType: "query", signal, timeoutMs: 20000 });
+          if (eRes && Array.isArray(eRes.vectors) && eRes.vectors[0] && eRes.vectors[0].length === dims) {
+            queryVector = new Float32Array(eRes.vectors[0]);
+            usedVector = true;
+          }
+        } catch (embErr) {
+          if ((signal && signal.aborted) || (embErr && embErr.name === "AbortError")) throw embErr;
+          log(`RAG query embedding fallback to BM25-only: ${embErr}`);
+        }
+      }
+
+      // 2. Local Hybrid Search: BM25 + Vector Cosine fused via weighted RRF -> Top 20
+      const candidates = copilotMod.searchRagHybrid({
+        query: question,
+        queryVector,
+        chunks: allChunks,
+        vectorsByChunkId,
+        topK: 20,
+        maxPerPaper: 5,
+      });
+
+      // 3. Cross-Encoder Rerank via qwen3-rerank (Top 20 -> Top 8, graceful fallback to RRF order)
+      let finalEvidence = candidates.slice(0, 8);
+      let usedRerank = false;
+      if (client && candidates.length >= 2) {
+        try {
+          if (typeof onStage === "function") onStage(`正在精排最相关原文（${candidates.length} → 8）…`);
+          const rRes = await client.rerankDocuments(
+            question,
+            candidates.map((c) => (c.chunk && (c.chunk.embedText || c.chunk.text)) || ""),
+            { topN: 8, signal, timeoutMs: 20000 }
+          );
+          if (rRes && Array.isArray(rRes.results) && rRes.results.length) {
+            finalEvidence = copilotMod.applyRagRerankResults(candidates, rRes.results, { topN: 8, maxPerPaper: 3 });
+            usedRerank = true;
+          }
+        } catch (rrErr) {
+          if ((signal && signal.aborted) || (rrErr && rrErr.name === "AbortError")) throw rrErr;
+          log(`RAG rerank fallback to RRF top-8: ${rrErr}`);
+        }
+      }
+
+      if (typeof onStage === "function") onStage("已命中原文证据，正在综合回答…");
+      const packed = copilotMod.packRagKnowledgeBaseContext({
+        scopeTitle,
+        query: question,
+        evidenceItems: finalEvidence,
+        scopePapers: scopedList,
+        indexedPaperCount: indexedEntries.length,
+        totalPaperCount: scopedList.length,
+        usedVector,
+        usedRerank,
+      });
+      return {
+        packed,
+        usedVector,
+        usedRerank,
+        indexedCount: indexedEntries.length,
+        totalCount: scopedList.length,
+      };
     }
 
     async _jumpToMultiPaperCitation(state, paperIndex, pageNum, hostWin, paperListOverride = null) {
@@ -19748,14 +20369,20 @@
           papers: [],
           turns: [],
           packed: null,
-          // Radar mode (up to 120 papers metadata + abstracts)
+          // Radar / Knowledge Base mode (full-library RAG + metadata fallback)
           radarScope: radarScope || "collection",
           radarCollectionName: "",
           radarHasCollection: false,
+          radarAllPapers: [],
           radarPapers: [],
           radarPacked: null,
           radarTurns: [],
           radarLoading: false,
+          ragIndexing: false,
+          ragProgressText: "",
+          ragProgressPct: 0,
+          ragAbortController: null,
+          ragStats: null,
           // General mode
           generalTurns: prevGeneralTurns,
           // Context capsules (Step 2)
@@ -20436,6 +21063,7 @@
         const reqScope = scopeName || state.radarScope || "collection";
         state.radarLoading = true;
         if (state.contextMode === "radar") render();
+        await this._ensureRagCatalogLoaded();
         let loaded = await this._loadLibraryCandidatesForPicker({ hostWin, scope: reqScope });
         if (reqScope === "collection" && !loaded.hasCollection) {
           loaded = await this._loadLibraryCandidatesForPicker({ hostWin, scope: "library" });
@@ -20443,7 +21071,9 @@
         state.radarHasCollection = loaded.hasCollection;
         state.radarCollectionName = loaded.collectionName;
         state.radarScope = loaded.hasCollection && reqScope === "collection" ? "collection" : "library";
+        state.radarAllPapers = loaded.items;
         state.radarPapers = loaded.items.slice(0, 120);
+        state.ragStats = this._summarizeRagCoverage(state.radarAllPapers);
         if (copilotMod && typeof copilotMod.buildLibraryRadarContext === "function") {
           state.radarPacked = copilotMod.buildLibraryRadarContext(state.radarPapers, {
             collectionName: state.radarScope === "collection" ? (state.radarCollectionName || "当前分类") : "全部文库",
@@ -20452,6 +21082,61 @@
         }
         state.radarLoading = false;
         if (state.contextMode === "radar") render();
+      };
+
+      const startRagIndexBuild = async ({ forceRebuild = false } = {}) => {
+        if (state.ragIndexing) {
+          if (state.ragAbortController) {
+            try { state.ragAbortController.abort(); } catch {}
+          }
+          return;
+        }
+        const scopeList = Array.isArray(state.radarAllPapers) && state.radarAllPapers.length
+          ? state.radarAllPapers
+          : state.radarPapers;
+        const AbortCtor = (hostWin && hostWin.AbortController) || (typeof AbortController === "function" ? AbortController : null);
+        const ctrl = AbortCtor ? new AbortCtor() : null;
+        state.ragIndexing = true;
+        state.ragAbortController = ctrl;
+        state.ragProgressPct = 2;
+        state.ragProgressText = "正在准备提取 PDF 全文…";
+        setModeError("radar", "");
+        render();
+        try {
+          const res = await this._buildRagIndexForScope(scopeList, {
+            hostWin,
+            signal: ctrl ? ctrl.signal : null,
+            forceRebuild,
+            onProgress: (info) => {
+              const pct = info.total > 0 ? Math.max(4, Math.min(99, Math.round((info.done / info.total) * 100))) : 100;
+              state.ragProgressPct = pct;
+              state.ragProgressText = info.currentTitle
+                ? `正在建立全文索引 ${info.done + 1}/${info.total} · ${info.currentTitle}`
+                : `已完成 ${info.indexed} 篇全文索引`;
+              state.ragStats = this._summarizeRagCoverage(scopeList);
+              if (state.contextMode === "radar") render();
+            },
+          });
+          state.ragStats = this._summarizeRagCoverage(scopeList);
+          if (res.aborted) {
+            state.ragProgressText = `已暂停，已保存 ${res.indexed} 篇（可随时继续补建）`;
+          } else if (res.indexed === 0 && res.failed > 0) {
+            setModeError("radar", `未能建立索引（${res.lastError || "请确认论文包含可提取文本的 PDF 附件"}）`);
+          } else {
+            const toast = createProgressToast("明识知识库：全文索引已更新", this.iconUrl);
+            toast.addDescription(`本次新增索引 ${res.indexed} 篇（${res.totalChunks} 段），当前范围已就绪 ${state.ragStats.indexedPapers}/${state.ragStats.pdfPapers} 篇。`);
+            toast.startCloseTimer(3600);
+          }
+        } catch (err) {
+          setModeError("radar", (err && err.message) || "建立全文索引失败");
+        } finally {
+          state.ragIndexing = false;
+          state.ragAbortController = null;
+          state.ragProgressPct = 0;
+          state.ragProgressText = "";
+          state.ragStats = this._summarizeRagCoverage(scopeList);
+          if (state.contextMode === "radar") render();
+        }
       };
 
       const getActiveTurns = () => {
@@ -20823,6 +21508,46 @@
               scopeLabel = sPage === ePage ? `第 ${sPage} 页` : `第 ${sPage}-${ePage} 页`;
             } else {
               scopeLabel = effectiveJobId ? "双语精读" : "";
+              // v0.11.0: Auto-RAG chunk selection for very long single PDFs (>21K chars) so middle sections are never truncated away
+              if (
+                !effectiveJobId
+                && effectiveContextText
+                && copilotMod
+                && typeof copilotMod.packSinglePaperRagContext === "function"
+                && effectiveContextText.length > (copilotMod.RAG_SINGLE_LONG_THRESHOLD_CHARS || 21000)
+              ) {
+                try {
+                  const cachedRag = await this._loadRagPaperEntry(cKey);
+                  let singleQVec = null;
+                  if (cachedRag && cachedRag.vectorsByChunkId && cachedRag.vectorsByChunkId.size > 0 && cfg.apiToken) {
+                    try {
+                      const embCli = this.createClient(cfg, hostWin);
+                      const dims = (cachedRag.meta && cachedRag.meta.dimensions) || copilotMod.RAG_DEFAULT_EMBED_DIMS || 512;
+                      const eRes = await embCli.embedTexts([question], { dimensions: dims, textType: "query", signal: abortController ? abortController.signal : undefined, timeoutMs: 12000 });
+                      if (eRes && Array.isArray(eRes.vectors) && eRes.vectors[0]) singleQVec = new Float32Array(eRes.vectors[0]);
+                    } catch {}
+                  }
+                  const singleRag = copilotMod.packSinglePaperRagContext({
+                    canonicalKey: cKey,
+                    title: (ctxInfo && ctxInfo.title) || "",
+                    pages: (ctxInfo && ctxInfo.pages) || null,
+                    fullText: effectiveContextText,
+                    totalPages: (ctxInfo && ctxInfo.totalPages) || 0,
+                    query: question,
+                    queryVector: singleQVec,
+                    cachedChunks: cachedRag ? cachedRag.chunks : null,
+                    cachedVectors: cachedRag ? cachedRag.vectorsByChunkId : null,
+                  });
+                  if (singleRag && singleRag.usedRag && singleRag.contextText) {
+                    effectiveContextText = singleRag.contextText;
+                    scopeLabel = singleRag.hitPages.length
+                      ? `长文检索 P${singleRag.hitPages.slice(0, 5).join(",")}`
+                      : "长文智能检索";
+                  }
+                } catch (sRagErr) {
+                  log(`Single-paper long RAG fallback: ${sRagErr}`);
+                }
+              }
               if (activePageNum > 0) {
                 if (effectiveJobId) {
                   if (copilotMod && typeof copilotMod.appendActivePageHintToQuestion === "function") {
@@ -21077,6 +21802,42 @@
             log(`Pre-stream ${mode} render warning: ${uiErr}`);
           }
 
+          // v0.11.0: Full-Library Hybrid RAG + Qwen3 Rerank in Knowledge Base mode whenever indexed papers exist
+          if (mode === "radar") {
+            const scopeList = Array.isArray(state.radarAllPapers) && state.radarAllPapers.length
+              ? state.radarAllPapers
+              : state.radarPapers;
+            const scopeTitle = state.radarScope === "collection"
+              ? (state.radarCollectionName || "当前分类")
+              : "全部文库";
+            const ragRes = await this._retrieveRagContextForQuestion({
+              question,
+              scopeTitle,
+              scopePapers: scopeList,
+              hostWin,
+              signal: abortController ? abortController.signal : undefined,
+              onStage: (stageTxt) => {
+                assistantTurn.ragStageText = stageTxt;
+                if ((state.contextMode || "multi") === "radar") {
+                  try { render(); } catch {}
+                }
+              },
+            });
+            if (ragRes && ragRes.packed) {
+              reqTitle = ragRes.packed.title;
+              reqMeta = ragRes.packed.metadata;
+              reqContext = ragRes.packed.contextText;
+              assistantTurn.ragCitedPapers = ragRes.packed.citedPapers || [];
+              assistantTurn.ragSources = ragRes.packed.evidenceSummary || [];
+              assistantTurn.ragMeta = {
+                indexedCount: ragRes.indexedCount,
+                totalCount: ragRes.totalCount,
+                usedVector: Boolean(ragRes.usedVector),
+                usedRerank: Boolean(ragRes.usedRerank),
+              };
+            }
+          }
+
           let lastRenderAt = 0;
           const client = this.createClient(cfg, hostWin);
           const result = await client.streamTextCopilotChat({
@@ -21090,6 +21851,7 @@
             signal: abortController ? abortController.signal : undefined,
             onReasoning: (_piece, fullReasoning) => {
               const now = Date.now();
+              assistantTurn.ragStageText = "";
               if (!assistantTurn.reasoningStartedAt) assistantTurn.reasoningStartedAt = now;
               assistantTurn.reasoning = fullReasoning;
               assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
@@ -21101,6 +21863,7 @@
             onDelta: (_piece, fullText) => {
               const now = Date.now();
               const firstChunk = !assistantTurn.content;
+              assistantTurn.ragStageText = "";
               assistantTurn.content = fullText;
               if (assistantTurn.reasoningStartedAt) {
                 assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
@@ -21950,29 +22713,92 @@
           if (state.radarHasCollection) {
             const cBtn = createHtmlEl(doc, "button", state.radarScope === "collection" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn", `${(state.radarCollectionName || "当前分类").slice(0, 12)}`);
             cBtn.type = "button";
-            cBtn.disabled = streamingNow;
-            cBtn.title = `扫描当前分类：${state.radarCollectionName || "当前分类"}`;
+            cBtn.disabled = streamingNow || state.ragIndexing;
+            cBtn.title = `检索当前分类：${state.radarCollectionName || "当前分类"}`;
             cBtn.addEventListener("click", () => void loadRadarScope("collection"));
             scopeSeg.appendChild(cBtn);
           }
           const lBtn = createHtmlEl(doc, "button", state.radarScope === "library" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn", "全部文库");
           lBtn.type = "button";
-          lBtn.disabled = streamingNow;
+          lBtn.disabled = streamingNow || state.ragIndexing;
           lBtn.addEventListener("click", () => void loadRadarScope("library"));
           scopeSeg.appendChild(lBtn);
           left.appendChild(scopeSeg);
-          left.appendChild(createHtmlEl(doc, "span", "ms-mp-ctx-sub", state.radarLoading ? "扫描中…" : `${state.radarPapers.length} 篇`));
+
+          const scopeTotalCount = (state.radarAllPapers && state.radarAllPapers.length) || state.radarPapers.length;
+          const ragStats = state.ragStats || this._summarizeRagCoverage(state.radarAllPapers && state.radarAllPapers.length ? state.radarAllPapers : state.radarPapers);
+          left.appendChild(createHtmlEl(doc, "span", "ms-mp-ctx-sub", state.radarLoading ? "扫描中…" : `${scopeTotalCount} 篇`));
+
+          const ragPillCls = state.ragIndexing
+            ? "ms-rag-pill is-running"
+            : (ragStats.indexedPapers > 0 ? "ms-rag-pill is-ready" : "ms-rag-pill");
+          const ragPillText = state.ragIndexing
+            ? "索引中…"
+            : (ragStats.indexedPapers > 0
+              ? `全文索引 ${ragStats.indexedPapers}/${Math.max(ragStats.pdfPapers, ragStats.indexedPapers)}`
+              : "未建全文索引");
+          const ragPill = createHtmlEl(doc, "span", ragPillCls, ragPillText);
+          ragPill.title = ragStats.indexedPapers > 0
+            ? `已本地索引 ${ragStats.indexedPapers} 篇 PDF（共 ${ragStats.indexedChunkCount} 块，模型 ${ragStats.model} · ${ragStats.dimensions}维，向量仅存在本机）`
+            : "建立全文索引后，可跨全库检索 PDF 正文、公式与实验数据并带页码跳转（索引仅保存在本地电脑）";
+          left.appendChild(ragPill);
 
           const right = createHtmlEl(doc, "div", "ms-mp-ctx-right");
+          if (state.ragIndexing) {
+            const stopIdxBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn is-active", "停止");
+            stopIdxBtn.type = "button";
+            stopIdxBtn.dataset.msAct = "rag-stop";
+            stopIdxBtn.title = "暂停全文索引（已完成论文已保存在本地）";
+            stopIdxBtn.addEventListener("click", () => void startRagIndexBuild());
+            right.appendChild(stopIdxBtn);
+          } else if (ragStats.unindexedPdfCount > 0) {
+            const idxBtnLabel = ragStats.indexedPapers > 0
+              ? `⚡ 补建 (+${ragStats.unindexedPdfCount})`
+              : "⚡ 建全文索引";
+            const idxBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn is-active", idxBtnLabel);
+            idxBtn.type = "button";
+            idxBtn.dataset.msAct = "rag-index";
+            idxBtn.disabled = streamingNow || state.radarLoading;
+            idxBtn.title = `为当前范围未索引的 ${ragStats.unindexedPdfCount} 篇 PDF 建立本地混合 RAG 索引（不上传 PDF，明识服务器不存储原文）`;
+            idxBtn.addEventListener("click", () => void startRagIndexBuild({ forceRebuild: false }));
+            right.appendChild(idxBtn);
+          } else if (ragStats.indexedPapers > 0) {
+            const clrBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "清空索引");
+            clrBtn.type = "button";
+            clrBtn.dataset.msAct = "rag-clear";
+            clrBtn.disabled = streamingNow;
+            clrBtn.title = "清除当前范围的本地 RAG 向量索引";
+            clrBtn.addEventListener("click", async () => {
+              const keys = (state.radarAllPapers && state.radarAllPapers.length ? state.radarAllPapers : state.radarPapers).map((x) => x.canonicalKey).filter(Boolean);
+              await this._clearRagIndex({ scopeKeys: keys });
+              state.ragStats = this._summarizeRagCoverage(state.radarAllPapers && state.radarAllPapers.length ? state.radarAllPapers : state.radarPapers);
+              render();
+            });
+            right.appendChild(clrBtn);
+          }
           const refBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "↻ 刷新");
           refBtn.type = "button";
-          refBtn.disabled = streamingNow;
-          refBtn.title = "重新扫描当前范围的文献题录与摘要";
+          refBtn.disabled = streamingNow || state.ragIndexing;
+          refBtn.title = "重新扫描当前范围的文献列表与本地索引状态";
           refBtn.addEventListener("click", () => void loadRadarScope(state.radarScope));
           right.appendChild(refBtn);
           sumRow.appendChild(left);
           sumRow.appendChild(right);
           pBar.appendChild(sumRow);
+
+          if (state.ragIndexing) {
+            const prog = createHtmlEl(doc, "div", "ms-rag-prog");
+            const pRow = createHtmlEl(doc, "div", "ms-rag-prog-row");
+            pRow.appendChild(createHtmlEl(doc, "span", "ms-rag-prog-txt", state.ragProgressText || "正在建立全文索引…"));
+            pRow.appendChild(createHtmlEl(doc, "span", "", `${state.ragProgressPct || 0}%`));
+            const track = createHtmlEl(doc, "div", "ms-rag-prog-track");
+            const fill = createHtmlEl(doc, "div", "ms-rag-prog-fill");
+            fill.style.width = `${Math.max(4, Math.min(100, state.ragProgressPct || 0))}%`;
+            track.appendChild(fill);
+            prog.appendChild(pRow);
+            prog.appendChild(track);
+            pBar.appendChild(prog);
+          }
           root.appendChild(pBar);
         }
 
@@ -22637,16 +23463,22 @@
         if (!activeTurns.length) {
           const wel = createHtmlEl(doc, "div", "ms-mp-welcome");
           wel.appendChild(createMingSeekLogoSvg(doc, 38));
+          const radarTotalWelcome = (state.radarAllPapers && state.radarAllPapers.length) || state.radarPapers.length;
+          const radarRagWelcome = state.ragStats || this._summarizeRagCoverage(state.radarAllPapers && state.radarAllPapers.length ? state.radarAllPapers : state.radarPapers);
           const titleMap = {
             single: state.singleItem ? `单篇深度研读` : "选择一篇论文开始精读",
             multi: `跨文献深度对比与综述（${state.papers.length} 篇）`,
-            radar: `个人文献知识库（${state.radarPapers.length} 篇）`,
+            radar: radarRagWelcome.indexedPapers > 0
+              ? `个人文献知识库 · RAG 全文已就绪（${radarRagWelcome.indexedPapers}/${radarTotalWelcome} 篇）`
+              : `个人文献知识库（${radarTotalWelcome} 篇）`,
             general: "明识 AI 通用学术助手",
           };
           const subMap = {
             single: "无需打开 PDF 即可直接通读全文，支持附带你的高亮批注、子笔记与截图，聊天历史与 PDF 右侧栏实时互通。",
             multi: "自动生成多列对比表、撰写 Related Work、拆解方法公式与找研究空白；每条结论附 [文献# P页码] 点击直跳对应论文。",
-            radar: "直接向当前分类或全部文库提问（覆盖多达 120 篇题录与摘要），快速查找相关论文、聚类选题、挑选必读文献，并可一键拉入多文献深读。",
+            radar: radarRagWelcome.indexedPapers > 0
+              ? "已启用「向量语义 + BM25 关键词 + Qwen3 精排」本地混合 RAG，可直接查正文公式、实验与方法细节，每条引用直跳原文页码。"
+              : "可直接按题录与摘要快速查论文、聚类选题；点击上方「⚡ 建全文索引」即可解锁全库 PDF 正文 RAG 检索（索引仅存本地电脑）。",
             general: "不绑定任何论文，随时润色学术英文、中英专业互译、拆解公式代码，点击下方指令会挂载到输入框，填好内容后按 Enter 发送。",
           };
           wel.appendChild(createHtmlEl(doc, "h3", "", titleMap[activeMode] || titleMap.multi));
@@ -22734,6 +23566,10 @@
             aHead.appendChild(createHtmlEl(doc, "span", "", headNames[activeMode] || "明识 AI"));
             if (turn.templateName) aHead.appendChild(createHtmlEl(doc, "span", "ms-mp-ai-sub", `· 模板：${turn.templateName}`));
             if (turn.scopeLabel && activeMode === "single") aHead.appendChild(createHtmlEl(doc, "span", "ms-mp-ai-sub", `· ${turn.scopeLabel}`));
+            if (turn.ragMeta && activeMode === "radar") {
+              const ragLbl = turn.ragMeta.usedRerank ? "· RAG 全文精排" : "· RAG 全文检索";
+              aHead.appendChild(createHtmlEl(doc, "span", "ms-mp-ai-sub", ragLbl));
+            }
             if (turn.visionUsed) aHead.appendChild(createHtmlEl(doc, "span", "ms-mp-ai-sub", "· 视觉识图"));
             if (turn.model) aHead.appendChild(createHtmlEl(doc, "span", "ms-mp-ai-sub", `· ${turn.model}`));
             aEl.appendChild(aHead);
@@ -22769,19 +23605,61 @@
             if (turn.content || !turn.reasoning) {
               const bodyEl = createHtmlEl(doc, "div", "ms-mp-ai-body");
               if (turn.pending) bodyEl.dataset.msLiveMpBody = "1";
-              const rawText = turn.content || (turn.pending ? "正在分析思考…" : "");
+              const rawText = turn.content || (turn.pending ? (turn.ragStageText || "正在分析思考…") : "");
               const normText = copilotMod && typeof copilotMod.normalizeBareMathInText === "function"
                 ? copilotMod.normalizeBareMathInText(rawText)
                 : rawText;
+              const citeListOverride = (activeMode === "radar" && Array.isArray(turn.ragCitedPapers) && turn.ragCitedPapers.length)
+                ? turn.ragCitedPapers
+                : null;
               renderMarkdownToElement(doc, bodyEl, normText, copilotMod, {
                 onCiteClick: activeMode === "single" && state.singleItem
                   ? (pNum) => { void this.navigateToPaperPage(state.singleItem, pNum, hostWin); }
                   : null,
                 onPaperCiteClick: (activeMode === "multi" || activeMode === "radar")
-                  ? (pIdx, pPage) => { void this._jumpToMultiPaperCitation(state, pIdx, pPage, hostWin); }
+                  ? (pIdx, pPage) => { void this._jumpToMultiPaperCitation(state, pIdx, pPage, hostWin, citeListOverride); }
                   : null,
               });
               aEl.appendChild(bodyEl);
+            }
+
+            if (activeMode === "radar" && Array.isArray(turn.ragSources) && turn.ragSources.length) {
+              const srcBox = createHtmlEl(doc, "div", "ms-rag-sources");
+              const uniquePaperCnt = new Set(turn.ragSources.map((s) => s.canonicalKey)).size;
+              const expanded = turn.ragSourcesOpen !== false;
+              const togBtn = createHtmlEl(
+                doc,
+                "button",
+                "ms-rag-src-toggle",
+                `检索依据：命中 ${uniquePaperCnt} 篇 · ${turn.ragSources.length} 处原文 ${expanded ? "▾" : "▸"}`
+              );
+              togBtn.type = "button";
+              togBtn.addEventListener("click", () => {
+                turn.ragSourcesOpen = !expanded;
+                render();
+              });
+              srcBox.appendChild(togBtn);
+              if (expanded) {
+                const sList = createHtmlEl(doc, "div", "ms-rag-src-list");
+                const citeListOverride = Array.isArray(turn.ragCitedPapers) && turn.ragCitedPapers.length
+                  ? turn.ragCitedPapers
+                  : state.radarPapers;
+                turn.ragSources.forEach((src) => {
+                  const chip = createHtmlEl(doc, "button", "ms-rag-src-chip");
+                  chip.type = "button";
+                  chip.title = `${src.title}\n第 ${src.pageNumber} 页：${src.preview}`;
+                  chip.appendChild(createHtmlEl(doc, "span", "", `[文献${src.paperIndex} P${src.pageNumber}] ${String(src.shortLabel || "").slice(0, 18)}`));
+                  if (src.score > 0) {
+                    chip.appendChild(createHtmlEl(doc, "span", "ms-rag-src-score", `${Math.round(src.score * 100)}%`));
+                  }
+                  chip.addEventListener("click", () => {
+                    void this._jumpToMultiPaperCitation(state, src.paperIndex, src.pageNumber, hostWin, citeListOverride);
+                  });
+                  sList.appendChild(chip);
+                });
+                srcBox.appendChild(sList);
+              }
+              aEl.appendChild(srcBox);
             }
 
             if (!turn.pending && turn.content) {
@@ -22942,14 +23820,17 @@
               }
 
               // Killer Radar workflow: one-click promote cited papers straight into deep Multi-Paper comparison!
-              if (activeMode === "radar" && state.radarPapers.length && copilotMod && typeof copilotMod.extractCitedPaperIndices === "function") {
-                const citedIdx = copilotMod.extractCitedPaperIndices(turn.content, state.radarPapers.length).slice(0, maxItems);
+              const radarPromoteList = (Array.isArray(turn.ragCitedPapers) && turn.ragCitedPapers.length)
+                ? turn.ragCitedPapers
+                : state.radarPapers;
+              if (activeMode === "radar" && radarPromoteList.length && copilotMod && typeof copilotMod.extractCitedPaperIndices === "function") {
+                const citedIdx = copilotMod.extractCitedPaperIndices(turn.content, radarPromoteList.length).slice(0, maxItems);
                 if (citedIdx.length >= 1) {
                   const promoBtn = createHtmlEl(doc, "button", "ms-mp-promote-btn", `✨ 将提及的 ${citedIdx.length} 篇拉入多文献深读`);
                   promoBtn.type = "button";
                   promoBtn.addEventListener("click", async () => {
                     const chosenItems = citedIdx
-                      .map((idx1) => state.radarPapers[idx1 - 1])
+                      .map((idx1) => radarPromoteList[idx1 - 1])
                       .filter(Boolean)
                       .map((r) => r.canonicalItem || (r.itemID && Zotero.Items ? Zotero.Items.get(r.itemID) : null))
                       .filter(Boolean);
@@ -23970,6 +24851,9 @@
       } catch {}
       if (this._batchState && this._batchState.abortController) {
         try { this._batchState.abortController.abort(); } catch {}
+      }
+      if (this._multiPaperState && this._multiPaperState.ragAbortController) {
+        try { this._multiPaperState.ragAbortController.abort(); } catch {}
       }
       if (this._shortcutCleanups) {
         for (const fn of this._shortcutCleanups.values()) {

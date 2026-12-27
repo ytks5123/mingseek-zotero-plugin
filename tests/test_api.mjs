@@ -168,3 +168,65 @@ test("toByteArray handles cross-realm Uint8Array from another JS compartment", (
   assert.equal(converted.byteLength, 8);
   assert.equal(Buffer.from(converted).toString("ascii"), "%PDF-1.7");
 });
+
+test("v0.11.0 MingSeekApiClient embedTexts and rerankDocuments hit RAG proxy endpoints with auth and payload", async () => {
+  const seen = [];
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf-8")) : null;
+    seen.push({ url: req.url, auth: req.headers.authorization, body });
+
+    if (req.url === "/v1/copilot/embeddings") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({
+        ok: true,
+        model: "text-embedding-v4",
+        dimensions: body.dimensions,
+        vectors: body.texts.map((_, i) => Array(body.dimensions).fill((i + 1) * 0.1)),
+        usage: { prompt_tokens: 42, total_tokens: 42 },
+      }));
+      return;
+    }
+    if (req.url === "/v1/copilot/rerank") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({
+        ok: true,
+        model: "qwen3-rerank",
+        results: [
+          { index: 1, relevance_score: 0.92 },
+          { index: 0, relevance_score: 0.35 },
+        ],
+        usage: { prompt_tokens: 80, total_tokens: 80 },
+      }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  try {
+    const client = new MingSeekApiClient({
+      serverUrl: `http://127.0.0.1:${port}`,
+      apiToken: "msk_rag_test_tok",
+      fetchImpl: fetch,
+    });
+    const emb = await client.embedTexts(["chunk A", "chunk B"], { dimensions: 512, textType: "document" });
+    assert.equal(emb.model, "text-embedding-v4");
+    assert.equal(emb.vectors.length, 2);
+    assert.equal(emb.vectors[0].length, 512);
+
+    const rr = await client.rerankDocuments("FJSP DRL", ["GA doc", "PPO FJSP doc"], { topN: 2 });
+    assert.equal(rr.model, "qwen3-rerank");
+    assert.deepEqual(rr.results.map((r) => r.index), [1, 0]);
+
+    assert.equal(seen[0].auth, "Bearer msk_rag_test_tok");
+    assert.equal(seen[0].body.dimensions, 512);
+    assert.equal(seen[0].body.text_type, "document");
+    assert.equal(seen[1].body.top_n, 2);
+  } finally {
+    server.close();
+  }
+});

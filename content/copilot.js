@@ -7150,6 +7150,724 @@ ${parts.join("\n")}
     };
   }
 
+  // =========================================================================
+  // Local Hybrid RAG Engine (v0.11.0): Chunking, Bilingual BM25, Vector Cosine,
+  // Weighted RRF, Cross-Encoder Rerank Fusion, Binary Float32 Codec & Packing
+  // =========================================================================
+
+  const RAG_INDEX_SCHEMA_VERSION = 1;
+  const RAG_DEFAULT_EMBED_DIMS = 512;
+  const RAG_EMBED_BATCH_SIZE = 10;
+  const RAG_DEFAULT_CHUNK_CHARS = 880;
+  const RAG_DEFAULT_OVERLAP_CHARS = 140;
+  const RAG_MAX_CHUNKS_PER_PAPER = 90;
+  const RAG_SINGLE_LONG_THRESHOLD_CHARS = 21000;
+
+  const _RAG_STOPWORDS_EN = new Set([
+    "the", "and", "for", "that", "with", "this", "from", "are", "was", "were", "have", "has",
+    "had", "not", "but", "can", "will", "into", "their", "they", "which", "these", "those",
+    "also", "been", "such", "than", "then", "when", "where", "what", "who", "how", "why",
+    "our", "your", "its", "more", "most", "some", "any", "all", "each", "other", "about",
+    "over", "under", "between", "through", "during", "before", "after", "above", "below",
+    "paper", "study", "using", "used", "based", "propose", "proposed", "show", "shown", "results",
+  ]);
+  const _RAG_STOPWORDS_ZH = new Set([
+    "的", "了", "在", "是", "和", "与", "或", "及", "对", "为", "以", "中", "上", "下",
+    "从", "到", "有", "我", "你", "他", "它", "这", "那", "个", "种", "被", "把", "将",
+    "请", "帮", "吗", "呢", "啊", "吧", "什么", "哪些", "如何", "怎么", "怎样", "论文",
+    "文献", "文章", "研究", "介绍", "说明", "关于", "问题", "一下", "一下儿",
+  ]);
+
+  function hashRagContent(text) {
+    const s = String(text || "");
+    let h = 0x811c9dc5;
+    const step = s.length > 80000 ? Math.max(1, Math.floor(s.length / 40000)) : 1;
+    for (let i = 0; i < s.length; i += step) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return `${(h >>> 0).toString(16).padStart(8, "0")}-${s.length}`;
+  }
+
+  function stripTrailingReferencesFromPages(pages) {
+    const list = Array.isArray(pages) ? pages.map((p) => String(p || "")) : [];
+    if (list.length < 3) return list;
+    const startScan = Math.max(1, Math.floor(list.length * 0.58));
+    let refPageIdx = -1;
+    let refLineOffset = -1;
+    const refHeadingRe = /^\s*(?:\d+(?:\.\d+)*\.?\s*)?(?:references|bibliography|works\s+cited|literature\s+cited|参考文献)\s*$/i;
+    for (let i = startScan; i < list.length; i += 1) {
+      const lines = list[i].split(/\r?\n/);
+      for (let li = 0; li < lines.length; li += 1) {
+        const ln = lines[li].trim();
+        if (ln.length <= 40 && refHeadingRe.test(ln)) {
+          refPageIdx = i;
+          refLineOffset = li;
+          break;
+        }
+      }
+      if (refPageIdx >= 0) break;
+    }
+    if (refPageIdx < 0) return list;
+    const trimmed = list.slice(0, refPageIdx + 1);
+    const keepHead = list[refPageIdx].split(/\r?\n/).slice(0, refLineOffset).join("\n").trim();
+    trimmed[refPageIdx] = keepHead;
+    // Safety: never drop almost the entire document
+    const keptChars = trimmed.reduce((acc, s) => acc + s.trim().length, 0);
+    const origChars = list.reduce((acc, s) => acc + s.trim().length, 0);
+    if (origChars > 0 && keptChars < origChars * 0.25) return list;
+    return trimmed;
+  }
+
+  function _normalizePagesForRag(pages, fullText, totalPages) {
+    if (Array.isArray(pages) && pages.some((p) => String(p || "").trim().length > 0)) {
+      return pages.map((p, idx) => ({ pageNumber: idx + 1, text: String(p || "").trim() }));
+    }
+    const raw = String(fullText || "").trim();
+    if (!raw) return [];
+    // Parse existing `--- [第 N 页] ---` markers if present
+    const markerRe = /^---\s*\[第\s*(\d+)\s*页\]\s*---\s*$/gm;
+    const matches = [];
+    let m;
+    while ((m = markerRe.exec(raw)) !== null) {
+      matches.push({ pageNumber: Math.max(1, parseInt(m[1], 10) || 1), start: m.index, end: m.index + m[0].length });
+    }
+    if (matches.length >= 2) {
+      const out = [];
+      for (let i = 0; i < matches.length; i += 1) {
+        const nextStart = i + 1 < matches.length ? matches[i + 1].start : raw.length;
+        const body = raw.slice(matches[i].end, nextStart).trim();
+        if (body) out.push({ pageNumber: matches[i].pageNumber, text: body });
+      }
+      if (out.length) return out;
+    }
+    if (raw.includes("\f")) {
+      const parts = raw.split("\f").map((s) => s.trim());
+      if (parts.length >= 2) {
+        return parts.map((text, idx) => ({ pageNumber: idx + 1, text }));
+      }
+    }
+    // Pseudo-page split proportional to totalPages so citations still land near the right page
+    const estPages = Math.max(1, Math.min(200, Number(totalPages) || Math.ceil(raw.length / 3200)));
+    if (estPages === 1) return [{ pageNumber: 1, text: raw }];
+    const perPage = Math.ceil(raw.length / estPages);
+    const out = [];
+    for (let i = 0; i < estPages; i += 1) {
+      const seg = raw.slice(i * perPage, (i + 1) * perPage).trim();
+      if (seg) out.push({ pageNumber: i + 1, text: seg });
+    }
+    return out;
+  }
+
+  function _splitTextIntoRagWindows(text, maxChunkChars, overlapChars) {
+    const clean = String(text || "")
+      .replace(/\r\n/g, "\n")
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    if (!clean) return [];
+    if (clean.length <= maxChunkChars) return [clean];
+
+    const stepMin = Math.max(180, maxChunkChars - Math.min(overlapChars, Math.floor(maxChunkChars * 0.35)));
+    const chunks = [];
+    let pos = 0;
+    while (pos < clean.length) {
+      let end = Math.min(clean.length, pos + maxChunkChars);
+      if (end < clean.length) {
+        const searchFrom = Math.min(end, pos + Math.floor(maxChunkChars * 0.6));
+        const slice = clean.slice(searchFrom, end);
+        let cutRel = slice.lastIndexOf("\n\n");
+        if (cutRel < 0) cutRel = slice.lastIndexOf("\n");
+        if (cutRel < 0) {
+          const sentM = slice.match(/.*[.!?。！？;；]\s+/s);
+          if (sentM) cutRel = sentM[0].length - 1;
+        }
+        if (cutRel < 0) cutRel = slice.lastIndexOf(" ");
+        if (cutRel > 20) end = searchFrom + cutRel + 1;
+      }
+      const piece = clean.slice(pos, end).trim();
+      if (piece.length >= 24) chunks.push(piece);
+      if (end >= clean.length) break;
+      const nextPos = Math.max(pos + Math.floor(stepMin * 0.5), end - overlapChars);
+      pos = nextPos > pos ? nextPos : end;
+    }
+    return chunks;
+  }
+
+  function chunkPaperForRag({
+    canonicalKey = "",
+    title = "",
+    shortLabel = "",
+    authors = "",
+    year = "",
+    pages = null,
+    fullText = "",
+    totalPages = 0,
+    abstractText = "",
+    maxChunkChars = RAG_DEFAULT_CHUNK_CHARS,
+    overlapChars = RAG_DEFAULT_OVERLAP_CHARS,
+    maxChunks = RAG_MAX_CHUNKS_PER_PAPER,
+  } = {}) {
+    const cleanTitle = String(title || "未命名文献").trim().slice(0, 180);
+    const cleanShort = String(shortLabel || cleanTitle.slice(0, 32)).trim();
+    const cleanAuthors = String(authors || "").trim().slice(0, 100);
+    const cleanYear = String(year || "").trim().slice(0, 8);
+    const headerPrefix = `[${cleanTitle}${cleanAuthors ? ` | ${cleanAuthors}` : ""}${cleanYear ? ` (${cleanYear})` : ""}]`;
+
+    const rawPageObjs = _normalizePagesForRag(pages, fullText, totalPages);
+    const strippedTexts = stripTrailingReferencesFromPages(rawPageObjs.map((p) => p.text));
+    const pageObjs = rawPageObjs
+      .slice(0, strippedTexts.length)
+      .map((p, idx) => ({ pageNumber: p.pageNumber, text: strippedTexts[idx] }))
+      .filter((p) => p.text && p.text.trim().length >= 20);
+
+    const hashSeed = `${cleanTitle}|${String(abstractText || "").slice(0, 300)}|${pageObjs.map((p) => p.text).join("\n")}`;
+    const contentHash = hashRagContent(hashSeed);
+
+    const chunks = [];
+    const safeMax = Math.max(4, Math.min(200, Number(maxChunks) || RAG_MAX_CHUNKS_PER_PAPER));
+    const safeChunkChars = Math.max(300, Math.min(1800, Number(maxChunkChars) || RAG_DEFAULT_CHUNK_CHARS));
+    const safeOverlap = Math.max(0, Math.min(Math.floor(safeChunkChars * 0.35), Number(overlapChars) || RAG_DEFAULT_OVERLAP_CHARS));
+
+    const cleanAbs = String(abstractText || "").trim();
+    if (cleanAbs.length >= 30) {
+      const absText = cleanAbs.slice(0, safeChunkChars);
+      chunks.push({
+        chunkId: `${canonicalKey}::0`,
+        canonicalKey,
+        pageNumber: 1,
+        chunkIndex: 0,
+        isAbstract: true,
+        text: absText,
+        embedText: `${headerPrefix} [摘要 / Abstract]\n${absText}`,
+        charLen: absText.length,
+      });
+    }
+
+    let nextIdx = chunks.length;
+    for (const po of pageObjs) {
+      if (chunks.length >= safeMax) break;
+      const windows = _splitTextIntoRagWindows(po.text, safeChunkChars, safeOverlap);
+      for (const w of windows) {
+        if (chunks.length >= safeMax) break;
+        chunks.push({
+          chunkId: `${canonicalKey}::${nextIdx}`,
+          canonicalKey,
+          pageNumber: po.pageNumber,
+          chunkIndex: nextIdx,
+          isAbstract: false,
+          text: w,
+          embedText: `${headerPrefix} [第 ${po.pageNumber} 页]\n${w}`,
+          charLen: w.length,
+        });
+        nextIdx += 1;
+      }
+    }
+
+    const resolvedPages = Math.max(
+      Number(totalPages) || 0,
+      rawPageObjs.length ? rawPageObjs[rawPageObjs.length - 1].pageNumber : 0
+    );
+
+    return {
+      canonicalKey,
+      title: cleanTitle,
+      shortLabel: cleanShort,
+      authors: cleanAuthors,
+      year: cleanYear,
+      totalPages: resolvedPages,
+      contentHash,
+      chunks,
+    };
+  }
+
+  function tokenizeForRagBm25(text) {
+    const s = String(text || "").toLowerCase();
+    if (!s) return [];
+    const tokens = [];
+
+    // 1. Alphanumeric & technical hyphenated words (FJSP, NSGA-II, bge-m3, resnet50, etc.)
+    const enMatches = s.match(/[a-z0-9]+(?:[-_./][a-z0-9]+)*/g);
+    if (enMatches) {
+      for (let i = 0; i < enMatches.length; i += 1) {
+        const raw = enMatches[i];
+        if (raw.length < 2 || raw.length > 48) continue;
+        if (_RAG_STOPWORDS_EN.has(raw)) continue;
+        tokens.push(raw);
+        // Also emit sub-parts for hyphenated terms like `nsga-ii` -> `nsga`
+        if (raw.includes("-") || raw.includes("_")) {
+          const parts = raw.split(/[-_]+/);
+          for (const p of parts) {
+            if (p.length >= 2 && !_RAG_STOPWORDS_EN.has(p)) tokens.push(p);
+          }
+        }
+        // Lightweight plural stem (`algorithms` -> `algorithm`, `networks` -> `network`)
+        if (raw.length >= 5 && raw.endsWith("s") && !raw.endsWith("ss") && !raw.endsWith("us") && !raw.endsWith("is")) {
+          tokens.push(raw.slice(0, -1));
+        }
+      }
+    }
+
+    // 2. CJK runs: emit bigrams + unigrams for strong Chinese recall without external tokenizer
+    const zhMatches = s.match(/[\u4e00-\u9fff]{1,}/g);
+    if (zhMatches) {
+      for (let i = 0; i < zhMatches.length; i += 1) {
+        const run = zhMatches[i];
+        if (run.length === 1) {
+          if (!_RAG_STOPWORDS_ZH.has(run)) tokens.push(run);
+          continue;
+        }
+        for (let j = 0; j < run.length; j += 1) {
+          const ch = run[j];
+          if (!_RAG_STOPWORDS_ZH.has(ch)) tokens.push(ch);
+          if (j + 1 < run.length) {
+            const bg = run.slice(j, j + 2);
+            if (!_RAG_STOPWORDS_ZH.has(bg)) tokens.push(bg);
+          }
+        }
+      }
+    }
+    return tokens;
+  }
+
+  function cosineSimilarityFloat32(vecA, vecB) {
+    if (!vecA || !vecB || !vecA.length || vecA.length !== vecB.length) return 0;
+    let dot = 0;
+    let normA = 0;
+    let normB = 0;
+    for (let i = 0; i < vecA.length; i += 1) {
+      const a = vecA[i];
+      const b = vecB[i];
+      dot += a * b;
+      normA += a * a;
+      normB += b * b;
+    }
+    if (normA <= 0 || normB <= 0) return 0;
+    return dot / Math.sqrt(normA * normB);
+  }
+
+  function searchRagHybrid({
+    query = "",
+    queryVector = null,
+    chunks = [],
+    vectorsByChunkId = null,
+    topK = 20,
+    rrfK = 60,
+    maxPerPaper = 5,
+    bm25Weight = 1.0,
+    vectorWeight = 1.35,
+  } = {}) {
+    const list = Array.isArray(chunks) ? chunks : [];
+    if (!list.length) return [];
+
+    const qTokens = tokenizeForRagBm25(query);
+    const qTermSet = new Set(qTokens);
+    const N = list.length;
+
+    // 1. BM25 lexical scoring
+    const bm25Scores = new Float64Array(N);
+    const bm25Ranked = [];
+    if (qTermSet.size > 0) {
+      const df = new Map();
+      const docTfs = new Array(N);
+      let totalLen = 0;
+      for (let i = 0; i < N; i += 1) {
+        const c = list[i];
+        const toks = tokenizeForRagBm25(c.embedText || c.text || "");
+        totalLen += toks.length;
+        const tf = new Map();
+        for (let j = 0; j < toks.length; j += 1) {
+          const tk = toks[j];
+          if (!qTermSet.has(tk)) continue;
+          tf.set(tk, (tf.get(tk) || 0) + 1);
+        }
+        docTfs[i] = { tf, len: Math.max(1, toks.length) };
+        for (const tk of tf.keys()) {
+          df.set(tk, (df.get(tk) || 0) + 1);
+        }
+      }
+      const avgdl = Math.max(1, totalLen / N);
+      const k1 = 1.5;
+      const b = 0.75;
+      for (let i = 0; i < N; i += 1) {
+        const { tf, len } = docTfs[i];
+        if (!tf.size) continue;
+        let score = 0;
+        for (const [tk, freq] of tf.entries()) {
+          const d = df.get(tk) || 0;
+          const idf = Math.log(1 + (N - d + 0.5) / (d + 0.5));
+          const boost = tk.length >= 2 ? 1.25 : 0.6;
+          score += boost * idf * ((freq * (k1 + 1)) / (freq + k1 * (1 - b + b * (len / avgdl))));
+        }
+        if (score > 0) {
+          bm25Scores[i] = score;
+          bm25Ranked.push({ idx: i, score });
+        }
+      }
+      bm25Ranked.sort((a, b2) => b2.score - a.score);
+    }
+
+    // 2. Dense vector cosine scoring
+    const vecScores = new Float64Array(N);
+    const vecRanked = [];
+    const hasQVec = Boolean(queryVector && queryVector.length >= 32);
+    if (hasQVec) {
+      for (let i = 0; i < N; i += 1) {
+        const c = list[i];
+        let v = c.vector || null;
+        if (!v && vectorsByChunkId) {
+          v = typeof vectorsByChunkId.get === "function"
+            ? vectorsByChunkId.get(c.chunkId)
+            : vectorsByChunkId[c.chunkId];
+        }
+        if (!v || v.length !== queryVector.length) continue;
+        const sim = cosineSimilarityFloat32(queryVector, v);
+        vecScores[i] = sim;
+        if (sim > 0.08) vecRanked.push({ idx: i, score: sim });
+      }
+      vecRanked.sort((a, b2) => b2.score - a.score);
+    }
+
+    // 3. Reciprocal Rank Fusion (RRF)
+    const bm25RankMap = new Map();
+    const vecRankMap = new Map();
+    const candidateIdxSet = new Set();
+    const bm25Pool = Math.max(topK * 2, 40);
+    const vecPool = Math.max(topK * 2, 40);
+    for (let r = 0; r < Math.min(bm25Ranked.length, bm25Pool); r += 1) {
+      bm25RankMap.set(bm25Ranked[r].idx, r + 1);
+      candidateIdxSet.add(bm25Ranked[r].idx);
+    }
+    for (let r = 0; r < Math.min(vecRanked.length, vecPool); r += 1) {
+      vecRankMap.set(vecRanked[r].idx, r + 1);
+      candidateIdxSet.add(vecRanked[r].idx);
+    }
+
+    // If neither produced hits (e.g., ultra-short vague query), take top vector or first chunks
+    if (!candidateIdxSet.size) {
+      for (let i = 0; i < Math.min(N, topK); i += 1) candidateIdxSet.add(i);
+    }
+
+    const fused = [];
+    for (const idx of candidateIdxSet) {
+      const br = bm25RankMap.get(idx) || 0;
+      const vr = vecRankMap.get(idx) || 0;
+      const rrfScore = (br ? (bm25Weight / (rrfK + br)) : 0) + (vr ? (vectorWeight / (rrfK + vr)) : 0);
+      const channels = [];
+      if (vr) channels.push("vector");
+      if (br) channels.push("bm25");
+      fused.push({
+        chunk: list[idx],
+        rrfScore,
+        bm25Score: bm25Scores[idx] || 0,
+        vectorScore: vecScores[idx] || 0,
+        bm25Rank: br,
+        vectorRank: vr,
+        channels,
+      });
+    }
+    fused.sort((a, b2) => {
+      if (b2.rrfScore !== a.rrfScore) return b2.rrfScore - a.rrfScore;
+      return (b2.vectorScore - a.vectorScore) || (b2.bm25Score - a.bm25Score);
+    });
+
+    // Diversity cap per paper (when maxPerPaper > 0)
+    const cap = Math.max(1, Number(topK) || 20);
+    const perPaperCap = Number(maxPerPaper) > 0 ? Number(maxPerPaper) : 0;
+    if (!perPaperCap) return fused.slice(0, cap);
+
+    const out = [];
+    const overflow = [];
+    const paperCounts = new Map();
+    for (const item of fused) {
+      const pk = (item.chunk && item.chunk.canonicalKey) || "";
+      const cnt = paperCounts.get(pk) || 0;
+      if (cnt < perPaperCap) {
+        paperCounts.set(pk, cnt + 1);
+        out.push(item);
+        if (out.length >= cap) break;
+      } else {
+        overflow.push(item);
+      }
+    }
+    if (out.length < cap && overflow.length) {
+      for (const item of overflow) {
+        out.push(item);
+        if (out.length >= cap) break;
+      }
+    }
+    return out;
+  }
+
+  function applyRagRerankResults(candidates, rerankResults, { topN = 8, maxPerPaper = 3 } = {}) {
+    const cands = Array.isArray(candidates) ? candidates : [];
+    const res = Array.isArray(rerankResults) ? rerankResults : [];
+    const limit = Math.max(1, Number(topN) || 8);
+    if (!cands.length) return [];
+    if (!res.length) return cands.slice(0, limit);
+
+    const scored = [];
+    const seen = new Set();
+    for (const item of res) {
+      if (!item || typeof item.index !== "number") continue;
+      const idx = item.index;
+      if (idx < 0 || idx >= cands.length || seen.has(idx)) continue;
+      seen.add(idx);
+      scored.push({
+        ...cands[idx],
+        rerankScore: Number(item.relevance_score) || 0,
+        reranked: true,
+      });
+    }
+    scored.sort((a, b2) => b2.rerankScore - a.rerankScore);
+
+    const perCap = Number(maxPerPaper) > 0 ? Number(maxPerPaper) : 0;
+    if (!perCap) return scored.slice(0, limit);
+
+    const out = [];
+    const overflow = [];
+    const counts = new Map();
+    for (const item of scored) {
+      const pk = (item.chunk && item.chunk.canonicalKey) || "";
+      const cnt = counts.get(pk) || 0;
+      if (cnt < perCap) {
+        counts.set(pk, cnt + 1);
+        out.push(item);
+        if (out.length >= limit) break;
+      } else {
+        overflow.push(item);
+      }
+    }
+    if (out.length < limit && overflow.length) {
+      for (const item of overflow) {
+        out.push(item);
+        if (out.length >= limit) break;
+      }
+    }
+    return out;
+  }
+
+  function packRagKnowledgeBaseContext({
+    scopeTitle = "全部文库",
+    query = "",
+    evidenceItems = [],
+    scopePapers = [],
+    indexedPaperCount = 0,
+    totalPaperCount = 0,
+    usedVector = false,
+    usedRerank = false,
+    maxChars = 28500,
+  } = {}) {
+    const safeScope = String(scopeTitle || "全部文库").trim() || "全部文库";
+    const paperByKey = new Map();
+    for (const p of (Array.isArray(scopePapers) ? scopePapers : [])) {
+      if (p && p.canonicalKey) paperByKey.set(p.canonicalKey, p);
+    }
+
+    // Assign 1-based [文献#] indices first to cited evidence papers, then remaining scope papers
+    const citedPapers = [];
+    const keyToPaperIndex = new Map();
+    const ensurePaperIdx = (canonicalKey, fallbackChunk = null) => {
+      if (keyToPaperIndex.has(canonicalKey)) return keyToPaperIndex.get(canonicalKey);
+      const base = paperByKey.get(canonicalKey) || {
+        canonicalKey,
+        title: (fallbackChunk && fallbackChunk.title) || "未命名文献",
+        shortLabel: (fallbackChunk && fallbackChunk.shortLabel) || "文献",
+        authors: (fallbackChunk && fallbackChunk.authors) || "",
+        year: (fallbackChunk && fallbackChunk.year) || "",
+      };
+      const idx = citedPapers.length + 1;
+      citedPapers.push({ ...base, index: idx });
+      keyToPaperIndex.set(canonicalKey, idx);
+      return idx;
+    };
+
+    const evidenceSummary = [];
+    const evidenceBlocks = [];
+    for (const ev of (Array.isArray(evidenceItems) ? evidenceItems : [])) {
+      const ch = ev && ev.chunk;
+      if (!ch || !ch.text) continue;
+      const pIdx = ensurePaperIdx(ch.canonicalKey, ch);
+      const pRef = citedPapers[pIdx - 1];
+      const pNum = Math.max(1, Number(ch.pageNumber) || 1);
+      const scoreVal = typeof ev.rerankScore === "number"
+        ? ev.rerankScore
+        : (typeof ev.vectorScore === "number" && ev.vectorScore > 0 ? ev.vectorScore : 0);
+      const scoreTag = scoreVal > 0 ? ` · 相关度 ${(scoreVal * 100).toFixed(0)}%` : "";
+      const head = `[文献${pIdx} P${pNum}] ${pRef.title}${pRef.authors ? ` (${pRef.authors}${pRef.year ? `, ${pRef.year}` : ""})` : (pRef.year ? ` (${pRef.year})` : "")}${scoreTag}`;
+      evidenceBlocks.push(`${head}\n${String(ch.text).trim()}`);
+      evidenceSummary.push({
+        paperIndex: pIdx,
+        canonicalKey: ch.canonicalKey,
+        shortLabel: pRef.shortLabel || pRef.title.slice(0, 20),
+        title: pRef.title,
+        pageNumber: pNum,
+        score: scoreVal,
+        reranked: Boolean(ev.reranked),
+        preview: String(ch.text).replace(/\s+/g, " ").trim().slice(0, 110),
+      });
+    }
+
+    const modeTags = [];
+    if (usedVector) modeTags.push("语义向量");
+    modeTags.push("BM25关键词");
+    if (usedRerank) modeTags.push("Qwen3精排");
+    const header = [
+      `【Zotero 个人文献知识库 RAG 全文检索：${safeScope}（已建全文索引 ${indexedPaperCount}/${Math.max(totalPaperCount, indexedPaperCount)} 篇 · ${modeTags.join("+")} · 命中 ${evidenceBlocks.length} 处原文段落）】`,
+      "作答要求：",
+      "1. 请优先严格依据下方检索到的原文证据作答，不要编造原文未提及的实验数据、方法细节或文献编号。",
+      "2. 每次引用具体论文或结论时，请直接用 [文献1 P5]、[文献2 P12] 格式精确标注对应文献与页码（不要用反引号包裹），便于用户点击直跳原文 PDF 对应页。",
+      "3. 如原文证据不足以回答某子问题，请如实说明并结合下方文库目录补充线索。",
+      "",
+      "=== 高相关原文证据段落 ===",
+    ].join("\n");
+
+    let contextText = `${header}\n\n${evidenceBlocks.join("\n\n---\n\n")}`;
+
+    // Append compact library catalog of remaining papers so macro/listing queries also have full visibility
+    const extraLines = [];
+    for (const p of (Array.isArray(scopePapers) ? scopePapers : [])) {
+      if (!p || !p.canonicalKey) continue;
+      if (citedPapers.length >= 120) break;
+      const idx = ensurePaperIdx(p.canonicalKey);
+      const absShort = String(p.abstractText || "").replace(/\s+/g, " ").trim().slice(0, 140);
+      extraLines.push(`[文献${idx}] ${p.title}${p.year ? ` (${p.year})` : ""}${absShort ? ` — ${absShort}` : ""}`);
+    }
+    if (extraLines.length) {
+      const catHeader = "\n\n=== 当前范围文献目录概览（按题录与摘要补充） ===\n";
+      const remain = Math.max(0, maxChars - contextText.length - catHeader.length);
+      if (remain >= 400) {
+        const catBody = extraLines.join("\n").slice(0, remain);
+        contextText += catHeader + catBody;
+      }
+    }
+    if (contextText.length > maxChars) {
+      contextText = contextText.slice(0, maxChars);
+    }
+
+    const metaLines = [
+      `知识库 RAG 检索范围：${safeScope}（全文已索引 ${indexedPaperCount}/${Math.max(totalPaperCount, indexedPaperCount)} 篇，核心命中 ${evidenceSummary.length} 处原文）`,
+    ];
+    for (let i = 0; i < Math.min(citedPapers.length, 25); i += 1) {
+      const cp = citedPapers[i];
+      metaLines.push(`[文献${cp.index}] ${cp.shortLabel || cp.title.slice(0, 26)}${cp.year ? ` (${cp.year})` : ""}`);
+    }
+    let metadata = metaLines.join("\n");
+    if (metadata.length > 1950) metadata = `${metadata.slice(0, 1945)}…`;
+
+    return {
+      title: `知识库 RAG（${indexedPaperCount} 篇全文）：${safeScope}`.slice(0, 290),
+      metadata,
+      contextText,
+      citedPapers,
+      evidenceSummary,
+      totalChars: contextText.length,
+    };
+  }
+
+  function packSinglePaperRagContext({
+    canonicalKey = "single",
+    title = "",
+    pages = null,
+    fullText = "",
+    totalPages = 0,
+    abstractText = "",
+    query = "",
+    queryVector = null,
+    cachedChunks = null,
+    cachedVectors = null,
+    maxChars = 22500,
+  } = {}) {
+    let chunks = Array.isArray(cachedChunks) && cachedChunks.length ? cachedChunks : null;
+    if (!chunks) {
+      const built = chunkPaperForRag({
+        canonicalKey,
+        title,
+        pages,
+        fullText,
+        totalPages,
+        abstractText,
+        maxChunkChars: 1100,
+        overlapChars: 160,
+        maxChunks: 140,
+      });
+      chunks = built.chunks;
+    }
+    if (!chunks.length) {
+      return { contextText: String(fullText || "").slice(0, maxChars), hitPages: [], usedRag: false };
+    }
+
+    const ranked = searchRagHybrid({
+      query,
+      queryVector,
+      chunks,
+      vectorsByChunkId: cachedVectors,
+      topK: 16,
+      maxPerPaper: 0,
+    });
+
+    // Always anchor Page 1 (title/abstract/intro) + top retrieved chunks ordered by pageNumber
+    const picked = [];
+    const seenIds = new Set();
+    const p1Chunk = chunks.find((c) => c.pageNumber === 1 && !c.isAbstract) || chunks[0];
+    if (p1Chunk) {
+      picked.push(p1Chunk);
+      seenIds.add(p1Chunk.chunkId);
+    }
+    let curChars = p1Chunk ? p1Chunk.text.length + 40 : 0;
+    for (const r of ranked) {
+      if (!r || !r.chunk || seenIds.has(r.chunk.chunkId)) continue;
+      if (curChars + r.chunk.text.length + 40 > maxChars) continue;
+      picked.push(r.chunk);
+      seenIds.add(r.chunk.chunkId);
+      curChars += r.chunk.text.length + 40;
+    }
+    picked.sort((a, b2) => (a.pageNumber - b2.pageNumber) || (a.chunkIndex - b2.chunkIndex));
+    const hitPages = [...new Set(picked.map((c) => c.pageNumber))].sort((a, b2) => a - b2);
+    const body = picked
+      .map((c) => `--- [第 ${c.pageNumber} 页] ---\n${c.text}`)
+      .join("\n\n");
+    const banner = `【长论文智能分段检索：已按问题从全文 ${chunks.length} 个片段中精准召回第 ${hitPages.join("、")} 页核心内容，回答请标注 [P页码]】\n\n`;
+    return {
+      contextText: (banner + body).slice(0, maxChars),
+      hitPages,
+      usedRag: true,
+    };
+  }
+
+  function packVectorsToFloat32Bytes(vectors, dims) {
+    const list = Array.isArray(vectors) ? vectors : [];
+    const d = Math.max(1, Number(dims) || (list[0] && list[0].length) || RAG_DEFAULT_EMBED_DIMS);
+    const f32 = new Float32Array(list.length * d);
+    for (let i = 0; i < list.length; i += 1) {
+      const row = list[i];
+      if (!row) continue;
+      const base = i * d;
+      const lim = Math.min(d, row.length);
+      for (let j = 0; j < lim; j += 1) {
+        f32[base + j] = Number(row[j]) || 0;
+      }
+    }
+    return new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength);
+  }
+
+  function unpackFloat32BytesToVectors(bytes, count, dims) {
+    if (!bytes || !count || !dims) return [];
+    const u8 = bytes instanceof Uint8Array
+      ? bytes
+      : (ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes));
+    const expectedBytes = count * dims * 4;
+    if (u8.byteLength < expectedBytes) return [];
+    const aligned = new Uint8Array(expectedBytes);
+    aligned.set(u8.subarray(0, expectedBytes));
+    const f32 = new Float32Array(aligned.buffer);
+    const out = new Array(count);
+    for (let i = 0; i < count; i += 1) {
+      out[i] = f32.subarray(i * dims, (i + 1) * dims);
+    }
+    return out;
+  }
+
   const exportsObj = {
     COMPLETED_JOB_RETENTION_MS,
     COMPLETED_JOB_PRUNE_MS,
@@ -7322,6 +8040,24 @@ ${parts.join("\n")}
     mergeOrganizeChunkPlans,
     computeOrganizePlanSummary,
     buildOrganizeApplyOps,
+    RAG_INDEX_SCHEMA_VERSION,
+    RAG_DEFAULT_EMBED_DIMS,
+    RAG_EMBED_BATCH_SIZE,
+    RAG_DEFAULT_CHUNK_CHARS,
+    RAG_DEFAULT_OVERLAP_CHARS,
+    RAG_MAX_CHUNKS_PER_PAPER,
+    RAG_SINGLE_LONG_THRESHOLD_CHARS,
+    hashRagContent,
+    stripTrailingReferencesFromPages,
+    chunkPaperForRag,
+    tokenizeForRagBm25,
+    cosineSimilarityFloat32,
+    searchRagHybrid,
+    applyRagRerankResults,
+    packRagKnowledgeBaseContext,
+    packSinglePaperRagContext,
+    packVectorsToFloat32Bytes,
+    unpackFloat32BytesToVectors,
   };
 
   if (typeof module !== "undefined" && module.exports) {

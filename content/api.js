@@ -198,18 +198,51 @@
       };
     }
 
-    async requestJson(path, { method = "GET", body = undefined, headers = {} } = {}) {
+    async requestJson(path, { method = "GET", body = undefined, headers = {}, signal = undefined, timeoutMs = 0 } = {}) {
       const reqHeaders = this._authHeaders(headers);
       let reqBody = body;
       if (body !== undefined && typeof body === "object" && !isFormDataObject(body, this.FormDataCtor)) {
         reqHeaders["Content-Type"] = "application/json";
         reqBody = JSON.stringify(body);
       }
-      const resp = await this.fetchImpl(`${this.serverUrl}${path}`, {
-        method,
-        headers: reqHeaders,
-        body: reqBody,
-      });
+      let localCtrl = null;
+      let timerId = null;
+      let fetchSignal = signal;
+      const setTo = this.setTimeoutFn;
+      const clearTo = this.clearTimeoutFn;
+      const onExternalAbort = () => {
+        if (localCtrl) {
+          try { localCtrl.abort(); } catch {}
+        }
+      };
+      if (timeoutMs > 0 && typeof AbortController === "function" && setTo) {
+        localCtrl = new AbortController();
+        fetchSignal = localCtrl.signal;
+        if (signal) {
+          if (signal.aborted) {
+            try { localCtrl.abort(); } catch {}
+          } else if (typeof signal.addEventListener === "function") {
+            signal.addEventListener("abort", onExternalAbort, { once: true });
+          }
+        }
+        timerId = setTo(() => {
+          try { localCtrl.abort(); } catch {}
+        }, timeoutMs);
+      }
+      let resp;
+      try {
+        resp = await this.fetchImpl(`${this.serverUrl}${path}`, {
+          method,
+          headers: reqHeaders,
+          body: reqBody,
+          signal: fetchSignal,
+        });
+      } finally {
+        if (timerId && clearTo) clearTo(timerId);
+        if (signal && typeof signal.removeEventListener === "function") {
+          try { signal.removeEventListener("abort", onExternalAbort); } catch {}
+        }
+      }
       const text = await resp.text();
       let data = null;
       if (text) {
@@ -397,6 +430,62 @@
 
     async getCopilotQuota() {
       return this.requestJson("/v1/copilot/quota");
+    }
+
+    async embedTexts(
+      texts,
+      {
+        dimensions = 512,
+        textType = "document",
+        sourceApp = "zotero",
+        signal = undefined,
+        timeoutMs = 35000,
+      } = {}
+    ) {
+      const clean = (Array.isArray(texts) ? texts : [])
+        .map((t) => String(t || "").trim())
+        .filter(Boolean);
+      if (!clean.length) {
+        throw new Error("待向量化文本不能为空");
+      }
+      return this.requestJson("/v1/copilot/embeddings", {
+        method: "POST",
+        body: {
+          texts: clean,
+          dimensions: Math.max(64, Math.min(2048, Number(dimensions) || 512)),
+          text_type: textType === "query" ? "query" : "document",
+          source_app: String(sourceApp || "zotero"),
+        },
+        signal,
+        timeoutMs,
+      });
+    }
+
+    async rerankDocuments(
+      query,
+      documents,
+      {
+        topN = 8,
+        sourceApp = "zotero",
+        signal = undefined,
+        timeoutMs = 25000,
+      } = {}
+    ) {
+      const cleanQ = String(query || "").trim();
+      const cleanDocs = (Array.isArray(documents) ? documents : []).map((d) => String(d || "").trim());
+      if (!cleanQ) throw new Error("检索问题不能为空");
+      if (!cleanDocs.length) throw new Error("待重排文档不能为空");
+      return this.requestJson("/v1/copilot/rerank", {
+        method: "POST",
+        body: {
+          query: cleanQ,
+          documents: cleanDocs,
+          top_n: Math.max(1, Math.min(cleanDocs.length, Number(topN) || 8)),
+          source_app: String(sourceApp || "zotero"),
+        },
+        signal,
+        timeoutMs,
+      });
     }
 
     async _postSse(

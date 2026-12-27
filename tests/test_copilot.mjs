@@ -1714,7 +1714,7 @@ test("v0.8.6 collected snippet pills and Alt-collector page chips jump to corres
   const nodePath = require("node:path");
   const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
 
-  assert.match(msSrc, /MULTI_STUDIO_CSS_VERSION = "0\.(?:8\.6|10\.1)-mp-v1"/);
+  assert.match(msSrc, /MULTI_STUDIO_CSS_VERSION = "(?:0\.8\.[6-9]|0\.9|0\.1\d|[1-9]\.)/);
   assert.match(msSrc, /\.ms-mp-attached-pill\.is-jumpable/);
   assert.match(msSrc, /async _jumpToCollectedSnippet\(canonicalItem,\s*session,\s*snip,\s*hostWin = null\)/);
   assert.match(msSrc, /_syncQuoteHighlightsForSession\(canonicalItem,\s*session,\s*\{\s*focusSnippetId:\s*snip\.id \|\| null\s*\}\)/);
@@ -2687,4 +2687,147 @@ test("v0.10.11 renames '分类快筛' tab and copy cleanly to '知识库'", () =
   assert.doesNotMatch(msSrc, /文库快筛/);
   assert.doesNotMatch(cpSrc, /文库快筛/);
   assert.doesNotMatch(cpSrc, /快筛雷达/);
+});
+
+test("v0.11.0 Local Hybrid RAG core: reference strip, page chunking, bilingual BM25 + Float32 RRF, Qwen3 rerank fusion, binary codec & packing", () => {
+  // 1. Trailing References stripping keeps methodology pages and trims bibliography tail
+  const pages = [
+    "Title: Deep RL for FJSP\nAbstract: We study flexible job shop scheduling problem (FJSP) with PPO.",
+    "Section 2 Methodology: Graph neural network actor-critic minimizes makespan Cmax.",
+    "Section 3 Experiments: Evaluated on Brandimarte MK01-MK10 benchmarks with 12% gap reduction.",
+    "Section 4 Conclusion: Outperforms genetic algorithm baselines.\n\nReferences\n[1] Smith 2020...\n[2] Jones 2021...",
+    "[3] Doe 2022...\n[4] Lee 2023...",
+  ];
+  const stripped = copilot.stripTrailingReferencesFromPages(pages);
+  assert.equal(stripped.length, 4);
+  assert.ok(!stripped[3].includes("Smith 2020"), "trailing reference entries must be trimmed");
+  assert.ok(stripped[3].includes("Outperforms genetic algorithm"), "conclusion before References must stay");
+
+  // 2. Chunking preserves page numbers, contextual header & deterministic hash
+  const p1 = copilot.chunkPaperForRag({
+    canonicalKey: "1:P1",
+    title: "Deep Reinforcement Learning for FJSP",
+    shortLabel: "Zhang 2024",
+    authors: "Zhang et al.",
+    year: "2024",
+    pages,
+    abstractText: "PPO graph attention agent for flexible job shop scheduling makespan.",
+  });
+  assert.ok(p1.chunks.length >= 4);
+  assert.ok(p1.contentHash.length >= 10);
+  assert.ok(p1.chunks[0].isAbstract === true);
+  assert.ok(p1.chunks[1].embedText.includes("Deep Reinforcement Learning for FJSP"));
+  assert.equal(p1.chunks[2].pageNumber, 2);
+
+  // 3. Bilingual tokenizer handles Chinese bigrams + English hyphenated terms
+  const toks = copilot.tokenizeForRagBm25("柔性作业车间调度 NSGA-II algorithms FJSP");
+  assert.ok(toks.includes("fjsp"));
+  assert.ok(toks.includes("nsga-ii"));
+  assert.ok(toks.includes("algorithm"));
+  assert.ok(toks.includes("调度"));
+
+  // 4. Binary Float32 pack/unpack roundtrip
+  const vecs = [
+    [0.9, 0.1, 0.0, 0.0],
+    [0.1, 0.9, 0.0, 0.0],
+    [0.0, 0.0, 1.0, 0.0],
+  ];
+  const bytes = copilot.packVectorsToFloat32Bytes(vecs, 4);
+  assert.equal(bytes.byteLength, 3 * 4 * 4);
+  const unpacked = copilot.unpackFloat32BytesToVectors(bytes, 3, 4);
+  assert.equal(unpacked.length, 3);
+  assert.ok(Math.abs(unpacked[0][0] - 0.9) < 1e-5);
+
+  // 5. Hybrid search (BM25 + Vector RRF) + Rerank fusion + Knowledge Base packing
+  const chunks = [
+    { chunkId: "1:A::0", canonicalKey: "1:A", pageNumber: 5, text: "PPO DRL minimizes makespan on FJSP benchmarks.", embedText: "[Paper A] PPO DRL minimizes makespan on FJSP benchmarks." },
+    { chunkId: "1:B::0", canonicalKey: "1:B", pageNumber: 3, text: "Genetic algorithm for FJSP with setup times.", embedText: "[Paper B] Genetic algorithm for FJSP with setup times." },
+    { chunkId: "1:C::0", canonicalKey: "1:C", pageNumber: 2, text: "Vision Transformer ImageNet patch classification.", embedText: "[Paper C] Vision Transformer ImageNet patch classification." },
+  ];
+  const vecMap = new Map([
+    ["1:A::0", new Float32Array([0.95, 0.05, 0.0, 0.0, ...Array(28).fill(0)])],
+    ["1:B::0", new Float32Array([0.65, 0.35, 0.0, 0.0, ...Array(28).fill(0)])],
+    ["1:C::0", new Float32Array([0.0, 0.0, 1.0, 0.0, ...Array(28).fill(0)])],
+  ]);
+  const qVec = new Float32Array([1.0, 0.0, 0.0, 0.0, ...Array(28).fill(0)]);
+  const cands = copilot.searchRagHybrid({
+    query: "FJSP PPO makespan",
+    queryVector: qVec,
+    chunks,
+    vectorsByChunkId: vecMap,
+    topK: 3,
+    maxPerPaper: 2,
+  });
+  assert.equal(cands[0].chunk.canonicalKey, "1:A");
+  assert.ok(cands[0].channels.includes("vector") && cands[0].channels.includes("bm25"));
+
+  const reranked = copilot.applyRagRerankResults(
+    cands,
+    [
+      { index: 1, relevance_score: 0.42 },
+      { index: 0, relevance_score: 0.93 },
+    ],
+    { topN: 2, maxPerPaper: 2 }
+  );
+  assert.equal(reranked[0].chunk.canonicalKey, "1:A");
+  assert.equal(reranked[0].rerankScore, 0.93);
+
+  const packed = copilot.packRagKnowledgeBaseContext({
+    scopeTitle: "调度专题",
+    query: "FJSP PPO makespan",
+    evidenceItems: reranked,
+    scopePapers: [
+      { canonicalKey: "1:A", title: "PPO for FJSP", shortLabel: "Zhang 2024", authors: "Zhang", year: "2024" },
+      { canonicalKey: "1:B", title: "GA for FJSP", shortLabel: "Li 2023", authors: "Li", year: "2023" },
+    ],
+    indexedPaperCount: 2,
+    totalPaperCount: 2,
+    usedVector: true,
+    usedRerank: true,
+  });
+  assert.ok(packed.contextText.includes("[文献1 P5]"));
+  assert.equal(packed.citedPapers[0].canonicalKey, "1:A");
+  assert.equal(packed.evidenceSummary[0].pageNumber, 5);
+
+  // 6. Single-paper long-PDF auto-RAG retrieves matching middle page instead of truncating it out
+  const longPages = [];
+  for (let i = 1; i <= 30; i += 1) {
+    longPages.push(
+      i === 17
+        ? "Unique ablation experiment shows QuantumAttention reduces latency by 47.3% on MK10."
+        : `Filler section ${i} discussing generic background literature and routine setups `.repeat(25)
+    );
+  }
+  const singleRag = copilot.packSinglePaperRagContext({
+    canonicalKey: "1:LONG",
+    title: "Very Long Survey",
+    pages: longPages,
+    totalPages: 30,
+    query: "QuantumAttention MK10 latency reduction",
+    maxChars: 12000,
+  });
+  assert.equal(singleRag.usedRag, true);
+  assert.ok(singleRag.hitPages.includes(17), "middle page 17 must be retrieved by single-paper RAG");
+  assert.ok(singleRag.contextText.includes("QuantumAttention"));
+});
+
+test("v0.11.0 mingseek.js & api.js RAG wiring guardrails: local profile store, incremental index UI, hybrid+rerank query & source chips", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+  const apiSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/api.js", import.meta.url).pathname), "utf8");
+
+  assert.match(apiSrc, /async embedTexts\(/);
+  assert.match(apiSrc, /async rerankDocuments\(/);
+  assert.match(apiSrc, /\/v1\/copilot\/embeddings/);
+  assert.match(apiSrc, /\/v1\/copilot\/rerank/);
+
+  assert.match(msSrc, /_getRagRootDir\(\)/);
+  assert.match(msSrc, /async _buildRagIndexForScope\(/);
+  assert.match(msSrc, /async _retrieveRagContextForQuestion\(/);
+  assert.match(msSrc, /dataset\.msAct = "rag-index"/);
+  assert.match(msSrc, /dataset\.msAct = "rag-stop"/);
+  assert.match(msSrc, /ms-rag-src-chip/);
+  assert.match(msSrc, /packSinglePaperRagContext\(/);
+  assert.match(msSrc, /ragAbortController\.abort\(\)/);
 });
