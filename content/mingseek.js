@@ -23832,6 +23832,78 @@
           const isDis = streamingNow || state.loadingContext || state.singleLoading || state.radarLoading
             || (activeMode === "multi" && !state.papers.length)
             || (activeMode === "single" && !state.singleItem);
+          let welcomePresetBusy = false;
+          const triggerWelcomePreset = async (pr, pv) => {
+            if (!pr || isDis || welcomePresetBusy || isCurrentlyStreaming()) return;
+            welcomePresetBusy = true;
+            try {
+              const curTa = root.querySelector("textarea.ms-mp-textarea");
+              const draftText = String((curTa && curTa.value) || (state.modeDrafts && state.modeDrafts[activeMode]) || "").trim();
+              const curSingleSess = activeMode === "single" && state.singleCanonicalKey
+                ? this._copilotSessions.get(state.singleCanonicalKey)
+                : null;
+              const curSnippets = (curSingleSess && Array.isArray(curSingleSess.selectedSnippets)) ? curSingleSess.selectedSnippets : [];
+
+              if (activeMode === "general" && !draftText && !state.attachedImage && !state.clipboardText) {
+                await applySkillToComposer(pr, pv);
+                return;
+              }
+              if (activeMode === "single" && pr.requiresSelection && !curSnippets.length && !draftText) {
+                await applySkillToComposer(pr, pv);
+                setModeError("single", "请先在 PDF 中划选文字点击「+ 引用」，或在下方输入要分析的段落后发送。");
+                render();
+                return;
+              }
+
+              let overrideScopeMode = null;
+              if (activeMode === "single") {
+                if (pr.contextType === "page_image") {
+                  if (state.singleItem && !state.attachedImage) {
+                    state.openMenu = "";
+                    try {
+                      state.attachedImage = await this._captureCurrentReaderPageImage(state.singleItem, hostWin);
+                      setModeError("single", "");
+                    } catch (capErr) {
+                      setModeError("single", (capErr && capErr.message) || "截取当前 PDF 页失败，可先打开该论文 PDF 或用「+」上传图片。");
+                      render();
+                      return;
+                    }
+                  }
+                  overrideScopeMode = "page";
+                } else if (pr.contextType === "range") {
+                  state.openMenu = "";
+                  const parsed = promptForPageRange();
+                  if (!parsed) return;
+                  state.singleScopeMode = "range";
+                  overrideScopeMode = "range";
+                } else if (pr.contextType === "page" || pr.contextType === "first_two_pages") {
+                  state.singleScopeMode = pr.contextType;
+                  overrideScopeMode = pr.contextType;
+                }
+              }
+
+              if (pr.autoEnableAnns) {
+                state.includeAnnotations = true;
+                state.includeNotes = true;
+              }
+              if (state.modeSkills) state.modeSkills[activeMode] = null;
+              if (state.modeDrafts) state.modeDrafts[activeMode] = "";
+              if (curTa) curTa.value = "";
+              state.openMenu = "";
+
+              const finalPrompt = draftText
+                ? `${pr.prompt}\n\n---\n用户提供的内容 / 补充要求：\n${draftText}`
+                : pr.prompt;
+              void sendUnifiedQuestion(finalPrompt, {
+                displayQuestion: draftText,
+                skillLabel: pr.label,
+                overrideScopeMode,
+              });
+            } finally {
+              welcomePresetBusy = false;
+            }
+          };
+
           activePresets.slice(0, 4).forEach((pr, idx) => {
             const pv = presetVisuals[idx % presetVisuals.length];
             const isSelSkill = Boolean(activeSkill && activeSkill.id === (pr.id || pr.label));
@@ -23843,7 +23915,7 @@
             const card = createHtmlEl(doc, "div", cardCls);
             card.setAttribute("role", "button");
             card.tabIndex = isDis ? -1 : 0;
-            const ico = createHtmlEl(doc, "div", `ms-mp-preset-ico ${pv.tone}`);
+            const ico = createHtmlEl(doc, `div`, `ms-mp-preset-ico ${pv.tone}`);
             ico.appendChild(createSvgIcon(doc, pv.paths, 17, { strokeWidth: 1.9 }));
             const copy = createHtmlEl(doc, "div", "ms-mp-preset-copy");
             copy.appendChild(createHtmlEl(doc, "strong", "", pr.label));
@@ -23852,7 +23924,7 @@
             card.appendChild(copy);
             const trigger = () => {
               if (isDis) return;
-              applySkillToComposer(pr, pv);
+              void triggerWelcomePreset(pr, pv);
             };
             card.addEventListener("click", trigger);
             card.addEventListener("keydown", (ev) => {

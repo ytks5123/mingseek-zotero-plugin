@@ -2921,3 +2921,19 @@ test("v0.11.3 Knowledge Base just-in-time auto pre-read selection, graceful 429 
   assert.ok(!msSrc.includes("⚡ 读入全文"), "v0.11.3 '读入全文' copy should be unified to '建立知识库'");
   assert.ok(!msSrc.includes("提问自动读入"), "v0.11.3 '提问自动读入' copy should be unified to '提问自动建库'");
 });
+
+test("v0.11.5 welcome 4 preset cards directly trigger sendUnifiedQuestion instead of only staging to composer", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  assert.match(msSrc, /const triggerWelcomePreset = async \(pr, pv\) => \{/);
+  assert.match(msSrc, /void triggerWelcomePreset\(pr, pv\);/);
+  const blockStart = msSrc.indexOf("const triggerWelcomePreset = async");
+  const blockEnd = msSrc.indexOf("activePresets.slice(0, 4).forEach", blockStart);
+  assert.ok(blockStart > 0 && blockEnd > blockStart, "triggerWelcomePreset helper must precede welcome 4-card grid");
+  const helperSrc = msSrc.slice(blockStart, blockEnd);
+  assert.match(helperSrc, /void sendUnifiedQuestion\(finalPrompt,/);
+  assert.match(helperSrc, /_captureCurrentReaderPageImage/);
+  assert.match(helperSrc, /activeMode === "general" && !draftText/);
+});
