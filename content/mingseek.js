@@ -21039,7 +21039,7 @@
           if (state.viewMode === "float" || (state.viewMode === "dock" && !state.mountedInSideDock && !state.mountedInSidebar)) {
             ev.stopPropagation();
           }
-          if (state.openMenu && (!ev.target || !ev.target.closest || !ev.target.closest(".ms-mp-popover, .ms-mp-menu-trigger"))) {
+          if (state.openMenu && (!ev.target || !ev.target.closest || !ev.target.closest(".ms-mp-popover, .ms-mp-menu-trigger, .ms-rag-scope-pop, .ms-rag-scope-btn"))) {
             state.openMenu = "";
             if (typeof state.render === "function") state.render();
           }
@@ -21048,7 +21048,7 @@
           if (!ev.target || !ev.target.closest || !ev.target.closest("#mingseek-sel-ctxmenu")) {
             closeSelCtxMenu();
           }
-          if (state.visible && state.openMenu && (!ev.target || !ev.target.closest || !ev.target.closest(".ms-mp-popover, .ms-mp-menu-trigger"))) {
+          if (state.visible && state.openMenu && (!ev.target || !ev.target.closest || !ev.target.closest(".ms-mp-popover, .ms-mp-menu-trigger, .ms-rag-scope-pop, .ms-rag-scope-btn"))) {
             state.openMenu = "";
             if (typeof state.render === "function") state.render();
           }
@@ -22946,6 +22946,7 @@
           if (state.openMenu === "rag-scope") {
             const pop = createHtmlEl(doc, "div", "ms-rag-scope-pop");
             pop.dataset.msMenu = "rag-scope";
+            pop.addEventListener("mousedown", (ev) => { ev.stopPropagation(); });
 
             const libOpt = createHtmlEl(doc, "button", state.radarScope === "library" ? "ms-rag-scope-opt is-active" : "ms-rag-scope-opt");
             libOpt.type = "button";

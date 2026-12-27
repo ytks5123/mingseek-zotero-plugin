@@ -2845,3 +2845,13 @@ test("v0.11.1 Knowledge Base recursively collects subcollections, includes stand
   assert.match(msSrc, /dataset\.msAct = "rag-scope-menu"/);
   assert.match(msSrc, /state\.loadRadarScope = loadRadarScope/);
 });
+
+test("v0.11.2 Knowledge Base scope dropdown is whitelisted in outside-click/mousedown close listeners", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  const hits = msSrc.match(/\.ms-rag-scope-pop,\s*\.ms-rag-scope-btn/g) || [];
+  assert.ok(hits.length >= 2, "both root click and doc mousedown close listeners must whitelist rag scope popover");
+  assert.match(msSrc, /pop\.dataset\.msMenu = "rag-scope";\s*\n\s*pop\.addEventListener\("mousedown"/);
+});
