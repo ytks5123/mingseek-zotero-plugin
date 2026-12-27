@@ -2903,18 +2903,21 @@ test("v0.11.3 Knowledge Base just-in-time auto pre-read selection, graceful 429 
   const top2Keys = pickLarge.papers.slice(0, 2).map((p) => p.canonicalKey);
   assert.ok(top2Keys.includes("1:L7") && top2Keys.includes("1:L19"), "top BM25 matching papers must be prioritized for auto pre-read");
 
-  // 4. Wiring & plain-language UI copy guardrails in mingseek.js
+  // 4. Wiring & plain-language UI copy guardrails in mingseek.js (v0.11.4 unified '建立知识库' copy)
   const nodeFs = require("node:fs");
   const nodePath = require("node:path");
   const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
   assert.match(msSrc, /selectRagPapersForAutoIndex\(/);
   assert.match(msSrc, /autoErr && autoErr\.status === 429/);
   assert.match(msSrc, /turn\.ragNotice/);
-  assert.match(msSrc, /全文就绪/);
-  assert.match(msSrc, /提问自动读入/);
-  assert.match(msSrc, /⚡ 读入全文/);
+  assert.match(msSrc, /已入库/);
+  assert.match(msSrc, /提问自动建库/);
+  assert.match(msSrc, /⚡ 建立知识库/);
+  assert.match(msSrc, /⚡ 补充入库/);
   assert.match(msSrc, /清空缓存/);
   assert.ok(!msSrc.includes("⚡ 建全文索引"), "jargon label '⚡ 建全文索引' should be replaced");
   assert.ok(!msSrc.includes("未建全文索引"), "jargon label '未建全文索引' should be replaced");
   assert.ok(!msSrc.includes('"清空索引"'), "jargon label '清空索引' should be replaced");
+  assert.ok(!msSrc.includes("⚡ 读入全文"), "v0.11.3 '读入全文' copy should be unified to '建立知识库'");
+  assert.ok(!msSrc.includes("提问自动读入"), "v0.11.3 '提问自动读入' copy should be unified to '提问自动建库'");
 });
