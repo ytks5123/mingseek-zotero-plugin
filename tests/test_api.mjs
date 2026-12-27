@@ -230,3 +230,40 @@ test("v0.11.0 MingSeekApiClient embedTexts and rerankDocuments hit RAG proxy end
     server.close();
   }
 });
+
+test("v0.11.8 MingSeekApiClient sendTelemetryEvents posts privacy-safe batch to /v1/telemetry/events", async () => {
+  const seen = [];
+  const server = createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      seen.push({ url: req.url, auth: req.headers.authorization, body });
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, accepted: body.events.length }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  try {
+    const client = new MingSeekApiClient({
+      serverUrl: `http://127.0.0.1:${port}`,
+      apiToken: "msk_tel_tok",
+      fetchImpl: fetch,
+    });
+    const out = await client.sendTelemetryEvents({
+      installId: "inst_test1",
+      pluginVersion: "0.11.8",
+      zoteroMajor: "8",
+      osFamily: "Windows",
+      events: [{ event_name: "workspace_open", props: { mode: "radar", view_mode: "dock" }, ts_ms: Date.now() }],
+    });
+    assert.equal(out.ok, true);
+    assert.equal(out.accepted, 1);
+    assert.equal(seen[0].url, "/v1/telemetry/events");
+    assert.equal(seen[0].auth, "Bearer msk_tel_tok");
+    assert.equal(seen[0].body.plugin_version, "0.11.8");
+  } finally {
+    server.close();
+  }
+});

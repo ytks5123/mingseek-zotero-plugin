@@ -488,6 +488,33 @@
       });
     }
 
+    async sendTelemetryEvents(
+      {
+        installId = "",
+        pluginVersion = "",
+        zoteroMajor = "",
+        osFamily = "",
+        events = [],
+        sourceApp = "zotero",
+        timeoutMs = 8000,
+      } = {}
+    ) {
+      const list = Array.isArray(events) ? events.slice(0, 50) : [];
+      if (!list.length) return { ok: true, accepted: 0 };
+      return this.requestJson("/v1/telemetry/events", {
+        method: "POST",
+        body: {
+          source_app: String(sourceApp || "zotero"),
+          install_id: String(installId || "").slice(0, 64),
+          plugin_version: String(pluginVersion || "").slice(0, 32),
+          zotero_major: String(zoteroMajor || "").slice(0, 16),
+          os_family: String(osFamily || "").slice(0, 24),
+          events: list,
+        },
+        timeoutMs,
+      });
+    }
+
     async _postSse(
       path,
       payload,

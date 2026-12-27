@@ -7389,7 +7389,98 @@
         obsidianSubdir: String(getPref("obsidianSubdir", "MingSeek/文献鸟瞰") || "MingSeek/文献鸟瞰").trim(),
         obsidianAutoOpen: Boolean(getPref("obsidianAutoOpen", true)),
         birdseyeAttachCanvas: Boolean(getPref("birdseyeAttachCanvas", true)),
+        telemetryEnabled: Boolean(getPref("telemetryEnabled", true)),
+        telemetryInstallId: String(getPref("telemetryInstallId", "") || "").trim(),
       };
+    }
+
+    _getTelemetryEnv() {
+      let zoteroMajor = "";
+      try {
+        const zv = String((Zotero && Zotero.version) || "");
+        const m = zv.match(/^(\d+)/);
+        if (m) zoteroMajor = m[1];
+      } catch {}
+      let osFamily = "Other";
+      try {
+        if (Zotero && Zotero.isWin) osFamily = "Windows";
+        else if (Zotero && Zotero.isMac) osFamily = "macOS";
+        else if (Zotero && Zotero.isLinux) osFamily = "Linux";
+      } catch {}
+      return {
+        pluginVersion: String(this.version || "").slice(0, 32),
+        zoteroMajor,
+        osFamily,
+      };
+    }
+
+    _getOrCreateTelemetryInstallId() {
+      let id = String(getPref("telemetryInstallId", "") || "").trim();
+      if (!id) {
+        id = `inst_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+        try { setPref("telemetryInstallId", id); } catch {}
+      }
+      return id;
+    }
+
+    _ensureTelemetryBatcher() {
+      if (this._telemetryBatcher) return this._telemetryBatcher;
+      const copilotMod = this._copilotModule;
+      if (!copilotMod || typeof copilotMod.createTelemetryBatcher !== "function") return null;
+      const win = getHostWindow();
+      const rawSetTo = getWinGlobal("setTimeout", win);
+      const rawClearTo = getWinGlobal("clearTimeout", win);
+      const setTimeoutFn = rawSetTo ? (win ? rawSetTo.bind(win) : rawSetTo) : null;
+      const clearTimeoutFn = rawClearTo ? (win ? rawClearTo.bind(win) : rawClearTo) : null;
+      this._telemetryBatcher = copilotMod.createTelemetryBatcher({
+        maxBatch: 10,
+        maxQueue: 80,
+        flushIntervalMs: 25000,
+        setTimeoutFn,
+        clearTimeoutFn,
+        onFlush: async (batch) => {
+          const cfg = this.getConfig();
+          if (!cfg.apiToken || !cfg.telemetryEnabled || !batch.length) return;
+          const client = this.createClient(cfg);
+          if (!client || typeof client.sendTelemetryEvents !== "function") return;
+          const env = this._getTelemetryEnv();
+          await client.sendTelemetryEvents({
+            installId: this._getOrCreateTelemetryInstallId(),
+            pluginVersion: env.pluginVersion,
+            zoteroMajor: env.zoteroMajor,
+            osFamily: env.osFamily,
+            events: batch,
+            timeoutMs: 8000,
+          });
+        },
+      });
+      return this._telemetryBatcher;
+    }
+
+    _trackTelemetry(eventName, props = {}) {
+      try {
+        const cfg = this.getConfig();
+        // Hard privacy gate: strictly inactive until API token is configured AND user permits telemetry
+        if (!cfg.apiToken || !cfg.telemetryEnabled) return;
+        const batcher = this._ensureTelemetryBatcher();
+        if (batcher) batcher.track(eventName, props, Date.now());
+      } catch {}
+    }
+
+    _clearTelemetryQueue() {
+      try {
+        if (this._telemetryBatcher && typeof this._telemetryBatcher.clear === "function") {
+          this._telemetryBatcher.clear();
+        }
+      } catch {}
+    }
+
+    _flushTelemetry() {
+      try {
+        if (this._telemetryBatcher && typeof this._telemetryBatcher.flush === "function") {
+          void this._telemetryBatcher.flush();
+        }
+      } catch {}
     }
 
     createClient(overrideConfig = null, preferredWin = null) {
@@ -7449,6 +7540,7 @@
         const creditsSubEl = byId("ms-pref-credits-sub");
         const freeValEl = byId("ms-pref-free-chats");
         const freeSubEl = byId("ms-pref-free-sub");
+        const telemetryEl = byId("ms-telemetry-enabled");
 
         const setStatus = (message, tone = "") => {
           if (!statusEl) return;
@@ -7502,6 +7594,7 @@
         imgEl.checked = cfg.translateImages;
         addTagEl.checked = cfg.addTag;
         tagNameEl.value = cfg.tagName;
+        if (telemetryEl) telemetryEl.checked = cfg.telemetryEnabled;
 
         const saveServerUrl = () => setPref("serverUrl", serverUrlEl.value.trim() || "https://mingseek.com");
         const handleTokenInput = () => {
@@ -7534,6 +7627,13 @@
         attachModeEl.addEventListener("change", () => setPref("attachMode", attachModeEl.value));
         imgEl.addEventListener("change", () => setPref("translateImages", imgEl.checked));
         addTagEl.addEventListener("change", () => setPref("addTag", addTagEl.checked));
+        if (telemetryEl) {
+          telemetryEl.addEventListener("change", () => {
+            const on = Boolean(telemetryEl.checked);
+            setPref("telemetryEnabled", on);
+            if (!on) this._clearTelemetryQueue();
+          });
+        }
         const saveTagName = () => setPref("tagName", tagNameEl.value.trim() || "明识已译");
         tagNameEl.addEventListener("input", saveTagName);
         tagNameEl.addEventListener("change", saveTagName);
@@ -8350,6 +8450,7 @@
         toast.startCloseTimer(4500);
         return;
       }
+      this._trackTelemetry("translate_start", { count: targets.length });
 
       const attachMode = overrideAttachMode || cfg.attachMode || "both";
       const client = this.createClient(cfg, hostWin);
@@ -12746,6 +12847,9 @@
         this.openPreferences(hostWin || getHostWindow());
         return null;
       }
+      this._trackTelemetry("outline_generate", {
+        preset: String((settingsOverride && settingsOverride.activePresetId) || "default").slice(0, 24),
+      });
 
       const win = hostWin || (reader && reader._window) || getHostWindow();
       const ACCtor = getWinGlobal("AbortController", win);
@@ -13451,6 +13555,7 @@
         this.openPreferences(hostWin || getHostWindow());
         return null;
       }
+      this._trackTelemetry("auto_annotate", { max_highlights: Number(maxHighlights) || 8 });
 
       const win = hostWin || (reader && reader._window) || getHostWindow();
       const ACCtor = getWinGlobal("AbortController", win);
@@ -13764,6 +13869,7 @@
 
       const session = this._getCopilotSession(canonicalKey);
       if (session.birdseyeStreaming) return session.birdseye || null;
+      this._trackTelemetry("birdseye_open", { kind: "single" });
 
       session.birdseyeStreaming = true;
       session.birdseyeError = "";
@@ -19872,6 +19978,7 @@
         if (deduped.length >= copilotMod.ORGANIZE_MAX_ITEMS) break;
       }
       if (!deduped.length) return;
+      this._trackTelemetry("ai_organize", { count: deduped.length });
       if (!resolvedLibID) {
         resolvedLibID = (Zotero.Libraries && Zotero.Libraries.userLibraryID) || 1;
       }
@@ -21061,6 +21168,9 @@
 
       const setViewMode = async (nextMode) => {
         const target = ["float", "tab", "dock"].includes(nextMode) ? nextMode : "dock";
+        if (state.viewMode !== target) {
+          this._trackTelemetry("view_mode_change", { view_mode: target, mode: state.contextMode || "multi" });
+        }
         const ZTabs = getZTabs();
         if (target === "dock") {
           await dockIntoIndependentSideDock();
@@ -21498,14 +21608,20 @@
           state.ragStats = this._summarizeRagCoverage(scopeList);
           if (res.aborted) {
             state.ragProgressText = `已暂停，已入库 ${res.indexed} 篇（可随时继续补充）`;
+            this._trackTelemetry("rag_manual_build", { mode: "radar", paper_count: res.indexed, status: "aborted" });
           } else if (res.indexed === 0 && res.failed > 0) {
             setModeError("radar", `未能建立知识库（${res.lastError || "请确认论文包含可提取文本的 PDF 附件"}）`);
+            this._trackTelemetry("rag_manual_build", { mode: "radar", paper_count: 0, status: "failed" });
           } else {
+            this._trackTelemetry("rag_manual_build", { mode: "radar", paper_count: res.indexed, status: "ok" });
             const toast = createProgressToast("明识知识库：建库完成", this.iconUrl);
             toast.addDescription(`本次新入库 ${res.indexed} 篇（${res.totalChunks} 段），当前范围已入库 ${state.ragStats.indexedPapers}/${state.ragStats.pdfPapers} 篇。`);
             toast.startCloseTimer(3600);
           }
         } catch (err) {
+          if (err && err.status === 429) {
+            this._trackTelemetry("rag_cap_429", { mode: "radar", source: "manual" });
+          }
           setModeError("radar", (err && err.message) || "建立知识库失败");
         } finally {
           state.ragIndexing = false;
@@ -21723,6 +21839,11 @@
           return;
         }
         const imgAtt = overrideImage || state.attachedImage;
+        this._trackTelemetry("chat_send", {
+          mode,
+          has_image: Boolean(imgAtt && imgAtt.dataUrl),
+          view_mode: state.viewMode || "dock",
+        });
         const baseRetryOpts = {
           displayQuestion,
           skillLabel,
@@ -22115,6 +22236,10 @@
               sess.turns.pop();
             }
             if (!aborted) {
+              this._trackTelemetry("chat_error", {
+                mode: "single",
+                error_kind: (err && err.isTimeout) ? "timeout" : `http_${(err && err.status) || 0}`,
+              });
               setModeError("single", (err && err.message) || String(err), {
                 retry: { rawPrompt, opts: baseRetryOpts, canonicalKey: cKey, userTurn: turnsPushed ? userTurn : null },
                 canonicalKey: cKey,
@@ -22235,10 +22360,17 @@
                     abErr.name = "AbortError";
                     throw abErr;
                   }
+                  this._trackTelemetry("rag_auto_build", {
+                    mode: "radar",
+                    paper_count: Number(autoRes && autoRes.indexed) || 0,
+                    batch_mode: isSubset ? "top_relevant" : "all",
+                    status: "ok",
+                  });
                 } catch (autoErr) {
                   const isAborted = Boolean((autoErr && autoErr.name === "AbortError") || (abortController && abortController.signal.aborted));
                   if (isAborted) throw autoErr;
                   if (autoErr && autoErr.status === 429) {
+                    this._trackTelemetry("rag_cap_429", { mode: "radar", source: "auto" });
                     ragFallbackNotice = autoErr.message || "今日免费建库额度已达上限，已自动使用已入库全文与摘要作答。";
                   } else {
                     log(`Auto RAG pre-read fallback to available index/abstracts: ${autoErr}`);
@@ -22348,6 +22480,10 @@
             targetTurns.pop();
           }
           if (!aborted) {
+            this._trackTelemetry("chat_error", {
+              mode,
+              error_kind: (err && err.isTimeout) ? "timeout" : `http_${(err && err.status) || 0}`,
+            });
             setModeError(mode, (err && err.message) || String(err), {
               retry: { rawPrompt, opts: baseRetryOpts, canonicalKey: "", userTurn: turnsPushed ? userTurn : null },
             });
@@ -22510,6 +22646,7 @@
             state.historyOpen = false;
             state.openMenu = "";
             state.contextMode = md.id;
+            this._trackTelemetry("mode_switch", { mode: md.id, view_mode: state.viewMode || "dock" });
             if (md.id === "single" && !state.singleItem) {
               const selT = getCurrentSelectedRegularTargets();
               if (selT.length) {
@@ -22941,6 +23078,7 @@
               loadBtn.addEventListener("click", async (ev) => {
                 ev.stopPropagation();
                 if (isModeStreaming(activeMode)) return;
+                this._trackTelemetry("history_switch", { mode: activeMode });
                 const rec = entry.rec;
                 state.openMenu = "";
                 state.historyOpen = false;
@@ -24308,6 +24446,10 @@
               const finalPrompt = draftText
                 ? `${pr.prompt}\n\n---\n用户提供的内容 / 补充要求：\n${draftText}`
                 : pr.prompt;
+              this._trackTelemetry("preset_click", {
+                mode: activeMode,
+                preset_id: String(pr.id || "custom").slice(0, 32),
+              });
               void sendUnifiedQuestion(finalPrompt, {
                 displayQuestion: draftText,
                 skillLabel: pr.label,
@@ -25421,6 +25563,7 @@
       };
 
       // Mount into target viewMode (independent MingSeek Flex Side Dock when viewMode === "dock"!)
+      this._trackTelemetry("workspace_open", { mode: state.contextMode || desiredMode, view_mode: state.viewMode || "dock" });
       if (state.viewMode === "dock") {
         await dockIntoIndependentSideDock();
       } else if (state.viewMode === "tab") {
@@ -25542,6 +25685,8 @@
     }
 
     shutdown() {
+      this._flushTelemetry();
+      this._clearTelemetryQueue();
       this.stopPoller();
       if (this._multiPaperState) {
         if (this._multiPaperState.abortController) {

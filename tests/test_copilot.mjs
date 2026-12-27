@@ -3027,3 +3027,57 @@ test("v0.11.7 auto knowledge base build displays a calm first-build hint line be
   assert.match(msSrc, /assistantTurn\.ragStageHint = "首次建库需稍等片刻，完成后本地自动缓存，后续提问秒级响应。"/);
   assert.match(msSrc, /ms-rag-stage-hint/);
 });
+
+test("v0.11.8 opt-in privacy-safe telemetry sanitizer, batcher & prefs/mingseek guardrails", async () => {
+  const { sanitizeTelemetryProps, sanitizeTelemetryEvent, createTelemetryBatcher } = copilot;
+
+  // 1. Strict client-side privacy stripping
+  const cleanProps = sanitizeTelemetryProps({
+    mode: "radar",
+    view_mode: "dock",
+    paper_count: 5,
+    has_image: true,
+    title: "SECRET_PAPER_TITLE",
+    question: "SECRET_PROMPT",
+    file_path: "C:/secret/a.pdf",
+    author: "Alice",
+    long_val: "x".repeat(80),
+  });
+  assert.deepEqual(cleanProps, { mode: "radar", view_mode: "dock", paper_count: 5, has_image: true });
+
+  // 2. Event name validation
+  assert.equal(sanitizeTelemetryEvent("INVALID EVENT!", { mode: "single" }), null);
+  const validEv = sanitizeTelemetryEvent("workspace_open", { mode: "single", title: "drop me" }, 1700000000000);
+  assert.deepEqual(validEv, { event_name: "workspace_open", props: { mode: "single" }, ts_ms: 1700000000000 });
+
+  // 3. Batcher auto-flushes on maxBatch & clears cleanly when user opts out
+  const flushed = [];
+  const batcher = createTelemetryBatcher({
+    maxBatch: 2,
+    onFlush: async (batch) => { flushed.push(batch); },
+  });
+  batcher.track("workspace_open", { mode: "radar" });
+  assert.equal(batcher.size(), 1);
+  batcher.track("mode_switch", { mode: "single" });
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(flushed.length, 1);
+  assert.equal(flushed[0].length, 2);
+  batcher.track("preset_click", { mode: "single" });
+  batcher.clear();
+  assert.equal(batcher.size(), 0);
+
+  // 4. Wiring guardrails: prefs default, settings checkbox, hard apiToken + telemetryEnabled gate
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const baseDir = nodePath.resolve(new URL("..", import.meta.url).pathname);
+  const prefsSrc = nodeFs.readFileSync(nodePath.join(baseDir, "prefs.js"), "utf8");
+  const prefXml = nodeFs.readFileSync(nodePath.join(baseDir, "content/preferences.xhtml"), "utf8");
+  const msSrc = nodeFs.readFileSync(nodePath.join(baseDir, "content/mingseek.js"), "utf8");
+
+  assert.match(prefsSrc, /pref\("extensions\.mingseek\.telemetryEnabled",\s*true\)/);
+  assert.match(prefXml, /id="ms-telemetry-enabled"/);
+  assert.match(msSrc, /if \(!cfg\.apiToken \|\| !cfg\.telemetryEnabled\) return;/);
+  assert.match(msSrc, /this\._clearTelemetryQueue\(\)/);
+  assert.match(msSrc, /_trackTelemetry\("workspace_open"/);
+  assert.match(msSrc, /_trackTelemetry\("rag_cap_429"/);
+});

@@ -8089,6 +8089,121 @@ ${parts.join("\n")}
     return out;
   }
 
+  // =========================================================================
+  // v0.11.8 Privacy-Safe Anonymous Feature Telemetry Sanitizer & Batcher
+  // =========================================================================
+
+  const _TELEMETRY_EVENT_RE = /^[a-z][a-z0-9_]{1,63}$/;
+  const _TELEMETRY_KEY_RE = /^[a-z][a-z0-9_]{0,31}$/;
+  const _TELEMETRY_FORBIDDEN_KEY_PARTS = [
+    "title", "text", "content", "prompt", "question", "answer", "query",
+    "path", "file", "author", "email", "phone", "token", "secret",
+    "note", "quote", "abstract", "url", "ip", "body", "snippet",
+  ];
+
+  function sanitizeTelemetryProps(rawProps) {
+    if (!rawProps || typeof rawProps !== "object") return {};
+    const out = {};
+    let cnt = 0;
+    for (const [rawK, rawV] of Object.entries(rawProps)) {
+      if (cnt >= 10) break;
+      const k = String(rawK || "").trim().toLowerCase();
+      if (!k || !_TELEMETRY_KEY_RE.test(k)) continue;
+      if (_TELEMETRY_FORBIDDEN_KEY_PARTS.some((bad) => k.includes(bad))) continue;
+      if (typeof rawV === "boolean") {
+        out[k] = rawV;
+        cnt += 1;
+      } else if (typeof rawV === "number" && Number.isFinite(rawV)) {
+        out[k] = Math.max(-1000000, Math.min(1000000, Math.round(rawV * 1000) / 1000));
+        cnt += 1;
+      } else if (typeof rawV === "string") {
+        const v = rawV.trim();
+        if (v && v.length <= 48 && !/[\r\n]/.test(v)) {
+          out[k] = v;
+          cnt += 1;
+        }
+      }
+    }
+    return out;
+  }
+
+  function sanitizeTelemetryEvent(eventName, props = {}, tsMs = Date.now()) {
+    const name = String(eventName || "").trim().toLowerCase();
+    if (!_TELEMETRY_EVENT_RE.test(name)) return null;
+    const safeTs = Number.isFinite(Number(tsMs)) ? Math.round(Number(tsMs)) : Date.now();
+    return {
+      event_name: name,
+      props: sanitizeTelemetryProps(props),
+      ts_ms: safeTs,
+    };
+  }
+
+  function createTelemetryBatcher({
+    maxBatch = 10,
+    maxQueue = 80,
+    flushIntervalMs = 25000,
+    onFlush = null,
+    setTimeoutFn = null,
+    clearTimeoutFn = null,
+  } = {}) {
+    const queue = [];
+    let timer = null;
+    let flushing = false;
+    const safeMaxBatch = Math.max(1, Math.min(50, Number(maxBatch) || 10));
+    const safeMaxQueue = Math.max(safeMaxBatch, Number(maxQueue) || 80);
+    const safeInterval = Math.max(500, Number(flushIntervalMs) || 25000);
+
+    const cancelTimer = () => {
+      if (timer && typeof clearTimeoutFn === "function") {
+        try { clearTimeoutFn(timer); } catch {}
+      }
+      timer = null;
+    };
+
+    const flush = async () => {
+      cancelTimer();
+      if (flushing || !queue.length || typeof onFlush !== "function") return 0;
+      flushing = true;
+      const batch = queue.splice(0, Math.min(50, queue.length));
+      try {
+        await onFlush(batch);
+        return batch.length;
+      } catch {
+        return 0;
+      } finally {
+        flushing = false;
+        if (queue.length && typeof setTimeoutFn === "function") {
+          try { timer = setTimeoutFn(() => { void flush(); }, safeInterval); } catch {}
+        }
+      }
+    };
+
+    const track = (eventName, props = {}, tsMs = Date.now()) => {
+      const ev = sanitizeTelemetryEvent(eventName, props, tsMs);
+      if (!ev) return false;
+      if (queue.length >= safeMaxQueue) queue.shift();
+      queue.push(ev);
+      if (queue.length >= safeMaxBatch) {
+        void flush();
+      } else if (!timer && typeof setTimeoutFn === "function") {
+        try { timer = setTimeoutFn(() => { void flush(); }, safeInterval); } catch {}
+      }
+      return true;
+    };
+
+    const clear = () => {
+      cancelTimer();
+      queue.length = 0;
+    };
+
+    return {
+      track,
+      flush,
+      clear,
+      size: () => queue.length,
+    };
+  }
+
   const exportsObj = {
     COMPLETED_JOB_RETENTION_MS,
     COMPLETED_JOB_PRUNE_MS,
@@ -8290,6 +8405,9 @@ ${parts.join("\n")}
     selectRagPapersForAutoIndex,
     packVectorsToFloat32Bytes,
     unpackFloat32BytesToVectors,
+    sanitizeTelemetryProps,
+    sanitizeTelemetryEvent,
+    createTelemetryBatcher,
   };
 
   if (typeof module !== "undefined" && module.exports) {
