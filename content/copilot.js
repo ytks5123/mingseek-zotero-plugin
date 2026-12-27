@@ -7162,6 +7162,8 @@ ${parts.join("\n")}
   const RAG_DEFAULT_OVERLAP_CHARS = 140;
   const RAG_MAX_CHUNKS_PER_PAPER = 90;
   const RAG_SINGLE_LONG_THRESHOLD_CHARS = 21000;
+  const RAG_AUTO_INDEX_SMALL_SCOPE_MAX = 15;
+  const RAG_AUTO_INDEX_LARGE_SCOPE_BATCH = 12;
 
   const _RAG_STOPWORDS_EN = new Set([
     "the", "and", "for", "that", "with", "this", "from", "are", "was", "were", "have", "has",
@@ -7835,6 +7837,61 @@ ${parts.join("\n")}
     };
   }
 
+  function selectRagPapersForAutoIndex({
+    query = "",
+    unindexedPapers = [],
+    smallScopeLimit = RAG_AUTO_INDEX_SMALL_SCOPE_MAX,
+    largeScopeBatch = RAG_AUTO_INDEX_LARGE_SCOPE_BATCH,
+  } = {}) {
+    const list = (Array.isArray(unindexedPapers) ? unindexedPapers : []).filter((p) => p && p.canonicalKey);
+    const totalUnindexed = list.length;
+    if (!totalUnindexed) {
+      return { papers: [], mode: "none", totalUnindexed: 0 };
+    }
+    const safeSmall = Math.max(1, Number(smallScopeLimit) || RAG_AUTO_INDEX_SMALL_SCOPE_MAX);
+    if (totalUnindexed <= safeSmall) {
+      return { papers: list.slice(), mode: "all", totalUnindexed };
+    }
+    const safeBatch = Math.max(1, Math.min(totalUnindexed, Number(largeScopeBatch) || RAG_AUTO_INDEX_LARGE_SCOPE_BATCH));
+    const pseudoChunks = list.map((p, idx) => ({
+      chunkId: `${p.canonicalKey}::meta`,
+      canonicalKey: p.canonicalKey,
+      paper: p,
+      origIdx: idx,
+      text: `${p.title || ""} ${p.authors || ""} ${p.year || ""} ${p.abstractText || ""}`.trim(),
+      embedText: `${p.title || ""} ${p.authors || ""} ${p.year || ""} ${p.abstractText || ""}`.trim(),
+    }));
+    const ranked = searchRagHybrid({
+      query,
+      queryVector: null,
+      chunks: pseudoChunks,
+      topK: safeBatch,
+      maxPerPaper: 1,
+    });
+    const selected = [];
+    const seen = new Set();
+    for (const item of ranked) {
+      if (!item || !item.chunk || !item.chunk.paper) continue;
+      if ((item.bm25Score || 0) <= 0) continue;
+      const pk = item.chunk.canonicalKey;
+      if (seen.has(pk)) continue;
+      seen.add(pk);
+      selected.push(item.chunk.paper);
+      if (selected.length >= safeBatch) break;
+    }
+    if (selected.length < safeBatch) {
+      const rest = list
+        .map((p, idx) => ({ p, idx, yr: parseInt(String(p.year || "0"), 10) || 0 }))
+        .filter((x) => !seen.has(x.p.canonicalKey))
+        .sort((a, b) => (b.yr - a.yr) || (a.idx - b.idx));
+      for (const item of rest) {
+        selected.push(item.p);
+        if (selected.length >= safeBatch) break;
+      }
+    }
+    return { papers: selected, mode: "top_relevant", totalUnindexed };
+  }
+
   function packVectorsToFloat32Bytes(vectors, dims) {
     const list = Array.isArray(vectors) ? vectors : [];
     const d = Math.max(1, Number(dims) || (list[0] && list[0].length) || RAG_DEFAULT_EMBED_DIMS);
@@ -8047,6 +8104,8 @@ ${parts.join("\n")}
     RAG_DEFAULT_OVERLAP_CHARS,
     RAG_MAX_CHUNKS_PER_PAPER,
     RAG_SINGLE_LONG_THRESHOLD_CHARS,
+    RAG_AUTO_INDEX_SMALL_SCOPE_MAX,
+    RAG_AUTO_INDEX_LARGE_SCOPE_BATCH,
     hashRagContent,
     stripTrailingReferencesFromPages,
     chunkPaperForRag,
@@ -8056,6 +8115,7 @@ ${parts.join("\n")}
     applyRagRerankResults,
     packRagKnowledgeBaseContext,
     packSinglePaperRagContext,
+    selectRagPapersForAutoIndex,
     packVectorsToFloat32Bytes,
     unpackFloat32BytesToVectors,
   };

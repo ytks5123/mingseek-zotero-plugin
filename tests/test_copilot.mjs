@@ -2855,3 +2855,66 @@ test("v0.11.2 Knowledge Base scope dropdown is whitelisted in outside-click/mous
   assert.ok(hits.length >= 2, "both root click and doc mousedown close listeners must whitelist rag scope popover");
   assert.match(msSrc, /pop\.dataset\.msMenu = "rag-scope";\s*\n\s*pop\.addEventListener\("mousedown"/);
 });
+
+test("v0.11.3 Knowledge Base just-in-time auto pre-read selection, graceful 429 fallback & plain-language UI copy", () => {
+  const {
+    RAG_AUTO_INDEX_SMALL_SCOPE_MAX,
+    RAG_AUTO_INDEX_LARGE_SCOPE_BATCH,
+    selectRagPapersForAutoIndex,
+  } = copilot;
+
+  assert.equal(RAG_AUTO_INDEX_SMALL_SCOPE_MAX, 15);
+  assert.equal(RAG_AUTO_INDEX_LARGE_SCOPE_BATCH, 12);
+
+  // 1. Empty scope -> none
+  const empty = selectRagPapersForAutoIndex({ query: "FJSP", unindexedPapers: [] });
+  assert.equal(empty.mode, "none");
+  assert.equal(empty.papers.length, 0);
+
+  // 2. Small folder (5 papers <= 15) -> pre-read all 5 automatically
+  const small5 = Array.from({ length: 5 }, (_, i) => ({
+    canonicalKey: `1:S${i}`,
+    title: `FJSP Paper ${i}`,
+    year: String(2020 + i),
+    abstractText: "flexible job shop scheduling",
+  }));
+  const pickSmall = selectRagPapersForAutoIndex({ query: "Jaya critical path", unindexedPapers: small5 });
+  assert.equal(pickSmall.mode, "all");
+  assert.equal(pickSmall.papers.length, 5);
+
+  // 3. Large library (25 papers > 15) -> pick top 12 with query-matching papers ranked first, padded by newest year
+  const large25 = [];
+  for (let i = 0; i < 25; i += 1) {
+    large25.push({
+      canonicalKey: `1:L${i}`,
+      title: i === 7 ? "Hybrid Jaya Algorithm with Multiple Critical Paths for FJSP"
+        : (i === 19 ? "Tabu Search and Genetic Neighborhoods for FJSP" : `Unrelated Survey ${i}`),
+      year: String(2000 + i),
+      abstractText: i === 7 || i === 19 ? "flexible job shop scheduling makespan critical path" : "generic computer vision image classification",
+    });
+  }
+  const pickLarge = selectRagPapersForAutoIndex({
+    query: "FJSP Jaya critical path tabu search",
+    unindexedPapers: large25,
+  });
+  assert.equal(pickLarge.mode, "top_relevant");
+  assert.equal(pickLarge.totalUnindexed, 25);
+  assert.equal(pickLarge.papers.length, 12);
+  const top2Keys = pickLarge.papers.slice(0, 2).map((p) => p.canonicalKey);
+  assert.ok(top2Keys.includes("1:L7") && top2Keys.includes("1:L19"), "top BM25 matching papers must be prioritized for auto pre-read");
+
+  // 4. Wiring & plain-language UI copy guardrails in mingseek.js
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+  assert.match(msSrc, /selectRagPapersForAutoIndex\(/);
+  assert.match(msSrc, /autoErr && autoErr\.status === 429/);
+  assert.match(msSrc, /turn\.ragNotice/);
+  assert.match(msSrc, /全文就绪/);
+  assert.match(msSrc, /提问自动读入/);
+  assert.match(msSrc, /⚡ 读入全文/);
+  assert.match(msSrc, /清空缓存/);
+  assert.ok(!msSrc.includes("⚡ 建全文索引"), "jargon label '⚡ 建全文索引' should be replaced");
+  assert.ok(!msSrc.includes("未建全文索引"), "jargon label '未建全文索引' should be replaced");
+  assert.ok(!msSrc.includes('"清空索引"'), "jargon label '清空索引' should be replaced");
+});

@@ -14,7 +14,7 @@
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.8.0-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.11.1-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.11.3-mp-v1";
   const SIDE_DOCK_SHELL_ID = "mingseek-side-dock-shell";
   const BATCH_PANEL_ID = "mingseek-batch-panel";
   const BATCH_STYLE_ID = "mingseek-batch-style";
@@ -2555,6 +2555,30 @@
         background: rgba(37, 99, 235, 0.12) !important;
         color: #1d4ed8 !important;
         font-weight: 600 !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-notice {
+        margin-top: 8px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: rgba(37, 99, 235, 0.06);
+        border: 1px solid rgba(37, 99, 235, 0.15);
+        color: var(--fill-secondary, #475569);
+        font-size: 11.5px;
+        line-height: 1.45;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-rag-notice-btn {
+        border: none !important;
+        background: transparent !important;
+        color: #2563eb !important;
+        font-size: 11.5px !important;
+        font-weight: 600 !important;
+        padding: 0 2px !important;
+        cursor: pointer !important;
+        text-decoration: underline !important;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-acts {
         display: flex;
@@ -18310,7 +18334,7 @@
       const cfg = this.getConfig();
       if (!cfg.apiToken) {
         this.openPreferences(hostWin || getHostWindow());
-        throw new Error("请先配置明识 API Token 后再建立知识库全文索引。");
+        throw new Error("请先配置明识 API Token 后再使用知识库全文预读。");
       }
       const catalog = await this._ensureRagCatalogLoaded();
       const client = this.createClient(cfg, hostWin);
@@ -21310,7 +21334,7 @@
         state.ragIndexing = true;
         state.ragAbortController = ctrl;
         state.ragProgressPct = 2;
-        state.ragProgressText = "正在准备提取 PDF 全文…";
+        state.ragProgressText = "正在准备提取 PDF 正文…";
         setModeError("radar", "");
         render();
         try {
@@ -21322,24 +21346,24 @@
               const pct = info.total > 0 ? Math.max(4, Math.min(99, Math.round((info.done / info.total) * 100))) : 100;
               state.ragProgressPct = pct;
               state.ragProgressText = info.currentTitle
-                ? `正在建立全文索引 ${info.done + 1}/${info.total} · ${info.currentTitle}`
-                : `已完成 ${info.indexed} 篇全文索引`;
+                ? `正在预读全文 ${info.done + 1}/${info.total} · ${info.currentTitle}`
+                : `已完成 ${info.indexed} 篇全文预读`;
               state.ragStats = this._summarizeRagCoverage(scopeList);
               if (state.contextMode === "radar") render();
             },
           });
           state.ragStats = this._summarizeRagCoverage(scopeList);
           if (res.aborted) {
-            state.ragProgressText = `已暂停，已保存 ${res.indexed} 篇（可随时继续补建）`;
+            state.ragProgressText = `已暂停，已保存 ${res.indexed} 篇（可随时继续补读）`;
           } else if (res.indexed === 0 && res.failed > 0) {
-            setModeError("radar", `未能建立索引（${res.lastError || "请确认论文包含可提取文本的 PDF 附件"}）`);
+            setModeError("radar", `未能读入全文（${res.lastError || "请确认论文包含可提取文本的 PDF 附件"}）`);
           } else {
-            const toast = createProgressToast("明识知识库：全文索引已更新", this.iconUrl);
-            toast.addDescription(`本次新增索引 ${res.indexed} 篇（${res.totalChunks} 段），当前范围已就绪 ${state.ragStats.indexedPapers}/${state.ragStats.pdfPapers} 篇。`);
+            const toast = createProgressToast("明识知识库：全文预读完成", this.iconUrl);
+            toast.addDescription(`本次新读入 ${res.indexed} 篇（${res.totalChunks} 段），当前范围全文就绪 ${state.ragStats.indexedPapers}/${state.ragStats.pdfPapers} 篇。`);
             toast.startCloseTimer(3600);
           }
         } catch (err) {
-          setModeError("radar", (err && err.message) || "建立全文索引失败");
+          setModeError("radar", (err && err.message) || "读入全文失败");
         } finally {
           state.ragIndexing = false;
           state.ragAbortController = null;
@@ -22013,7 +22037,7 @@
             log(`Pre-stream ${mode} render warning: ${uiErr}`);
           }
 
-          // v0.11.0: Full-Library Hybrid RAG + Qwen3 Rerank in Knowledge Base mode whenever indexed papers exist
+          // v0.11.3: Just-in-time auto pre-read + Full-Library Hybrid RAG + Qwen3 Rerank in Knowledge Base mode
           if (mode === "radar") {
             const scopeList = Array.isArray(state.radarAllPapers) && state.radarAllPapers.length
               ? state.radarAllPapers
@@ -22021,6 +22045,67 @@
             const scopeTitle = state.radarScope === "collection"
               ? (state.radarCollectionName || "当前分类")
               : "全部文库";
+            await this._ensureRagCatalogLoaded();
+            let curStats = this._summarizeRagCoverage(scopeList);
+            let ragFallbackNotice = "";
+
+            if (
+              !state.ragIndexing
+              && curStats.unindexedPdfCount > 0
+              && copilotMod
+              && typeof copilotMod.selectRagPapersForAutoIndex === "function"
+            ) {
+              const autoPick = copilotMod.selectRagPapersForAutoIndex({
+                query: question,
+                unindexedPapers: curStats.unindexedPdfPapers,
+              });
+              if (autoPick && Array.isArray(autoPick.papers) && autoPick.papers.length > 0) {
+                const autoBatch = autoPick.papers;
+                const isSubset = autoPick.mode === "top_relevant";
+                assistantTurn.ragStageText = isSubset
+                  ? `目录共 ${autoPick.totalUnindexed} 篇未读，正在自动预读最相关 ${autoBatch.length} 篇正文…`
+                  : `正在自动预读正文（0/${autoBatch.length}）…`;
+                if ((state.contextMode || "multi") === "radar") {
+                  try { render(); } catch {}
+                }
+                try {
+                  const autoRes = await this._buildRagIndexForScope(autoBatch, {
+                    hostWin,
+                    signal: abortController ? abortController.signal : null,
+                    forceRebuild: false,
+                    onProgress: (info) => {
+                      if (info.stage === "done") return;
+                      assistantTurn.ragStageText = isSubset
+                        ? `正在自动预读最相关正文（${info.done + 1}/${info.total}）· ${info.currentTitle}`
+                        : `正在自动预读正文（${info.done + 1}/${info.total}）· ${info.currentTitle}`;
+                      state.ragStats = this._summarizeRagCoverage(scopeList);
+                      if ((state.contextMode || "multi") === "radar") {
+                        try { render(); } catch {}
+                      }
+                    },
+                  });
+                  if (autoRes && autoRes.aborted) {
+                    const abErr = new Error("Aborted");
+                    abErr.name = "AbortError";
+                    throw abErr;
+                  }
+                } catch (autoErr) {
+                  const isAborted = Boolean((autoErr && autoErr.name === "AbortError") || (abortController && abortController.signal.aborted));
+                  if (isAborted) throw autoErr;
+                  if (autoErr && autoErr.status === 429) {
+                    ragFallbackNotice = autoErr.message || "今日免费全文预读额度已达上限，已自动使用已有全文与摘要作答。";
+                  } else {
+                    log(`Auto RAG pre-read fallback to available index/abstracts: ${autoErr}`);
+                  }
+                }
+                curStats = this._summarizeRagCoverage(scopeList);
+                state.ragStats = curStats;
+                if ((state.contextMode || "multi") === "radar") {
+                  try { render(); } catch {}
+                }
+              }
+            }
+
             const ragRes = await this._retrieveRagContextForQuestion({
               question,
               scopeTitle,
@@ -22046,6 +22131,9 @@
                 usedVector: Boolean(ragRes.usedVector),
                 usedRerank: Boolean(ragRes.usedRerank),
               };
+            }
+            if (ragFallbackNotice) {
+              assistantTurn.ragNotice = ragFallbackNotice;
             }
           }
 
@@ -22989,14 +23077,14 @@
             ? "ms-rag-pill is-running"
             : (ragStats.indexedPapers > 0 ? "ms-rag-pill is-ready" : "ms-rag-pill");
           const ragPillText = state.ragIndexing
-            ? "索引中…"
+            ? "预读中…"
             : (ragStats.indexedPapers > 0
-              ? `全文索引 ${ragStats.indexedPapers}/${Math.max(ragStats.pdfPapers, ragStats.indexedPapers)}`
-              : "未建全文索引");
+              ? `全文就绪 ${ragStats.indexedPapers}/${Math.max(ragStats.pdfPapers, ragStats.indexedPapers)}`
+              : "提问自动读入");
           const ragPill = createHtmlEl(doc, "span", ragPillCls, ragPillText);
           ragPill.title = ragStats.indexedPapers > 0
-            ? `已本地索引 ${ragStats.indexedPapers} 篇 PDF（共 ${ragStats.indexedChunkCount} 块，模型 ${ragStats.model} · ${ragStats.dimensions}维，向量仅存在本机）`
-            : "建立全文索引后，可跨全库检索 PDF 正文、公式与实验数据并带页码跳转（索引仅保存在本地电脑）";
+            ? `已在本机预读 ${ragStats.indexedPapers} 篇 PDF 正文（共 ${ragStats.indexedChunkCount} 段，数据仅存本地电脑）`
+            : "无需手动操作，直接提问即可自动预读正文（免费 · 数据仅存本地），开启后精准检索公式、图表与实验数据并跳转页码";
           left.appendChild(ragPill);
 
           const right = createHtmlEl(doc, "div", "ms-mp-ctx-right");
@@ -23004,26 +23092,26 @@
             const stopIdxBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn is-active", "停止");
             stopIdxBtn.type = "button";
             stopIdxBtn.dataset.msAct = "rag-stop";
-            stopIdxBtn.title = "暂停全文索引（已完成论文已保存在本地）";
+            stopIdxBtn.title = "暂停预读（已读完论文已保存在本地）";
             stopIdxBtn.addEventListener("click", () => void startRagIndexBuild());
             right.appendChild(stopIdxBtn);
           } else if (ragStats.unindexedPdfCount > 0) {
             const idxBtnLabel = ragStats.indexedPapers > 0
-              ? `⚡ 补建 (+${ragStats.unindexedPdfCount})`
-              : "⚡ 建全文索引";
-            const idxBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn is-active", idxBtnLabel);
+              ? `⚡ 补读 (+${ragStats.unindexedPdfCount})`
+              : `⚡ 读入全文 (${ragStats.unindexedPdfCount}篇)`;
+            const idxBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", idxBtnLabel);
             idxBtn.type = "button";
             idxBtn.dataset.msAct = "rag-index";
             idxBtn.disabled = streamingNow || state.radarLoading;
-            idxBtn.title = `为当前范围未索引的 ${ragStats.unindexedPdfCount} 篇 PDF 建立本地混合 RAG 索引（不上传 PDF，明识服务器不存储原文）`;
+            idxBtn.title = `免费预读当前目录未读的 ${ragStats.unindexedPdfCount} 篇 PDF 正文（数据仅存本地）；平时不点也行，直接提问会自动按需预读`;
             idxBtn.addEventListener("click", () => void startRagIndexBuild({ forceRebuild: false }));
             right.appendChild(idxBtn);
           } else if (ragStats.indexedPapers > 0) {
-            const clrBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "清空索引");
+            const clrBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "清空缓存");
             clrBtn.type = "button";
             clrBtn.dataset.msAct = "rag-clear";
             clrBtn.disabled = streamingNow;
-            clrBtn.title = "清除当前范围的本地 RAG 向量索引";
+            clrBtn.title = "清除当前目录已读入的本地全文缓存（不影响 Zotero 原 PDF）";
             clrBtn.addEventListener("click", async () => {
               const keys = (state.radarAllPapers && state.radarAllPapers.length ? state.radarAllPapers : state.radarPapers).map((x) => x.canonicalKey).filter(Boolean);
               await this._clearRagIndex({ scopeKeys: keys });
@@ -23035,7 +23123,7 @@
           const refBtn = createHtmlEl(doc, "button", "ms-mp-mini-btn", "↻ 刷新");
           refBtn.type = "button";
           refBtn.disabled = streamingNow || state.ragIndexing;
-          refBtn.title = "重新扫描当前范围的文献列表与本地索引状态";
+          refBtn.title = "重新扫描当前目录的文献列表与本地预读状态";
           refBtn.addEventListener("click", () => void loadRadarScope(state.radarScope, state.radarCollectionID));
           right.appendChild(refBtn);
           sumRow.appendChild(left);
@@ -23045,7 +23133,7 @@
           if (state.ragIndexing) {
             const prog = createHtmlEl(doc, "div", "ms-rag-prog");
             const pRow = createHtmlEl(doc, "div", "ms-rag-prog-row");
-            pRow.appendChild(createHtmlEl(doc, "span", "ms-rag-prog-txt", state.ragProgressText || "正在建立全文索引…"));
+            pRow.appendChild(createHtmlEl(doc, "span", "ms-rag-prog-txt", state.ragProgressText || "正在预读全文…"));
             pRow.appendChild(createHtmlEl(doc, "span", "", `${state.ragProgressPct || 0}%`));
             const track = createHtmlEl(doc, "div", "ms-rag-prog-track");
             const fill = createHtmlEl(doc, "div", "ms-rag-prog-fill");
@@ -23725,7 +23813,7 @@
             single: state.singleItem ? `单篇深度研读` : "选择一篇论文开始精读",
             multi: `跨文献深度对比与综述（${state.papers.length} 篇）`,
             radar: radarRagWelcome.indexedPapers > 0
-              ? `个人文献知识库 · RAG 全文已就绪（${radarRagWelcome.indexedPapers}/${radarTotalWelcome} 篇）`
+              ? `个人文献知识库 · 全文就绪（${radarRagWelcome.indexedPapers}/${radarTotalWelcome} 篇）`
               : `个人文献知识库（${radarTotalWelcome} 篇）`,
             general: "明识 AI 通用学术助手",
           };
@@ -23733,8 +23821,8 @@
             single: "无需打开 PDF 即可直接通读全文，支持附带你的高亮批注、子笔记与截图，聊天历史与 PDF 右侧栏实时互通。",
             multi: "自动生成多列对比表、撰写 Related Work、拆解方法公式与找研究空白；每条结论附 [文献# P页码] 点击直跳对应论文。",
             radar: radarRagWelcome.indexedPapers > 0
-              ? "已启用「向量语义 + BM25 关键词 + Qwen3 精排」本地混合 RAG，可直接查正文公式、实验与方法细节，每条引用直跳原文页码。"
-              : "可直接按题录与摘要快速查论文、聚类选题；点击上方「⚡ 建全文索引」即可解锁全库 PDF 正文 RAG 检索（索引仅存本地电脑）。",
+              ? "已就绪本地全文检索与精排，直接提问即可跨篇查找正文公式、图表与实验细节，每条引用直跳原文页码。"
+              : "直接提问即可自动预读正文（免费 · 数据仅存本地），无需手动建库；每条回答均附原文页码直跳链接。",
             general: "不绑定任何论文，随时润色学术英文、中英专业互译、拆解公式代码，点击下方指令会挂载到输入框，填好内容后按 Enter 发送。",
           };
           wel.appendChild(createHtmlEl(doc, "h3", "", titleMap[activeMode] || titleMap.multi));
@@ -23823,7 +23911,7 @@
             if (turn.templateName) aHead.appendChild(createHtmlEl(doc, "span", "ms-mp-ai-sub", `· 模板：${turn.templateName}`));
             if (turn.scopeLabel && activeMode === "single") aHead.appendChild(createHtmlEl(doc, "span", "ms-mp-ai-sub", `· ${turn.scopeLabel}`));
             if (turn.ragMeta && activeMode === "radar") {
-              const ragLbl = turn.ragMeta.usedRerank ? "· RAG 全文精排" : "· RAG 全文检索";
+              const ragLbl = turn.ragMeta.usedRerank ? "· 全文精排" : "· 全文检索";
               aHead.appendChild(createHtmlEl(doc, "span", "ms-mp-ai-sub", ragLbl));
             }
             if (turn.visionUsed) aHead.appendChild(createHtmlEl(doc, "span", "ms-mp-ai-sub", "· 视觉识图"));
@@ -23916,6 +24004,24 @@
                 srcBox.appendChild(sList);
               }
               aEl.appendChild(srcBox);
+            }
+
+            if (activeMode === "radar" && !turn.pending && turn.content) {
+              const curRadarStats = state.ragStats || this._summarizeRagCoverage(state.radarAllPapers && state.radarAllPapers.length ? state.radarAllPapers : state.radarPapers);
+              if (turn.ragNotice) {
+                const nBox = createHtmlEl(doc, "div", "ms-rag-notice");
+                nBox.appendChild(createHtmlEl(doc, "span", "", turn.ragNotice));
+                aEl.appendChild(nBox);
+              } else if (!turn.ragMeta && curRadarStats.unindexedPdfCount > 0) {
+                const nBox = createHtmlEl(doc, "div", "ms-rag-notice");
+                nBox.appendChild(createHtmlEl(doc, "span", "", "当前仅基于标题与摘要作答 ·"));
+                const nBtn = createHtmlEl(doc, "button", "ms-rag-notice-btn", "⚡ 读入全文查看正文页码");
+                nBtn.type = "button";
+                nBtn.disabled = streamingNow || state.ragIndexing;
+                nBtn.addEventListener("click", () => void startRagIndexBuild({ forceRebuild: false }));
+                nBox.appendChild(nBtn);
+                aEl.appendChild(nBox);
+              }
             }
 
             if (!turn.pending && turn.content) {
