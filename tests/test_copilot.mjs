@@ -3018,3 +3018,12 @@ test("v0.11.6 floating history popover across all 4 modes, skillLabel user-turn 
   assert.match(msSrc, /hdr\.appendChild\(hp\)/);
   assert.ok(!msSrc.includes('if (activeMode === "multi" && state.historyOpen)'), "inline multi-only history strip must be replaced by floating popover");
 });
+
+test("v0.11.7 auto knowledge base build displays a calm first-build hint line below progress", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  assert.match(msSrc, /assistantTurn\.ragStageHint = "首次建库需稍等片刻，完成后本地自动缓存，后续提问秒级响应。"/);
+  assert.match(msSrc, /ms-rag-stage-hint/);
+});

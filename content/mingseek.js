@@ -14,7 +14,7 @@
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.8.0-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.11.6-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.11.7-mp-v1";
   const SIDE_DOCK_SHELL_ID = "mingseek-side-dock-shell";
   const BATCH_PANEL_ID = "mingseek-batch-panel";
   const BATCH_STYLE_ID = "mingseek-batch-style";
@@ -2658,6 +2658,12 @@
         padding: 0 2px !important;
         cursor: pointer !important;
         text-decoration: underline !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-stage-hint {
+        margin-top: 4px;
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: var(--fill-secondary, #64748b);
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-acts {
         display: flex;
@@ -22204,6 +22210,7 @@
                 assistantTurn.ragStageText = isSubset
                   ? `目录共 ${autoPick.totalUnindexed} 篇未入库，正在自动建立最相关 ${autoBatch.length} 篇知识库…`
                   : `正在自动建立知识库（0/${autoBatch.length}）…`;
+                assistantTurn.ragStageHint = "首次建库需稍等片刻，完成后本地自动缓存，后续提问秒级响应。";
                 if ((state.contextMode || "multi") === "radar") {
                   try { render(); } catch {}
                 }
@@ -22237,6 +22244,7 @@
                     log(`Auto RAG pre-read fallback to available index/abstracts: ${autoErr}`);
                   }
                 }
+                assistantTurn.ragStageHint = "";
                 curStats = this._summarizeRagCoverage(scopeList);
                 state.ragStats = curStats;
                 if ((state.contextMode || "multi") === "radar") {
@@ -22290,6 +22298,7 @@
             onReasoning: (_piece, fullReasoning) => {
               const now = Date.now();
               assistantTurn.ragStageText = "";
+              assistantTurn.ragStageHint = "";
               if (!assistantTurn.reasoningStartedAt) assistantTurn.reasoningStartedAt = now;
               assistantTurn.reasoning = fullReasoning;
               assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
@@ -22302,6 +22311,7 @@
               const now = Date.now();
               const firstChunk = !assistantTurn.content;
               assistantTurn.ragStageText = "";
+              assistantTurn.ragStageHint = "";
               assistantTurn.content = fullText;
               if (assistantTurn.reasoningStartedAt) {
                 assistantTurn.reasoningDurationMs = Math.max(100, now - assistantTurn.reasoningStartedAt);
@@ -24440,6 +24450,9 @@
                   ? (pIdx, pPage) => { void this._jumpToMultiPaperCitation(state, pIdx, pPage, hostWin, citeListOverride); }
                   : null,
               });
+              if (turn.pending && !turn.content && turn.ragStageHint) {
+                bodyEl.appendChild(createHtmlEl(doc, "div", "ms-rag-stage-hint", turn.ragStageHint));
+              }
               aEl.appendChild(bodyEl);
             }
 
