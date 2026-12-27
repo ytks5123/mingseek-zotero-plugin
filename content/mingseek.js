@@ -14,7 +14,7 @@
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.8.0-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.11.3-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.11.6-mp-v1";
   const SIDE_DOCK_SHELL_ID = "mingseek-side-dock-shell";
   const BATCH_PANEL_ID = "mingseek-batch-panel";
   const BATCH_STYLE_ID = "mingseek-batch-style";
@@ -1457,45 +1457,124 @@
         color: #dc2626 !important;
       }
 
-      /* History dropdown strip */
-      #${MULTI_STUDIO_ROOT_ID} .ms-mp-hist-panel {
-        padding: 10px 18px;
-        background: var(--material-sidepane, #f1f5f9);
-        border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+      /* Floating History Popover (v0.11.6: anchored to header, floats over chat without pushing layout) */
+      #${MULTI_STUDIO_ROOT_ID} .ms-hist-popover {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 10px;
+        left: auto;
+        width: min(360px, calc(100% - 20px));
+        max-height: min(420px, 68vh);
+        padding: 8px;
+        border-radius: 12px;
+        background: var(--material-background, #ffffff);
+        border: 1px solid rgba(15, 23, 42, 0.11);
+        box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06);
+        z-index: 95;
         display: flex;
         flex-direction: column;
         gap: 6px;
-        max-height: 210px;
-        overflow-y: auto;
+        overflow: hidden;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-hist-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 2px 4px 6px;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--fill-primary, #0f172a);
         flex: 0 0 auto;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-hist-cnt {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--fill-secondary, #64748b);
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-hist-list {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        overflow-y: auto;
+        min-height: 0;
+        padding-right: 2px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-hist-empty {
+        padding: 18px 10px;
+        text-align: center;
+        font-size: 12px;
+        color: var(--fill-secondary, #64748b);
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-hist-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        padding: 6px 10px;
-        border-radius: 8px;
-        background: var(--material-background, #ffffff);
-        border: 1px solid rgba(15, 23, 42, 0.07);
+        gap: 6px;
+        padding: 7px 9px;
+        border-radius: 9px;
+        background: var(--material-sidepane, #f8fafc);
+        border: 1px solid rgba(15, 23, 42, 0.06);
+        transition: background 0.12s, border-color 0.12s;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-hist-row:hover {
+        background: rgba(37, 99, 235, 0.06);
+        border-color: rgba(37, 99, 235, 0.22);
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-hist-row.is-current {
+        background: rgba(37, 99, 235, 0.09);
+        border-color: rgba(37, 99, 235, 0.34);
       }
       #${MULTI_STUDIO_ROOT_ID} button.ms-mp-hist-load {
         border: none !important;
         background: transparent !important;
         color: var(--fill-primary, #1f2328) !important;
-        text-align: left;
+        text-align: left !important;
         flex: 1 1 auto;
         min-width: 0;
         height: auto !important;
-        padding: 2px 0 !important;
-        cursor: pointer;
-        font-size: 12.5px !important;
+        padding: 0 !important;
+        cursor: pointer !important;
         display: flex !important;
-        align-items: center;
-        justify-content: space-between;
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        gap: 3px;
       }
-      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-hist-load:hover {
-        color: var(--accent-blue, #2563eb) !important;
+      #${MULTI_STUDIO_ROOT_ID} .ms-hist-item-title {
+        width: 100%;
+        font-size: 12.5px;
+        font-weight: 600;
+        line-height: 1.35;
+        color: var(--fill-primary, #0f172a);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-mp-hist-load:hover .ms-hist-item-title {
+        color: var(--accent-blue, #2563eb);
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-hist-item-meta {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        color: var(--fill-secondary, #64748b);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-hist-tag {
+        display: inline-flex;
+        align-items: center;
+        padding: 0 5px;
+        border-radius: 4px;
+        background: rgba(37, 99, 235, 0.12);
+        color: #1d4ed8;
+        font-size: 10px;
+        font-weight: 600;
+        flex: 0 0 auto;
       }
 
       /* Collapsible context summary strip (v0.6.5) */
@@ -8765,14 +8844,28 @@
         return;
       }
       const title = (session.contextInfo && session.contextInfo.title) || "";
+      const now = Date.now();
       this._historyStore = copilotMod.upsertPersistedPaperHistory(this._historyStore, canonicalKey, {
         title,
         turns: session.turns || [],
         outline: session.outline || null,
         autoAnnotations: session.autoAnnotations || null,
         birdseye: session.birdseye || null,
-        now: Date.now(),
+        now,
       });
+      const doneTurns = (Array.isArray(session.turns) ? session.turns : [])
+        .filter((t) => !t.pending && (String(t.content || "").trim() || (t.role === "user" && String(t.skillLabel || "").trim())));
+      if (doneTurns.length && typeof copilotMod.upsertPersistedSingleSession === "function") {
+        if (!session.chatSessionId) {
+          session.chatSessionId = `sg-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        }
+        this._historyStore = copilotMod.upsertPersistedSingleSession(this._historyStore, session.chatSessionId, {
+          canonicalKey,
+          paperTitle: title,
+          turns: doneTurns,
+          now,
+        });
+      }
       if (!session.turns || !session.turns.length) {
         session.restoredFromHistory = false;
       }
@@ -8992,7 +9085,19 @@
         const initialOutline = saved && saved.outline ? saved.outline : null;
         const initialAutoAnns = saved && saved.autoAnnotations ? saved.autoAnnotations : null;
         const initialBirdseye = saved && saved.birdseye ? saved.birdseye : null;
+        let initialChatSessionId = "";
+        const singleMap = this._historyStore && this._historyStore.singleSessions;
+        if (singleMap && typeof singleMap === "object" && initialTurns.length) {
+          const matched = Object.values(singleMap)
+            .filter((r) => r && r.canonicalKey === canonicalKey)
+            .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+          if (matched && matched.id) initialChatSessionId = matched.id;
+        }
+        if (!initialChatSessionId) {
+          initialChatSessionId = `sg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        }
         this._copilotSessions.set(canonicalKey, {
+          chatSessionId: initialChatSessionId,
           turns: initialTurns,
           restoredFromHistory: initialTurns.length > 0,
           activeView: "chat", // "chat" | "outline"
@@ -17849,22 +17954,52 @@
       return out;
     }
 
-    _persistGeneralHistory(turns) {
+    _persistGeneralHistory(turns, sessionId = "") {
       if (!this._copilotModule || typeof this._copilotModule.upsertPersistedGeneralHistory !== "function") return;
-      const doneTurns = (Array.isArray(turns) ? turns : []).filter((t) => !t.pending && String(t.content || "").trim());
-      this._historyStore = this._copilotModule.upsertPersistedGeneralHistory(this._historyStore, doneTurns, Date.now());
+      const doneTurns = (Array.isArray(turns) ? turns : []).filter((t) => !t.pending && (String(t.content || "").trim() || (t.role === "user" && String(t.skillLabel || "").trim())));
+      const now = Date.now();
+      this._historyStore = this._copilotModule.upsertPersistedGeneralHistory(this._historyStore, doneTurns, now);
+      if (doneTurns.length && sessionId && typeof this._copilotModule.upsertPersistedGeneralSession === "function") {
+        this._historyStore = this._copilotModule.upsertPersistedGeneralSession(this._historyStore, sessionId, {
+          turns: doneTurns,
+          now,
+        });
+      }
+      void this._schedulePersistHistoryWrite();
+    }
+
+    _persistRadarSession(state) {
+      if (!state || !this._copilotModule || typeof this._copilotModule.upsertPersistedRadarSession !== "function") return;
+      const doneTurns = (state.radarTurns || []).filter((t) => !t.pending && (String(t.content || "").trim() || (t.role === "user" && String(t.skillLabel || "").trim())));
+      if (!doneTurns.length) return;
+      if (!state.radarSessionId) state.radarSessionId = `rd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const scopeTitle = state.radarScope === "collection"
+        ? (state.radarCollectionName || "当前分类")
+        : "全部文库";
+      this._historyStore = this._copilotModule.upsertPersistedRadarSession(
+        this._historyStore,
+        state.radarSessionId,
+        {
+          scope: state.radarScope || "library",
+          collectionID: state.radarCollectionID || 0,
+          scopeTitle,
+          turns: doneTurns,
+          now: Date.now(),
+        }
+      );
       void this._schedulePersistHistoryWrite();
     }
 
     _persistMultiSession(state) {
       if (!state || !this._copilotModule || typeof this._copilotModule.upsertPersistedMultiSession !== "function") return;
-      const doneTurns = (state.turns || []).filter((t) => !t.pending && String(t.content || "").trim());
+      const doneTurns = (state.turns || []).filter((t) => !t.pending && (String(t.content || "").trim() || (t.role === "user" && String(t.skillLabel || "").trim())));
       if (!doneTurns.length || !state.papers.length) return;
+      const fallbackTitle = (state.packed && state.packed.title) || `多文献综述（${state.papers.length} 篇）`;
       this._historyStore = this._copilotModule.upsertPersistedMultiSession(
         this._historyStore,
         state.sessionId,
         {
-          title: state.title || `多文献综述（${state.papers.length} 篇）`,
+          title: state.title || fallbackTitle,
           papers: state.papers,
           turns: doneTurns,
           now: Date.now(),
@@ -20587,6 +20722,7 @@
           turns: [],
           packed: null,
           // Radar / Knowledge Base mode (full-library RAG + metadata fallback)
+          radarSessionId: `rd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
           radarScope: radarScope || "collection",
           radarCollectionID: null,
           radarCollectionName: "",
@@ -20604,6 +20740,7 @@
           ragAbortController: null,
           ragStats: null,
           // General mode
+          generalSessionId: `gn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
           generalTurns: prevGeneralTurns,
           // Context capsules (Step 2)
           includeAnnotations: false,
@@ -21202,7 +21339,7 @@
       const rebuildPackedContext = () => {
         if (!copilotMod || typeof copilotMod.buildMultiPaperContext !== "function") return;
         state.packed = copilotMod.buildMultiPaperContext(state.papers);
-        if (!state.title && state.packed && state.packed.title) {
+        if (state.packed && state.packed.title && (!state.turns || !state.turns.length || !state.title)) {
           state.title = state.packed.title;
         }
       };
@@ -21995,6 +22132,8 @@
         // Multi / Radar / General modes (fully independent concurrent streams!)
         let targetTurns = mode === "multi" ? state.turns : (mode === "radar" ? state.radarTurns : state.generalTurns);
         const runMultiSessionId = mode === "multi" ? state.sessionId : "";
+        const runRadarSessionId = mode === "radar" ? (state.radarSessionId || (state.radarSessionId = `rd-${Date.now().toString(36)}`)) : "";
+        const runGeneralSessionId = mode === "general" ? (state.generalSessionId || (state.generalSessionId = `gn-${Date.now().toString(36)}`)) : "";
         let turnsPushed = false;
 
         state.modeStreaming[mode] = true;
@@ -22187,7 +22326,8 @@
           assistantTurn.visionUsed = Boolean(result.doneEvent && result.doneEvent.vision_used);
           try {
             if (mode === "multi" && state.sessionId === runMultiSessionId) this._persistMultiSession(state);
-            else if (mode === "general") this._persistGeneralHistory(state.generalTurns);
+            else if (mode === "radar" && state.radarSessionId === runRadarSessionId) this._persistRadarSession(state);
+            else if (mode === "general" && state.generalSessionId === runGeneralSessionId) this._persistGeneralHistory(state.generalTurns, runGeneralSessionId);
           } catch (persistErr) {
             log(`Persist workspace history failed: ${persistErr}`);
           }
@@ -22387,33 +22527,165 @@
         hdr.appendChild(hdrL);
 
         const hdrR = createHtmlEl(doc, "div", "ms-mp-hdr-acts");
-        const savedMap = (this._historyStore && this._historyStore.multiSessions) || {};
-        const savedList = Object.values(savedMap).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-
-        if (activeMode === "multi") {
-          const histBtn = createHtmlEl(doc, "button", state.historyOpen ? "ms-mp-icon-btn is-active" : "ms-mp-icon-btn");
-          histBtn.type = "button";
-          histBtn.dataset.msAct = "history";
-          histBtn.title = savedList.length ? `多文献综述历史（${savedList.length} 条）` : "多文献综述历史";
-          histBtn.appendChild(createSvgIcon(doc, [
-            { tag: "circle", cx: 12, cy: 12, r: 9 },
-            { d: "M12 7v5l3 2" },
-          ], 15));
-          if (savedList.length) {
-            histBtn.appendChild(createHtmlEl(doc, "span", "ms-mp-icon-badge", savedList.length > 9 ? "9+" : String(savedList.length)));
+        const formatHistTime = (ts) => {
+          const t = Number(ts) || 0;
+          if (!t) return "";
+          const diffMs = Date.now() - t;
+          if (diffMs < 60 * 1000) return "刚刚";
+          if (diffMs < 60 * 60 * 1000) return `${Math.max(1, Math.floor(diffMs / 60000))} 分钟前`;
+          const d = new Date(t);
+          const now = new Date();
+          const hh = String(d.getHours()).padStart(2, "0");
+          const mm = String(d.getMinutes()).padStart(2, "0");
+          if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) {
+            return `今天 ${hh}:${mm}`;
           }
-          histBtn.addEventListener("click", () => {
-            state.openMenu = "";
-            state.historyOpen = !state.historyOpen;
-            render();
+          return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`;
+        };
+
+        const buildActiveModeHistoryList = () => {
+          const store = this._historyStore || {};
+          if (activeMode === "multi") {
+            const mMap = store.multiSessions || {};
+            return Object.values(mMap)
+              .filter((r) => r && Array.isArray(r.turns) && r.turns.length)
+              .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+              .map((rec) => ({
+                id: rec.id,
+                mode: "multi",
+                title: rec.title || `多文献综述（${(rec.papers || []).length} 篇）`,
+                meta: `${(rec.papers || []).length} 篇 · ${Math.max(1, Math.ceil(rec.turns.length / 2))} 轮`,
+                updatedAt: rec.updatedAt || 0,
+                isCurrent: Boolean(state.sessionId === rec.id && state.turns && state.turns.length > 0),
+                rec,
+              }));
+          }
+          if (activeMode === "radar") {
+            const rMap = store.radarSessions || {};
+            return Object.values(rMap)
+              .filter((r) => r && Array.isArray(r.turns) && r.turns.length)
+              .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+              .map((rec) => ({
+                id: rec.id,
+                mode: "radar",
+                title: rec.title || (copilotMod && copilotMod.deriveSessionTitleFromTurns ? copilotMod.deriveSessionTitleFromTurns(rec.turns, "知识库问答") : "知识库问答"),
+                badge: rec.scopeTitle || (rec.scope === "collection" ? "当前分类" : "全部文库"),
+                meta: `${Math.max(1, Math.ceil(rec.turns.length / 2))} 轮`,
+                updatedAt: rec.updatedAt || 0,
+                isCurrent: Boolean(state.radarSessionId === rec.id && state.radarTurns && state.radarTurns.length > 0),
+                rec,
+              }));
+          }
+          if (activeMode === "general") {
+            const gMap = store.generalSessions || {};
+            const list = Object.values(gMap)
+              .filter((r) => r && Array.isArray(r.turns) && r.turns.length)
+              .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+              .map((rec) => ({
+                id: rec.id,
+                mode: "general",
+                title: rec.title || (copilotMod && copilotMod.deriveSessionTitleFromTurns ? copilotMod.deriveSessionTitleFromTurns(rec.turns, "通用对话") : "通用对话"),
+                meta: `${Math.max(1, Math.ceil(rec.turns.length / 2))} 轮`,
+                updatedAt: rec.updatedAt || 0,
+                isCurrent: Boolean(state.generalSessionId === rec.id && state.generalTurns && state.generalTurns.length > 0),
+                rec,
+              }));
+            if (!list.length && Array.isArray(store.generalTurns) && store.generalTurns.length) {
+              list.push({
+                id: "legacy-general",
+                mode: "general",
+                legacy: true,
+                title: copilotMod && copilotMod.deriveSessionTitleFromTurns ? copilotMod.deriveSessionTitleFromTurns(store.generalTurns, "通用对话") : "通用对话",
+                meta: `${Math.max(1, Math.ceil(store.generalTurns.length / 2))} 轮`,
+                updatedAt: 0,
+                isCurrent: Boolean(state.generalTurns && state.generalTurns.length > 0),
+                rec: { id: "legacy-general", turns: store.generalTurns },
+              });
+            }
+            return list;
+          }
+          // Single-paper mode: combine singleSessions + legacy per-paper stored turns
+          const sMap = store.singleSessions || {};
+          const curSingleSess = state.singleCanonicalKey ? this._copilotSessions.get(state.singleCanonicalKey) : null;
+          const curSingleId = (curSingleSess && curSingleSess.chatSessionId) || "";
+          const coveredPaperKeys = new Set();
+          const items = [];
+          for (const rec of Object.values(sMap)) {
+            if (!rec || !Array.isArray(rec.turns) || !rec.turns.length) continue;
+            if (rec.canonicalKey) coveredPaperKeys.add(rec.canonicalKey);
+            const isSamePaper = Boolean(rec.canonicalKey && rec.canonicalKey === state.singleCanonicalKey);
+            const paperShort = String(rec.paperTitle || "").trim().slice(0, 22);
+            items.push({
+              id: rec.id,
+              mode: "single",
+              title: rec.title || (copilotMod && copilotMod.deriveSessionTitleFromTurns ? copilotMod.deriveSessionTitleFromTurns(rec.turns, paperShort || "单篇研读") : "单篇研读"),
+              badge: isSamePaper ? "当前论文" : (paperShort || "单篇"),
+              meta: `${Math.max(1, Math.ceil(rec.turns.length / 2))} 轮`,
+              updatedAt: rec.updatedAt || 0,
+              isSamePaper,
+              isCurrent: Boolean(isSamePaper && curSingleId === rec.id && curSingleSess && curSingleSess.turns && curSingleSess.turns.length > 0),
+              rec,
+            });
+          }
+          const papersMap = store.papers || {};
+          for (const [pKey, pRec] of Object.entries(papersMap)) {
+            if (!pRec || !Array.isArray(pRec.turns) || !pRec.turns.length) continue;
+            if (coveredPaperKeys.has(pKey)) continue;
+            const isSamePaper = Boolean(pKey === state.singleCanonicalKey);
+            const paperShort = String(pRec.title || "").trim().slice(0, 22);
+            const legId = `legacy-paper:${pKey}`;
+            items.push({
+              id: legId,
+              mode: "single",
+              legacy: true,
+              title: copilotMod && copilotMod.deriveSessionTitleFromTurns ? copilotMod.deriveSessionTitleFromTurns(pRec.turns, paperShort || "单篇研读") : (paperShort || "单篇研读"),
+              badge: isSamePaper ? "当前论文" : (paperShort || "单篇"),
+              meta: `${Math.max(1, Math.ceil(pRec.turns.length / 2))} 轮`,
+              updatedAt: pRec.updatedAt || 0,
+              isSamePaper,
+              isCurrent: Boolean(isSamePaper && curSingleSess && curSingleSess.turns && curSingleSess.turns.length > 0),
+              rec: { id: legId, canonicalKey: pKey, paperTitle: pRec.title || "", turns: pRec.turns, updatedAt: pRec.updatedAt || 0 },
+            });
+          }
+          items.sort((a, b) => {
+            if (a.isSamePaper !== b.isSamePaper) return a.isSamePaper ? -1 : 1;
+            return (b.updatedAt || 0) - (a.updatedAt || 0);
           });
-          hdrR.appendChild(histBtn);
+          return items;
+        };
+
+        const modeHistNames = { single: "单篇对话历史", multi: "多文献对话历史", radar: "知识库对话历史", general: "通用对话历史" };
+        const modeHistoryList = buildActiveModeHistoryList();
+        const isHistOpen = state.openMenu === "history";
+        const histBtn = createHtmlEl(
+          doc,
+          "button",
+          isHistOpen ? "ms-mp-icon-btn ms-mp-menu-trigger is-active" : "ms-mp-icon-btn ms-mp-menu-trigger"
+        );
+        histBtn.type = "button";
+        histBtn.dataset.msAct = "history";
+        histBtn.title = modeHistoryList.length
+          ? `${modeHistNames[activeMode] || "对话历史"}（${modeHistoryList.length} 条）`
+          : (modeHistNames[activeMode] || "对话历史");
+        histBtn.appendChild(createSvgIcon(doc, [
+          { tag: "circle", cx: 12, cy: 12, r: 9 },
+          { d: "M12 7v5l3 2" },
+        ], 15));
+        if (modeHistoryList.length) {
+          histBtn.appendChild(createHtmlEl(doc, "span", "ms-mp-icon-badge", modeHistoryList.length > 9 ? "9+" : String(modeHistoryList.length)));
         }
+        histBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          state.historyOpen = false;
+          state.openMenu = state.openMenu === "history" ? "" : "history";
+          render();
+        });
+        hdrR.appendChild(histBtn);
 
         const newBtn = createHtmlEl(doc, "button", "ms-mp-icon-btn");
         newBtn.type = "button";
         newBtn.dataset.msAct = "new-chat";
-        newBtn.title = "开始新对话";
+        newBtn.title = "开始新对话（当前记录自动保留在历史中）";
         newBtn.disabled = streamingNow || !activeTurns.length;
         newBtn.appendChild(createSvgIcon(doc, [
           { d: "M12 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" },
@@ -22423,20 +22695,34 @@
           setModeError(activeMode, "");
           if (state.modeSkills) state.modeSkills[activeMode] = null;
           state.openMenu = "";
+          state.historyOpen = false;
           state.papersExpanded = null;
           if (activeMode === "single" && state.singleCanonicalKey) {
             const sess = this._getCopilotSession(state.singleCanonicalKey);
+            if (sess.turns && sess.turns.length) {
+              this._persistPaperHistory(state.singleCanonicalKey, sess);
+            }
+            sess.chatSessionId = `sg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
             sess.turns = [];
             this._persistPaperHistory(state.singleCanonicalKey, sess);
             this._notifyPanesForCanonicalKey(state.singleCanonicalKey);
           } else if (activeMode === "radar") {
+            if (state.radarTurns && state.radarTurns.length) this._persistRadarSession(state);
+            state.radarSessionId = `rd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
             state.radarTurns = [];
           } else if (activeMode === "general") {
+            if (state.generalTurns && state.generalTurns.length) {
+              this._persistGeneralHistory(state.generalTurns, state.generalSessionId);
+            }
+            state.generalSessionId = `gn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
             state.generalTurns = [];
-            this._persistGeneralHistory([]);
+            this._persistGeneralHistory([], "");
           } else {
-            state.sessionId = `ms-${Date.now().toString(36)}`;
+            if (state.turns && state.turns.length) this._persistMultiSession(state);
+            state.sessionId = `ms-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+            state.title = "";
             state.turns = [];
+            rebuildPackedContext();
           }
           render();
         });
@@ -22611,63 +22897,181 @@
           doc.addEventListener("mousemove", onMove, true);
           doc.addEventListener("mouseup", onUp, true);
         });
-        root.appendChild(hdr);
+        // 1b. Floating History Popover (anchored to header, floats cleanly over workspace across all 4 modes!)
+        if (state.openMenu === "history") {
+          const hp = createHtmlEl(doc, "div", "ms-mp-popover is-down ms-hist-popover");
+          hp.dataset.msMenu = "history";
+          hp.addEventListener("mousedown", (ev) => { ev.stopPropagation(); });
+          hp.addEventListener("click", (ev) => { ev.stopPropagation(); });
 
-        // 1b. Multi-paper History Dropdown
-        if (activeMode === "multi" && state.historyOpen) {
-          const hp = createHtmlEl(doc, "div", "ms-mp-hist-panel");
-          if (!savedList.length) {
-            hp.appendChild(createHtmlEl(doc, "div", "ms-mp-ctx-meta", "暂无已保存的多文献综述历史。"));
+          const hTop = createHtmlEl(doc, "div", "ms-hist-hdr");
+          hTop.appendChild(createHtmlEl(doc, "span", "", modeHistNames[activeMode] || "对话历史"));
+          hTop.appendChild(createHtmlEl(doc, "span", "ms-hist-cnt", `${modeHistoryList.length} 条`));
+          hp.appendChild(hTop);
+
+          const hList = createHtmlEl(doc, "div", "ms-hist-list");
+          if (!modeHistoryList.length) {
+            hList.appendChild(createHtmlEl(doc, "div", "ms-hist-empty", "暂无历史对话，发问后会自动保存在本地。"));
           } else {
-            for (const rec of savedList) {
-              const row = createHtmlEl(doc, "div", "ms-mp-hist-row");
+            for (const entry of modeHistoryList) {
+              const row = createHtmlEl(doc, "div", entry.isCurrent ? "ms-mp-hist-row is-current" : "ms-mp-hist-row");
               const loadBtn = createHtmlEl(doc, "button", "ms-mp-hist-load");
               loadBtn.type = "button";
               loadBtn.disabled = streamingNow;
-              loadBtn.appendChild(createHtmlEl(doc, "span", "", `${rec.title}（${rec.papers.length} 篇 · ${Math.max(1, Math.floor(rec.turns.length / 2))} 轮）`));
-              loadBtn.addEventListener("click", async () => {
-                if (isModeStreaming("multi")) return;
-                state.sessionId = rec.id;
-                state.title = rec.title;
-                state.turns = rec.turns.map((t) => ({ ...t, pending: false, reasoningOpen: false }));
-                state.papers = rec.papers.map((p) => ({ ...p }));
+              loadBtn.appendChild(createHtmlEl(doc, "div", "ms-hist-item-title", entry.title));
+
+              const metaRow = createHtmlEl(doc, "div", "ms-hist-item-meta");
+              if (entry.isCurrent) metaRow.appendChild(createHtmlEl(doc, "span", "ms-hist-tag", "当前"));
+              if (entry.badge) metaRow.appendChild(createHtmlEl(doc, "span", "", entry.badge));
+              const timeStr = formatHistTime(entry.updatedAt);
+              const metaBits = [entry.meta, timeStr].filter(Boolean).join(" · ");
+              if (metaBits) metaRow.appendChild(createHtmlEl(doc, "span", "", metaBits));
+              loadBtn.appendChild(metaRow);
+
+              loadBtn.addEventListener("click", async (ev) => {
+                ev.stopPropagation();
+                if (isModeStreaming(activeMode)) return;
+                const rec = entry.rec;
+                state.openMenu = "";
                 state.historyOpen = false;
-                state.loadingContext = true;
-                render();
-                const hydrated = [];
-                for (const p of rec.papers) {
-                  let itObj = p.itemID && Zotero.Items ? Zotero.Items.get(p.itemID) : null;
-                  if (!itObj && p.itemKey && Zotero.Items && typeof Zotero.Items.getByLibraryAndKeyAsync === "function") {
-                    try { itObj = await Zotero.Items.getByLibraryAndKeyAsync(p.libraryID || 1, p.itemKey); } catch {}
+                state.pickerOpen = false;
+                state.studioDrawer = "";
+                setModeError(activeMode, "");
+
+                if (activeMode === "multi") {
+                  const seq = (Number(state.multiLoadSeq) || 0) + 1;
+                  state.multiLoadSeq = seq;
+                  state.sessionId = rec.id;
+                  state.title = rec.title;
+                  state.turns = (rec.turns || []).map((t) => ({ ...t, pending: false, reasoningOpen: false }));
+                  state.papers = (rec.papers || []).map((p) => ({ ...p }));
+                  state.lastMultiSelSig = state.papers.map((p) => p.canonicalKey).join("|");
+                  state.loadingContext = true;
+                  render();
+                  try {
+                    const hydrated = [];
+                    for (const p of (rec.papers || [])) {
+                      if (state.multiLoadSeq !== seq) return;
+                      let itObj = null;
+                      try {
+                        if (p.itemID && Zotero.Items) itObj = Zotero.Items.get(p.itemID);
+                      } catch {}
+                      if (!itObj && p.itemKey && Zotero.Items && typeof Zotero.Items.getByLibraryAndKeyAsync === "function") {
+                        try { itObj = await Zotero.Items.getByLibraryAndKeyAsync(p.libraryID || 1, p.itemKey); } catch {}
+                      }
+                      if (itObj) {
+                        try {
+                          const resolved = await this._resolveMultiPaperEntry(itObj);
+                          if (resolved) { hydrated.push(resolved); continue; }
+                        } catch (hErr) {
+                          log(`Hydrate multi history paper warning: ${hErr}`);
+                        }
+                      }
+                      hydrated.push(p);
+                    }
+                    if (state.multiLoadSeq !== seq) return;
+                    state.papers = hydrated;
+                    state.lastMultiSelSig = hydrated.map((p) => p.canonicalKey).join("|");
+                    rebuildPackedContext();
+                  } finally {
+                    if (state.multiLoadSeq === seq) {
+                      state.loadingContext = false;
+                      render();
+                    }
                   }
-                  if (itObj) {
-                    const entry = await this._resolveMultiPaperEntry(itObj);
-                    if (entry) { hydrated.push(entry); continue; }
-                  }
-                  hydrated.push(p);
+                  return;
                 }
-                state.papers = hydrated;
-                rebuildPackedContext();
-                state.loadingContext = false;
-                render();
-              });
-              const delBtn = createHtmlEl(doc, "button", "ms-mp-chip-x", "×");
-              delBtn.type = "button";
-              delBtn.title = "删除该条历史综述";
-              delBtn.addEventListener("click", () => {
-                if (copilotMod && typeof copilotMod.deletePersistedMultiSession === "function") {
-                  this._historyStore = copilotMod.deletePersistedMultiSession(this._historyStore, rec.id);
-                  void this._schedulePersistHistoryWrite();
+
+                if (activeMode === "single") {
+                  const targetKey = rec.canonicalKey || state.singleCanonicalKey;
+                  const clonedTurns = (rec.turns || []).map((t) => ({ ...t, pending: false, reasoningOpen: false }));
+                  const nextChatId = entry.legacy
+                    ? `sg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+                    : rec.id;
+                  if (targetKey && targetKey !== state.singleCanonicalKey) {
+                    const parts = String(targetKey).split(":");
+                    const libID = parseInt(parts[0], 10) || 1;
+                    const itemKey = parts.slice(1).join(":");
+                    let itObj = null;
+                    if (itemKey && Zotero.Items && typeof Zotero.Items.getByLibraryAndKeyAsync === "function") {
+                      try { itObj = await Zotero.Items.getByLibraryAndKeyAsync(libID, itemKey); } catch {}
+                    }
+                    if (itObj) {
+                      await loadSinglePaper(itObj);
+                    } else {
+                      state.singleCanonicalKey = targetKey;
+                      state.singleItem = null;
+                    }
+                  }
+                  const activeKey = state.singleCanonicalKey || targetKey;
+                  if (activeKey) {
+                    const sess = this._getCopilotSession(activeKey);
+                    sess.chatSessionId = nextChatId;
+                    sess.turns = clonedTurns;
+                    sess.restoredFromHistory = true;
+                    this._persistPaperHistory(activeKey, sess);
+                    this._notifyPanesForCanonicalKey(activeKey);
+                  }
+                  render();
+                  return;
+                }
+
+                if (activeMode === "radar") {
+                  state.radarSessionId = rec.id;
+                  state.radarTurns = (rec.turns || []).map((t) => ({ ...t, pending: false, reasoningOpen: false }));
+                  render();
+                  if (rec.scope === "collection" && rec.collectionID && (state.radarScope !== "collection" || state.radarCollectionID !== rec.collectionID)) {
+                    void loadRadarScope("collection", rec.collectionID);
+                  } else if (rec.scope === "library" && state.radarScope !== "library") {
+                    void loadRadarScope("library", null);
+                  }
+                  return;
+                }
+
+                if (activeMode === "general") {
+                  state.generalSessionId = entry.legacy
+                    ? `gn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+                    : rec.id;
+                  state.generalTurns = (rec.turns || []).map((t) => ({ ...t, pending: false, reasoningOpen: false }));
                   render();
                 }
               });
+
+              const delBtn = createHtmlEl(doc, "button", "ms-mp-chip-x", "×");
+              delBtn.type = "button";
+              delBtn.title = "删除该条历史对话";
+              delBtn.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                if (!copilotMod) return;
+                if (activeMode === "multi" && typeof copilotMod.deletePersistedMultiSession === "function") {
+                  this._historyStore = copilotMod.deletePersistedMultiSession(this._historyStore, entry.id);
+                } else if (activeMode === "radar" && typeof copilotMod.deletePersistedRadarSession === "function") {
+                  this._historyStore = copilotMod.deletePersistedRadarSession(this._historyStore, entry.id);
+                } else if (activeMode === "general") {
+                  if (entry.legacy && typeof copilotMod.upsertPersistedGeneralHistory === "function") {
+                    this._historyStore = copilotMod.upsertPersistedGeneralHistory(this._historyStore, []);
+                  } else if (typeof copilotMod.deletePersistedGeneralSession === "function") {
+                    this._historyStore = copilotMod.deletePersistedGeneralSession(this._historyStore, entry.id);
+                  }
+                } else if (activeMode === "single") {
+                  if (entry.legacy && entry.rec && entry.rec.canonicalKey && typeof copilotMod.upsertPersistedPaperHistory === "function") {
+                    this._historyStore = copilotMod.upsertPersistedPaperHistory(this._historyStore, entry.rec.canonicalKey, { turns: [] });
+                  } else if (typeof copilotMod.deletePersistedSingleSession === "function") {
+                    this._historyStore = copilotMod.deletePersistedSingleSession(this._historyStore, entry.id);
+                  }
+                }
+                void this._schedulePersistHistoryWrite();
+                render();
+              });
               row.appendChild(loadBtn);
               row.appendChild(delBtn);
-              hp.appendChild(row);
+              hList.appendChild(row);
             }
           }
-          root.appendChild(hp);
+          hp.appendChild(hList);
+          hdr.appendChild(hp);
         }
+        root.appendChild(hdr);
 
         // Open built-in Library Picker helper (shared across Single & Multi modes!)
         const openPicker = async (scope = null) => {

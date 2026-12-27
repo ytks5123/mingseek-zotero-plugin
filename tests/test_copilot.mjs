@@ -2937,3 +2937,84 @@ test("v0.11.5 welcome 4 preset cards directly trigger sendUnifiedQuestion instea
   assert.match(helperSrc, /_captureCurrentReaderPageImage/);
   assert.match(helperSrc, /activeMode === "general" && !draftText/);
 });
+
+test("v0.11.6 floating history popover across all 4 modes, skillLabel user-turn preservation & safe multi/single/radar/general session switching", () => {
+  const {
+    parsePersistedHistoryStore,
+    serializePersistedHistoryStore,
+    upsertPersistedSingleSession,
+    deletePersistedSingleSession,
+    upsertPersistedRadarSession,
+    deletePersistedRadarSession,
+    upsertPersistedGeneralSession,
+    deletePersistedGeneralSession,
+    upsertPersistedMultiSession,
+    deriveSessionTitleFromTurns,
+  } = copilot;
+
+  // 1. User turns triggered via preset cards (empty content + skillLabel) must NOT be dropped
+  const presetTurns = [
+    { role: "user", content: "", skillLabel: "总结全文" },
+    {
+      role: "assistant",
+      content: "核心结论 [文献1 P4]",
+      ragMeta: { indexedCount: 5, totalCount: 5, usedVector: true, usedRerank: true },
+      ragSources: [{ paperIndex: 1, canonicalKey: "1:AAA", shortLabel: "Fan 2021", title: "Hybrid Jaya", pageNumber: 4, score: 0.91, preview: "critical path" }],
+      ragCitedPapers: [{ canonicalKey: "1:AAA", itemKey: "AAA", libraryID: 1, title: "Hybrid Jaya", shortLabel: "Fan 2021" }],
+    },
+  ];
+  assert.equal(deriveSessionTitleFromTurns(presetTurns), "总结全文");
+
+  // 2. Roundtrip persistence for singleSessions, radarSessions, generalSessions, multiSessions
+  let store = upsertPersistedSingleSession(null, "sg-1", {
+    canonicalKey: "1:AAA",
+    paperTitle: "ReEvo",
+    turns: presetTurns,
+    now: 1700000100000,
+  });
+  store = upsertPersistedRadarSession(store, "rd-1", {
+    scope: "collection",
+    collectionID: 42,
+    scopeTitle: "FJSP",
+    turns: presetTurns,
+    now: 1700000200000,
+  });
+  store = upsertPersistedGeneralSession(store, "gn-1", {
+    turns: [{ role: "user", content: "润色这段英文" }, { role: "assistant", content: "Polished version" }],
+    now: 1700000300000,
+  });
+  store = upsertPersistedMultiSession(store, "ms-1", {
+    title: "对比 2 篇",
+    papers: [{ canonicalKey: "1:AAA", title: "ReEvo" }, { canonicalKey: "1:BBB", title: "VRPAgent" }],
+    turns: presetTurns,
+    now: 1700000400000,
+  });
+
+  const reloaded = parsePersistedHistoryStore(serializePersistedHistoryStore(store));
+  assert.equal(reloaded.singleSessions["sg-1"].turns.length, 2);
+  assert.equal(reloaded.singleSessions["sg-1"].turns[0].skillLabel, "总结全文");
+  assert.equal(reloaded.radarSessions["rd-1"].scopeTitle, "FJSP");
+  assert.equal(reloaded.radarSessions["rd-1"].turns[1].ragSources[0].pageNumber, 4);
+  assert.equal(reloaded.radarSessions["rd-1"].turns[1].ragCitedPapers[0].canonicalKey, "1:AAA");
+  assert.equal(reloaded.generalSessions["gn-1"].turns.length, 2);
+  assert.equal(reloaded.multiSessions["ms-1"].turns.length, 2);
+
+  const afterDel = deletePersistedGeneralSession(
+    deletePersistedRadarSession(deletePersistedSingleSession(reloaded, "sg-1"), "rd-1"),
+    "gn-1"
+  );
+  assert.equal(afterDel.singleSessions, undefined);
+  assert.equal(afterDel.radarSessions, undefined);
+  assert.equal(afterDel.generalSessions, undefined);
+
+  // 3. UI guardrails: floating popover (not inline strip), all 4 modes enabled, mousedown stopPropagation & race-safe multiLoadSeq
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+  assert.match(msSrc, /ms-mp-popover is-down ms-hist-popover/);
+  assert.match(msSrc, /hp\.dataset\.msMenu = "history"/);
+  assert.match(msSrc, /hp\.addEventListener\("mousedown"/);
+  assert.match(msSrc, /buildActiveModeHistoryList/);
+  assert.match(msSrc, /hdr\.appendChild\(hp\)/);
+  assert.ok(!msSrc.includes('if (activeMode === "multi" && state.historyOpen)'), "inline multi-only history strip must be replaced by floating popover");
+});

@@ -2292,12 +2292,14 @@
     const role = turn.role === "user" || turn.role === "assistant" ? turn.role : "";
     if (!role) return null;
     const content = String(turn.content || "").trim();
-    if (!content) return null;
+    const skillLabel = role === "user" && turn.skillLabel ? String(turn.skillLabel).trim().slice(0, 80) : "";
+    if (!content && !skillLabel) return null;
     const out = {
       role,
       content: content.slice(0, COPILOT_HISTORY_MAX_CONTENT_CHARS),
     };
     if (role === "user") {
+      if (skillLabel) out.skillLabel = skillLabel;
       if (turn.imagePage) out.imagePage = Number(turn.imagePage) || 0;
       if (turn.imageLabel) out.imageLabel = String(turn.imageLabel).slice(0, 120);
       if (turn.imageSizeKb) out.imageSizeKb = Number(turn.imageSizeKb) || 0;
@@ -2316,12 +2318,83 @@
     if (turn.channel) out.channel = String(turn.channel).slice(0, 20);
     if (turn.model) out.model = String(turn.model).slice(0, 80);
     if (turn.selectedText) out.selectedText = String(turn.selectedText).slice(0, 2000);
+    if (turn.ragMeta && typeof turn.ragMeta === "object") {
+      out.ragMeta = {
+        indexedCount: Number(turn.ragMeta.indexedCount) || 0,
+        totalCount: Number(turn.ragMeta.totalCount) || 0,
+        usedVector: Boolean(turn.ragMeta.usedVector),
+        usedRerank: Boolean(turn.ragMeta.usedRerank),
+      };
+    }
+    if (Array.isArray(turn.ragSources) && turn.ragSources.length) {
+      out.ragSources = turn.ragSources
+        .filter((s) => s && typeof s === "object")
+        .slice(0, 12)
+        .map((s) => ({
+          paperIndex: Math.max(1, Number(s.paperIndex) || 1),
+          canonicalKey: String(s.canonicalKey || "").slice(0, 80),
+          shortLabel: String(s.shortLabel || "").slice(0, 48),
+          title: String(s.title || "").slice(0, 180),
+          pageNumber: Math.max(1, Number(s.pageNumber) || 1),
+          score: Number(s.score) || 0,
+          preview: String(s.preview || "").slice(0, 120),
+        }));
+    }
+    if (Array.isArray(turn.ragCitedPapers) && turn.ragCitedPapers.length) {
+      out.ragCitedPapers = turn.ragCitedPapers
+        .map((p, i) => sanitizeMultiPaperRef(p, i))
+        .filter(Boolean)
+        .slice(0, 20);
+    }
     if (turn.savedAnnotationKey) {
       out.savedAnnotationKey = String(turn.savedAnnotationKey).slice(0, 64);
       if (turn.savedAnnotationPage) out.savedAnnotationPage = Number(turn.savedAnnotationPage) || 0;
       if (turn.savedAnnotationLibraryID) out.savedAnnotationLibraryID = Number(turn.savedAnnotationLibraryID) || 0;
     }
     return out;
+  }
+
+  const MODE_HISTORY_MAX_SESSIONS = 30;
+
+  function deriveSessionTitleFromTurns(turns = [], fallback = "历史对话") {
+    for (const t of (Array.isArray(turns) ? turns : [])) {
+      if (!t || t.role !== "user") continue;
+      const raw = String(t.content || t.skillLabel || "").replace(/\s+/g, " ").trim();
+      if (raw) return raw.length > 46 ? `${raw.slice(0, 45).trimEnd()}…` : raw;
+    }
+    return String(fallback || "历史对话").slice(0, 48);
+  }
+
+  function sanitizeChatSessionsMap(rawMap, { maxSessions = MODE_HISTORY_MAX_SESSIONS } = {}) {
+    const out = {};
+    if (!rawMap || typeof rawMap !== "object") return out;
+    const entries = Object.entries(rawMap).slice(0, maxSessions * 2);
+    for (const [id, rec] of entries) {
+      if (!id || !rec || typeof rec !== "object") continue;
+      const turns = Array.isArray(rec.turns)
+        ? rec.turns.map(sanitizeTurnForStorage).filter(Boolean).slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER)
+        : [];
+      if (!turns.length) continue;
+      const cleanId = String(id).slice(0, 64);
+      const item = {
+        id: cleanId,
+        title: String(rec.title || deriveSessionTitleFromTurns(turns)).replace(/\s+/g, " ").trim().slice(0, 120),
+        updatedAt: Number(rec.updatedAt) || Date.now(),
+        turns,
+      };
+      if (rec.canonicalKey) item.canonicalKey = String(rec.canonicalKey).trim().slice(0, 80);
+      if (rec.paperTitle) item.paperTitle = String(rec.paperTitle).replace(/\s+/g, " ").trim().slice(0, 120);
+      if (rec.scope) item.scope = rec.scope === "collection" ? "collection" : "library";
+      if (rec.collectionID) item.collectionID = Number(rec.collectionID) || 0;
+      if (rec.scopeTitle) item.scopeTitle = String(rec.scopeTitle).replace(/\s+/g, " ").trim().slice(0, 80);
+      out[cleanId] = item;
+    }
+    const sorted = Object.entries(out)
+      .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0))
+      .slice(0, Math.max(1, Number(maxSessions) || MODE_HISTORY_MAX_SESSIONS));
+    const trimmed = {};
+    for (const [k, v] of sorted) trimmed[k] = v;
+    return trimmed;
   }
 
   function parsePersistedHistoryStore(rawJson) {
@@ -2355,6 +2428,9 @@
         }
       }
       const multiSessions = sanitizeMultiSessionsMap(parsed.multiSessions);
+      const singleSessions = sanitizeChatSessionsMap(parsed.singleSessions);
+      const radarSessions = sanitizeChatSessionsMap(parsed.radarSessions);
+      const generalSessions = sanitizeChatSessionsMap(parsed.generalSessions);
       const multiBirdseyes = {};
       if (parsed.multiBirdseyes && typeof parsed.multiBirdseyes === "object") {
         const mbEntries = [];
@@ -2373,7 +2449,10 @@
         ? parsed.generalTurns.map(sanitizeTurnForStorage).filter(Boolean).slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER)
         : [];
       const out = { version: COPILOT_HISTORY_SCHEMA_VERSION, papers: cleanPapers };
+      if (Object.keys(singleSessions).length) out.singleSessions = singleSessions;
       if (Object.keys(multiSessions).length) out.multiSessions = multiSessions;
+      if (Object.keys(radarSessions).length) out.radarSessions = radarSessions;
+      if (Object.keys(generalSessions).length) out.generalSessions = generalSessions;
       if (Object.keys(multiBirdseyes).length) out.multiBirdseyes = multiBirdseyes;
       if (generalTurns.length) out.generalTurns = generalTurns;
       return out;
@@ -3470,6 +3549,91 @@ ${parts.join("\n")}
       delete base.generalTurns;
     }
     return base;
+  }
+
+  function _upsertModeChatSession(store, mapField, sessionId, payload = {}) {
+    const base = parsePersistedHistoryStore(store);
+    const id = String(sessionId || "").trim().slice(0, 64);
+    if (!id) return base;
+    const cleanTurns = (Array.isArray(payload.turns) ? payload.turns : [])
+      .map(sanitizeTurnForStorage)
+      .filter(Boolean)
+      .slice(-COPILOT_HISTORY_MAX_TURNS_PER_PAPER);
+    const nextMap = base[mapField] && typeof base[mapField] === "object" ? { ...base[mapField] } : {};
+    if (!cleanTurns.length) {
+      delete nextMap[id];
+    } else {
+      const rec = {
+        id,
+        title: String(payload.title || deriveSessionTitleFromTurns(cleanTurns, payload.fallbackTitle || "历史对话")).replace(/\s+/g, " ").trim().slice(0, 120),
+        updatedAt: Number(payload.now) || Date.now(),
+        turns: cleanTurns,
+      };
+      if (payload.canonicalKey) rec.canonicalKey = String(payload.canonicalKey).trim().slice(0, 80);
+      if (payload.paperTitle) rec.paperTitle = String(payload.paperTitle).replace(/\s+/g, " ").trim().slice(0, 120);
+      if (payload.scope) rec.scope = payload.scope === "collection" ? "collection" : "library";
+      if (payload.collectionID) rec.collectionID = Number(payload.collectionID) || 0;
+      if (payload.scopeTitle) rec.scopeTitle = String(payload.scopeTitle).replace(/\s+/g, " ").trim().slice(0, 80);
+      nextMap[id] = rec;
+    }
+    const cleaned = sanitizeChatSessionsMap(nextMap);
+    if (Object.keys(cleaned).length) base[mapField] = cleaned;
+    else delete base[mapField];
+    return base;
+  }
+
+  function _deleteModeChatSession(store, mapField, sessionId) {
+    const base = parsePersistedHistoryStore(store);
+    const id = String(sessionId || "").trim();
+    if (id && base[mapField] && base[mapField][id]) {
+      delete base[mapField][id];
+      if (!Object.keys(base[mapField]).length) delete base[mapField];
+    }
+    return base;
+  }
+
+  function upsertPersistedSingleSession(store, sessionId, { canonicalKey = "", paperTitle = "", title = "", turns = [], now = Date.now() } = {}) {
+    return _upsertModeChatSession(store, "singleSessions", sessionId, {
+      canonicalKey,
+      paperTitle,
+      title,
+      fallbackTitle: paperTitle || "单篇研读",
+      turns,
+      now,
+    });
+  }
+
+  function deletePersistedSingleSession(store, sessionId) {
+    return _deleteModeChatSession(store, "singleSessions", sessionId);
+  }
+
+  function upsertPersistedRadarSession(store, sessionId, { scope = "library", collectionID = 0, scopeTitle = "", title = "", turns = [], now = Date.now() } = {}) {
+    return _upsertModeChatSession(store, "radarSessions", sessionId, {
+      scope,
+      collectionID,
+      scopeTitle,
+      title,
+      fallbackTitle: scopeTitle ? `${scopeTitle} 问答` : "知识库问答",
+      turns,
+      now,
+    });
+  }
+
+  function deletePersistedRadarSession(store, sessionId) {
+    return _deleteModeChatSession(store, "radarSessions", sessionId);
+  }
+
+  function upsertPersistedGeneralSession(store, sessionId, { title = "", turns = [], now = Date.now() } = {}) {
+    return _upsertModeChatSession(store, "generalSessions", sessionId, {
+      title,
+      fallbackTitle: "通用对话",
+      turns,
+      now,
+    });
+  }
+
+  function deletePersistedGeneralSession(store, sessionId) {
+    return _deleteModeChatSession(store, "generalSessions", sessionId);
   }
 
   function stripNoteHtmlToText(html, maxChars = 1600) {
@@ -8014,6 +8178,14 @@ ${parts.join("\n")}
     GENERAL_CHAT_PRESETS,
     RADAR_PRESETS,
     upsertPersistedGeneralHistory,
+    MODE_HISTORY_MAX_SESSIONS,
+    deriveSessionTitleFromTurns,
+    upsertPersistedSingleSession,
+    deletePersistedSingleSession,
+    upsertPersistedRadarSession,
+    deletePersistedRadarSession,
+    upsertPersistedGeneralSession,
+    deletePersistedGeneralSession,
     stripNoteHtmlToText,
     formatAnnotationsAndNotesExtras,
     buildLibraryRadarContext,
