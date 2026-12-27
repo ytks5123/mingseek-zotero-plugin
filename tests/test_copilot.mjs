@@ -2831,3 +2831,17 @@ test("v0.11.0 mingseek.js & api.js RAG wiring guardrails: local profile store, i
   assert.match(msSrc, /packSinglePaperRagContext\(/);
   assert.match(msSrc, /ragAbortController\.abort\(\)/);
 });
+
+test("v0.11.1 Knowledge Base recursively collects subcollections, includes standalone PDFs, follows left collection tree & provides scope dropdown", () => {
+  const nodeFs = require("node:fs");
+  const nodePath = require("node:path");
+  const msSrc = nodeFs.readFileSync(nodePath.resolve(new URL("../content/mingseek.js", import.meta.url).pathname), "utf8");
+
+  assert.match(msSrc, /_collectCollectionItemsRecursive\(col\)/);
+  assert.match(msSrc, /getChildCollections/);
+  assert.match(msSrc, /_listLibraryCollectionsTree\(libID\)/);
+  assert.match(msSrc, /isStandalonePdf/);
+  assert.match(msSrc, /#zotero-collections-tree/);
+  assert.match(msSrc, /dataset\.msAct = "rag-scope-menu"/);
+  assert.match(msSrc, /state\.loadRadarScope = loadRadarScope/);
+});

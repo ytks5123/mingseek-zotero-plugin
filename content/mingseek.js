@@ -14,7 +14,7 @@
   const LEFT_OUTLINE_STYLE_ID = "mingseek-left-outline-style";
   const LEFT_OUTLINE_CSS_VERSION = "0.8.0-lo-v1";
   const MULTI_STUDIO_STYLE_ID = "mingseek-multi-studio-style";
-  const MULTI_STUDIO_CSS_VERSION = "0.11.0-mp-v1";
+  const MULTI_STUDIO_CSS_VERSION = "0.11.1-mp-v1";
   const SIDE_DOCK_SHELL_ID = "mingseek-side-dock-shell";
   const BATCH_PANEL_ID = "mingseek-batch-panel";
   const BATCH_STYLE_ID = "mingseek-batch-style";
@@ -2482,6 +2482,79 @@
       #${MULTI_STUDIO_ROOT_ID} .ms-rag-src-score {
         opacity: 0.72;
         font-variant-numeric: tabular-nums;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ctx-summary.is-rag-bar {
+        flex-wrap: wrap;
+        row-gap: 6px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-mp-ctx-summary.is-rag-bar .ms-mp-ctx-left {
+        flex-wrap: wrap;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-scope-wrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-rag-scope-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+        height: 26px !important;
+        max-width: 170px !important;
+        padding: 0 9px !important;
+        border-radius: 8px !important;
+        border: 1px solid rgba(37, 99, 235, 0.24) !important;
+        background: rgba(37, 99, 235, 0.07) !important;
+        color: #1d4ed8 !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        cursor: pointer !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-rag-scope-btn span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #${MULTI_STUDIO_ROOT_ID} .ms-rag-scope-pop {
+        position: absolute;
+        top: calc(100% + 5px);
+        left: 0;
+        min-width: 220px;
+        max-width: 300px;
+        max-height: 280px;
+        overflow-y: auto;
+        padding: 5px;
+        border-radius: 10px;
+        background: var(--material-background, #ffffff);
+        border: 1px solid var(--fill-quinary, rgba(15, 23, 42, 0.14));
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+        z-index: 80;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-rag-scope-opt {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        width: 100% !important;
+        padding: 6px 8px !important;
+        border: none !important;
+        border-radius: 7px !important;
+        background: transparent !important;
+        color: var(--fill-primary, #1e293b) !important;
+        font-size: 12px !important;
+        text-align: left !important;
+        cursor: pointer !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-rag-scope-opt:hover {
+        background: rgba(37, 99, 235, 0.07) !important;
+      }
+      #${MULTI_STUDIO_ROOT_ID} button.ms-rag-scope-opt.is-active {
+        background: rgba(37, 99, 235, 0.12) !important;
+        color: #1d4ed8 !important;
+        font-weight: 600 !important;
       }
       #${MULTI_STUDIO_ROOT_ID} .ms-mp-acts {
         display: flex;
@@ -11622,7 +11695,7 @@
       const scheduleSync = () => {
         const st = this._multiPaperState;
         if (!st || !st.visible || st.hostWin !== win) return;
-        if (st.contextMode !== "single" && st.contextMode !== "multi") return;
+        if (st.contextMode !== "single" && st.contextMode !== "multi" && st.contextMode !== "radar") return;
         if (this._isReaderTabSelected(win)) return;
         if (timerId && clearTo) {
           try { clearTo.call(win, timerId); } catch {}
@@ -11632,6 +11705,23 @@
           timerId = 0;
           const cur = this._multiPaperState;
           if (!cur || !cur.visible || cur.hostWin !== win) return;
+          if (cur.contextMode === "radar") {
+            if (this._isReaderTabSelected(win)) return;
+            if (cur.ragIndexing || (cur.modeStreaming && cur.modeStreaming.radar)) return;
+            try {
+              const zp = (win && win.ZoteroPane) || Zotero.getActiveZoteroPane();
+              const col = zp && typeof zp.getSelectedCollection === "function" ? zp.getSelectedCollection() : null;
+              const libID = (col && col.libraryID) || (zp && typeof zp.getSelectedLibraryID === "function" ? zp.getSelectedLibraryID() : 1) || 1;
+              const colSig = col && col.id ? `col:${col.id}` : `lib:${libID}`;
+              if (colSig === (cur.lastRadarColSig || "")) return;
+              cur.lastRadarColSig = colSig;
+              if (typeof cur.loadRadarScope === "function") {
+                if (col && col.id) void cur.loadRadarScope("collection", col.id);
+                else void cur.loadRadarScope("library", null);
+              }
+            } catch {}
+            return;
+          }
           if (cur.contextMode === "multi") {
             if (this._isReaderTabSelected(win)) return;
             try {
@@ -11684,7 +11774,7 @@
       const isFromItemTree = (ev) => {
         const t = ev && ev.target;
         if (!t || typeof t.closest !== "function") return false;
-        return Boolean(t.closest("#zotero-items-tree, .virtualized-table, item-tree"));
+        return Boolean(t.closest("#zotero-items-tree, #zotero-collections-tree, .virtualized-table, item-tree, collection-tree"));
       };
       const onSelect = (ev) => {
         if (isFromItemTree(ev)) scheduleSync();
@@ -17899,7 +17989,11 @@
         toast.startCloseTimer(3500);
         return;
       }
-      const items = (col.getChildItems() || []).filter((it) => it && typeof it.isRegularItem === "function" && it.isRegularItem());
+      const items = this._collectCollectionItemsRecursive(col).filter((it) => {
+        if (!it) return false;
+        if (typeof it.isRegularItem === "function" && it.isRegularItem()) return true;
+        return !it.parentItemID && typeof it.isAttachment === "function" && it.isAttachment() && it.attachmentContentType === "application/pdf";
+      });
       if (!items.length) {
         const toast = createProgressToast("明识 AI 工作台", this.iconUrl);
         toast.addDescription(`分类「${col.name || "当前分类"}」下没有可分析的常规文献条目。`);
@@ -18507,17 +18601,93 @@
       }
     }
 
-    async _loadLibraryCandidatesForPicker({ hostWin = null, scope = "collection" } = {}) {
+    _collectCollectionItemsRecursive(col) {
+      if (!col) return [];
+      const items = [];
+      const seenItemIds = new Set();
+      const seenColIds = new Set();
+      const walk = (c) => {
+        if (!c || (c.id && seenColIds.has(c.id))) return;
+        if (c.id) seenColIds.add(c.id);
+        try {
+          const direct = typeof c.getChildItems === "function" ? (c.getChildItems() || []) : [];
+          for (const it of direct) {
+            if (!it || !it.id || seenItemIds.has(it.id)) continue;
+            seenItemIds.add(it.id);
+            items.push(it);
+          }
+        } catch {}
+        let subCols = [];
+        try {
+          if (typeof c.getChildCollections === "function") {
+            subCols = c.getChildCollections() || [];
+          } else if (c.id && Zotero.Collections && typeof Zotero.Collections.getByParent === "function") {
+            subCols = Zotero.Collections.getByParent(c.id) || [];
+          }
+        } catch {}
+        for (const sc of subCols) walk(sc);
+      };
+      walk(col);
+      return items;
+    }
+
+    _listLibraryCollectionsTree(libID) {
+      const out = [];
+      const seen = new Set();
+      const walk = (col, depth) => {
+        if (!col || !col.id || seen.has(col.id)) return;
+        seen.add(col.id);
+        const recItems = this._collectCollectionItemsRecursive(col);
+        let itemCount = 0;
+        for (const it of recItems) {
+          if (!it) continue;
+          const isReg = typeof it.isRegularItem === "function" ? it.isRegularItem() : true;
+          const isStandalonePdf = !isReg && !it.parentItemID && typeof it.isAttachment === "function" && it.isAttachment() && it.attachmentContentType === "application/pdf";
+          if (isReg || isStandalonePdf) itemCount += 1;
+        }
+        out.push({
+          id: col.id,
+          key: col.key || "",
+          name: String(col.name || "未命名分类"),
+          depth,
+          itemCount,
+        });
+        let kids = [];
+        try {
+          if (typeof col.getChildCollections === "function") kids = col.getChildCollections() || [];
+          else if (Zotero.Collections && typeof Zotero.Collections.getByParent === "function") kids = Zotero.Collections.getByParent(col.id) || [];
+        } catch {}
+        kids = [...kids].sort((a, b) => String((a && a.name) || "").localeCompare(String((b && b.name) || ""), "zh-CN"));
+        for (const k of kids) walk(k, depth + 1);
+      };
+      try {
+        const tops = (Zotero.Collections && typeof Zotero.Collections.getByLibrary === "function")
+          ? (Zotero.Collections.getByLibrary(libID, false) || [])
+          : [];
+        const sortedTops = [...tops].sort((a, b) => String((a && a.name) || "").localeCompare(String((b && b.name) || ""), "zh-CN"));
+        for (const c of sortedTops) walk(c, 0);
+      } catch {}
+      return out;
+    }
+
+    async _loadLibraryCandidatesForPicker({ hostWin = null, scope = "collection", collectionID = null } = {}) {
       const win = hostWin || getHostWindow();
       const zp = (win && win.ZoteroPane) || (Zotero && typeof Zotero.getActiveZoteroPane === "function" ? Zotero.getActiveZoteroPane() : null);
-      const col = zp && typeof zp.getSelectedCollection === "function" ? zp.getSelectedCollection() : null;
+      let col = null;
+      if (collectionID && Zotero.Collections && typeof Zotero.Collections.get === "function") {
+        try { col = Zotero.Collections.get(collectionID) || null; } catch {}
+      }
+      if (!col && zp && typeof zp.getSelectedCollection === "function") {
+        try { col = zp.getSelectedCollection() || null; } catch {}
+      }
       const libID = (col && col.libraryID) || (zp && typeof zp.getSelectedLibraryID === "function" ? zp.getSelectedLibraryID() : null) || (Zotero.Libraries && Zotero.Libraries.userLibraryID) || 1;
+      const collectionsTree = this._listLibraryCollectionsTree(libID);
 
       let rawItems = [];
       let activeScope = scope;
-      if (scope === "collection" && col && typeof col.getChildItems === "function") {
+      if (scope === "collection" && col) {
         try {
-          rawItems = col.getChildItems() || [];
+          rawItems = this._collectCollectionItemsRecursive(col);
         } catch {}
       } else {
         activeScope = scope === "selected" ? "selected" : "library";
@@ -18539,7 +18709,14 @@
       const out = [];
       const seen = new Set();
       for (const it of rawItems) {
-        if (!it || (typeof it.isRegularItem === "function" && !it.isRegularItem())) continue;
+        if (!it) continue;
+        const isRegular = typeof it.isRegularItem === "function" ? it.isRegularItem() : true;
+        const isStandalonePdf = !isRegular
+          && !it.parentItemID
+          && typeof it.isAttachment === "function"
+          && it.isAttachment()
+          && it.attachmentContentType === "application/pdf";
+        if (!isRegular && !isStandalonePdf) continue;
         const target = this._resolveCanonicalTarget(it);
         if (!target || seen.has(target.canonicalKey)) continue;
         seen.add(target.canonicalKey);
@@ -18568,8 +18745,17 @@
         } catch {}
         let hasPdf = false;
         try {
-          const attIds = typeof ci.getAttachments === "function" ? ci.getAttachments() : [];
-          hasPdf = Array.isArray(attIds) && attIds.length > 0;
+          if (typeof ci.isAttachment === "function" && ci.isAttachment() && ci.attachmentContentType === "application/pdf") {
+            hasPdf = true;
+          } else {
+            const attIds = typeof ci.getAttachments === "function" ? ci.getAttachments() : [];
+            if (Array.isArray(attIds) && attIds.length > 0) {
+              hasPdf = attIds.some((aid) => {
+                const a = Zotero.Items && typeof Zotero.Items.get === "function" ? Zotero.Items.get(aid) : null;
+                return !a || a.attachmentContentType === "application/pdf";
+              });
+            }
+          }
         } catch {}
         const memSess = this._copilotSessions.get(target.canonicalKey);
         const hasOutline = Boolean((memSess && memSess.outline) || (storedPapers[target.canonicalKey] && storedPapers[target.canonicalKey].outline));
@@ -18595,7 +18781,10 @@
       return {
         items: out,
         hasCollection: Boolean(col && col.name),
+        collectionID: (col && col.id) || null,
         collectionName: (col && col.name) || "",
+        collectionsTree,
+        libraryID: libID,
         activeScope,
       };
     }
@@ -19465,7 +19654,11 @@
         await this.openOrganizePanelForItems(fallbackItems, hostWin, { scopeLabel: `${fallbackItems.length} 篇` });
         return;
       }
-      const items = (col.getChildItems() || []).filter((it) => it && typeof it.isRegularItem === "function" && it.isRegularItem());
+      const items = this._collectCollectionItemsRecursive(col).filter((it) => {
+        if (!it) return false;
+        if (typeof it.isRegularItem === "function" && it.isRegularItem()) return true;
+        return !it.parentItemID && typeof it.isAttachment === "function" && it.isAttachment() && it.attachmentContentType === "application/pdf";
+      });
       if (!items.length) {
         const toast = createProgressToast("AI 自动整理", this.iconUrl);
         toast.addDescription(`「${col.name || "当前分类"}」下没有可整理的文献。`);
@@ -20371,8 +20564,11 @@
           packed: null,
           // Radar / Knowledge Base mode (full-library RAG + metadata fallback)
           radarScope: radarScope || "collection",
+          radarCollectionID: null,
           radarCollectionName: "",
           radarHasCollection: false,
+          radarCollectionsTree: [],
+          lastRadarColSig: "",
           radarAllPapers: [],
           radarPapers: [],
           radarPacked: null,
@@ -21059,18 +21255,32 @@
         }
       };
 
-      const loadRadarScope = async (scopeName = null) => {
+      const loadRadarScope = async (scopeName = null, explicitCollectionID = undefined) => {
         const reqScope = scopeName || state.radarScope || "collection";
+        const targetColID = explicitCollectionID !== undefined
+          ? explicitCollectionID
+          : (reqScope === "collection" ? state.radarCollectionID : null);
         state.radarLoading = true;
         if (state.contextMode === "radar") render();
         await this._ensureRagCatalogLoaded();
-        let loaded = await this._loadLibraryCandidatesForPicker({ hostWin, scope: reqScope });
+        let loaded = await this._loadLibraryCandidatesForPicker({
+          hostWin,
+          scope: reqScope,
+          collectionID: reqScope === "collection" ? targetColID : null,
+        });
         if (reqScope === "collection" && !loaded.hasCollection) {
           loaded = await this._loadLibraryCandidatesForPicker({ hostWin, scope: "library" });
         }
         state.radarHasCollection = loaded.hasCollection;
+        state.radarCollectionID = (loaded.activeScope === "collection" || reqScope === "collection") && loaded.hasCollection
+          ? loaded.collectionID
+          : null;
         state.radarCollectionName = loaded.collectionName;
+        state.radarCollectionsTree = Array.isArray(loaded.collectionsTree) ? loaded.collectionsTree : [];
         state.radarScope = loaded.hasCollection && reqScope === "collection" ? "collection" : "library";
+        state.lastRadarColSig = state.radarScope === "collection" && state.radarCollectionID
+          ? `col:${state.radarCollectionID}`
+          : `lib:${loaded.libraryID || 1}`;
         state.radarAllPapers = loaded.items;
         state.radarPapers = loaded.items.slice(0, 120);
         state.ragStats = this._summarizeRagCoverage(state.radarAllPapers);
@@ -21083,6 +21293,7 @@
         state.radarLoading = false;
         if (state.contextMode === "radar") render();
       };
+      state.loadRadarScope = loadRadarScope;
 
       const startRagIndexBuild = async ({ forceRebuild = false } = {}) => {
         if (state.ragIndexing) {
@@ -22707,23 +22918,67 @@
           root.appendChild(pBar);
         } else if (activeMode === "radar") {
           const pBar = createHtmlEl(doc, "div", "ms-mp-papers-bar");
-          const sumRow = createHtmlEl(doc, "div", "ms-mp-ctx-summary");
+          const sumRow = createHtmlEl(doc, "div", "ms-mp-ctx-summary is-rag-bar");
           const left = createHtmlEl(doc, "div", "ms-mp-ctx-left");
-          const scopeSeg = createHtmlEl(doc, "div", "ms-mp-scope-seg");
-          if (state.radarHasCollection) {
-            const cBtn = createHtmlEl(doc, "button", state.radarScope === "collection" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn", `${(state.radarCollectionName || "当前分类").slice(0, 12)}`);
-            cBtn.type = "button";
-            cBtn.disabled = streamingNow || state.ragIndexing;
-            cBtn.title = `检索当前分类：${state.radarCollectionName || "当前分类"}`;
-            cBtn.addEventListener("click", () => void loadRadarScope("collection"));
-            scopeSeg.appendChild(cBtn);
+
+          // Built-in collection / full-library scope picker dropdown (supports all nested folders & syncs with left tree!)
+          const scopeWrap = createHtmlEl(doc, "div", "ms-rag-scope-wrap");
+          const activeScopeLabel = state.radarScope === "collection" && state.radarCollectionName
+            ? state.radarCollectionName
+            : "全部文库";
+          const scopeBtn = createHtmlEl(doc, "button", "ms-rag-scope-btn");
+          scopeBtn.type = "button";
+          scopeBtn.dataset.msAct = "rag-scope-menu";
+          scopeBtn.disabled = streamingNow || state.ragIndexing;
+          scopeBtn.title = `切换知识库检索范围（当前：${activeScopeLabel}；点击可选择任意分类或全部文库，也会随左侧点选自动同步）`;
+          scopeBtn.appendChild(createSvgIcon(doc, [
+            { d: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" },
+          ], 13));
+          scopeBtn.appendChild(createHtmlEl(doc, "span", "", activeScopeLabel));
+          scopeBtn.appendChild(createHtmlEl(doc, "span", "", "▾"));
+          scopeBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            state.openMenu = state.openMenu === "rag-scope" ? "" : "rag-scope";
+            render();
+          });
+          scopeWrap.appendChild(scopeBtn);
+
+          if (state.openMenu === "rag-scope") {
+            const pop = createHtmlEl(doc, "div", "ms-rag-scope-pop");
+            pop.dataset.msMenu = "rag-scope";
+
+            const libOpt = createHtmlEl(doc, "button", state.radarScope === "library" ? "ms-rag-scope-opt is-active" : "ms-rag-scope-opt");
+            libOpt.type = "button";
+            libOpt.appendChild(createHtmlEl(doc, "span", "", "全部文库"));
+            if (state.radarScope === "library") libOpt.appendChild(createHtmlEl(doc, "span", "", "✓"));
+            libOpt.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              state.openMenu = "";
+              void loadRadarScope("library", null);
+            });
+            pop.appendChild(libOpt);
+
+            const cols = Array.isArray(state.radarCollectionsTree) ? state.radarCollectionsTree : [];
+            if (cols.length) {
+              pop.appendChild(createHtmlEl(doc, "div", "ms-mp-menu-sep"));
+              for (const colItem of cols) {
+                const isSel = state.radarScope === "collection" && Number(state.radarCollectionID) === Number(colItem.id);
+                const opt = createHtmlEl(doc, "button", isSel ? "ms-rag-scope-opt is-active" : "ms-rag-scope-opt");
+                opt.type = "button";
+                const indent = colItem.depth > 0 ? `${"　".repeat(Math.min(colItem.depth, 4))}└ ` : "";
+                opt.appendChild(createHtmlEl(doc, "span", "", `${indent}${colItem.name}`));
+                opt.appendChild(createHtmlEl(doc, "span", "ms-rag-src-score", `${colItem.itemCount} 篇`));
+                opt.addEventListener("click", (ev) => {
+                  ev.stopPropagation();
+                  state.openMenu = "";
+                  void loadRadarScope("collection", colItem.id);
+                });
+                pop.appendChild(opt);
+              }
+            }
+            scopeWrap.appendChild(pop);
           }
-          const lBtn = createHtmlEl(doc, "button", state.radarScope === "library" ? "ms-mp-scope-btn is-active" : "ms-mp-scope-btn", "全部文库");
-          lBtn.type = "button";
-          lBtn.disabled = streamingNow || state.ragIndexing;
-          lBtn.addEventListener("click", () => void loadRadarScope("library"));
-          scopeSeg.appendChild(lBtn);
-          left.appendChild(scopeSeg);
+          left.appendChild(scopeWrap);
 
           const scopeTotalCount = (state.radarAllPapers && state.radarAllPapers.length) || state.radarPapers.length;
           const ragStats = state.ragStats || this._summarizeRagCoverage(state.radarAllPapers && state.radarAllPapers.length ? state.radarAllPapers : state.radarPapers);
@@ -22780,7 +23035,7 @@
           refBtn.type = "button";
           refBtn.disabled = streamingNow || state.ragIndexing;
           refBtn.title = "重新扫描当前范围的文献列表与本地索引状态";
-          refBtn.addEventListener("click", () => void loadRadarScope(state.radarScope));
+          refBtn.addEventListener("click", () => void loadRadarScope(state.radarScope, state.radarCollectionID));
           right.appendChild(refBtn);
           sumRow.appendChild(left);
           sumRow.appendChild(right);
